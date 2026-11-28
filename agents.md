@@ -2,7 +2,17 @@
 
 ## Fuente de verdad y estado
 
-Lee [software-nativos.md](./software-nativos.md) antes de trabajar. Es la especificación consolidada del proyecto. Este archivo deriva de ese plan y no lo reemplaza.
+Lee [software-nativos.md](./software-nativos.md) para conocer el alcance del producto. Para determinar el estado de una capacidad, consulta su especificación, la implementación en `main` y la evidencia de verificación o publicación. [El índice de especificaciones](./specs/README.md) y [handoff.md](./handoff.md) conservan hitos históricos con el estado que tenían al registrarse.
+
+## Estado al 28-11-2026
+
+- **Versión publicada.** El último commit de código en `main` y GitHub es `39fefd8` (23-11-2026). Se publicó en `nativos-web`, primero en `staging` y luego en `production`. El 28-11 se comprobó HTTP 200 y coincidencia de los 13 recursos públicos con el artefacto de esa versión en ambos entornos. Los registros locales `.local/railway-39fefd8-staging.json` y `.local/railway-39fefd8-production.json` conservan además las 9 comprobaciones de autenticación y origen de la publicación. Las comprobaciones alojadas fueron de solo lectura.
+- **Caja web.** Centro y Milán usan el mismo sitio para Administración y Caja. La cuenta entra online con usuario y contraseña y recupera su sucursal autorizada. El navegador se prepara automáticamente y conserva su propia cola de sincronización. La misma cuenta puede continuar un turno compartido desde otro navegador. Los pendientes que todavía existen solo en un perfil se recuperan desde ese perfil. El acceso offline requiere validación previa en el perfil y conserva el límite de siete días para nuevos cobros y aperturas. Ver [acceso a Caja](./specs/018-caja-access/spec.md) y [contrato de Caja web](./contracts/browser-pos-v1.md).
+- **Cobro y recibo del 23-11.** Agregar un producto sin opciones suma una unidad directamente. Con vendedor identificado se puede cobrar el pedido completo en efectivo exacto desde la venta. Los demás pagos conservan la revisión de cliente, vendedor, propina, cambio, división y medios. Al retirar unidades de una comanda se indica cuántas estaban preparadas. El recibo y su copia omiten el identificador técnico, muestran descuentos positivos e incluyen detalle de impuesto cuando tiene asignación, también al imprimir. Ver AC-016-11/12 en [la especificación](./specs/016-caja-ui/spec.md) y [las pruebas con datos sintéticos](./docs/evidence/caja-ui.md).
+- **Sincronización después del corte.** Desde el 18-11, una instalación con cursor central vacío puede continuar desde el sucesor inmediato de su último acuse archivado verificado. El reenvío idéntico de una operación ya archivada recupera el acuse sin duplicar efectos. Un predecesor desconocido deja la operación pendiente. Conservar identidad, secuencia y huellas de la cola. Ver AC-007-08 en [el contrato de sincronización](./specs/007-offline-sync/contracts/sync-v1.md).
+- **Administración.** En Recetas se buscan productos preparados por nombre, referencia o presentación y se accede desde los resultados. Las correcciones recientes de Administración y Caja cubren navegación móvil, foco, contraste, formularios y acciones de tablas. La spec 021 está publicada desde el 09-11 y mantiene el mapa y la auditoría de máquinas de estados. Ver [recorrido visual](./docs/evidence/recorrido-visual-2026-11-12.md) y [evidencia de publicación de estados](./docs/evidence/state-machines-publication-2026-11-09.md).
+- **Corte operativo del 15-10.** El dueño confirmó ambas cajas detenidas y con todos los pendientes sincronizados. La limpieza se ejecutó y se verificó en producción. Se retiró el historial operativo de la base activa y se conservaron configuración, clientes, puntos y existencias. La base original quedó preservada y el respaldo lógico se restauró en una base aislada. Evidencia privada en `.local/launch-cleanup-execution.md` y `.local/launch-cleanup-result.json`. Cualquier nuevo corte requiere su propia autorización y confirmación de sincronización.
+- **Pendientes documentados.** Falta acreditar la restauración PITR y cerrar sus parámetros operativos, validar impresoras y cajones en ambos locales y registrar el cierre formal de las puertas operativas. Siguen diferidas la migración histórica de Alegra y la activación del envío real de WhatsApp. Ver [validaciones operativas](./docs/operations/real-sales-readiness.md), [aceptación de hardware](./docs/operations/hardware-acceptance.md) y [WhatsApp](./docs/operations/whatsapp.md).
 
 ## Flujo obligatorio de Spec Driven Development
 
@@ -20,11 +30,13 @@ Antes de implementar una capacidad, lee también [README.md](./README.md), [el p
 
 La especificación detalla el plan de producto; no puede contradecirlo. Si se detecta una contradicción, documentarla y resolverla con la instrucción vigente del usuario antes de implementar la parte afectada.
 
-La implementación local está autorizada por el usuario desde el 13-09-2026. Esta autorización sustituye el bloqueo anterior; no autoriza producción, contratación ni modificar Alegra. La creación de estos documentos y las revisiones de la maqueta no autorizan iniciar el sistema de producción, desplegarlo, contratar servicios ni modificar Alegra. Avanza dentro de esta autorización local sin solicitar de nuevo permisos ya concedidos.
+La implementación local está autorizada por el usuario desde el 13-09-2026. Avanza dentro del alcance concedido. Las publicaciones, operaciones comerciales, contrataciones y escrituras en Alegra requieren autorización para el alcance correspondiente. Las autorizaciones de publicación ya concedidas se describen abajo.
 
 Las instrucciones nuevas del usuario prevalecen. Si cambian el alcance, actualiza el plan y estas instrucciones cuando sea pertinente. No recuperes reglas descartadas de versiones anteriores.
 
-El 09-11-2026, después de la revisión y validación local de máquinas de estados (spec 021), el usuario solicita: «Haz el despliegue en railway». Preparar y publicar la versión verificada en el servicio existente, conservando las correcciones más recientes de acceso a Caja. La entrega pasa primero por staging y después por `nativos-web/production`; el envío real de WhatsApp continúa desactivado. La verificación alojada es de solo lectura y no opera turnos, ventas, inventario ni Alegra.
+## Autorizaciones y decisiones registradas
+
+El 09-11-2026, después de la validación local de máquinas de estados (spec 021), el usuario autorizó su despliegue en Railway. Se publicó la versión verificada de staging a `nativos-web/production`, conservando las correcciones de acceso a Caja y el envío real de WhatsApp desactivado. La verificación alojada fue de solo lectura.
 
 El 25-09-2026 el usuario autoriza expresamente hacer commit, push y desplegar en Railway las correcciones verificadas de NAT-UAT-01/02/03. Esta autorización cubre publicar la versión en el servicio existente `nativos-web`, entorno `production`, y comprobar su salud. No implica modificar datos comerciales, configurar integraciones externas ni sustituir las comprobaciones físicas pendientes.
 
@@ -36,19 +48,19 @@ La solicitud siguiente simplifica la estructura del comprobante según una foto 
 
 En la continuación de esa corrección del sistema publicado, el usuario reporta el bloqueo de caja en otro computador y elige la opción 1: continuar el mismo turno. Aplicar AC-018-05/06/07 conservando responsable, base, movimientos y pendientes. La corrección se verifica con datos sintéticos y se entrega en el mismo repositorio/servicio; no abrir, cerrar ni registrar movimientos en los turnos comerciales para probarla.
 
-## Contexto del negocio
-
 La aclaración posterior «La única restricción para acceder debe ser usuario y contraseña» elimina la autorización independiente del navegador para sesiones online (AC-018-16). Usar la instalación solo como cursor; la sesión validada autoriza el acceso según la cuenta. La continuación incluye actualizar con seguridad la pantalla de login y publicar en el mismo servicio autorizado. Conservar todos los datos y las comprobaciones de operaciones offline.
 
 El 01-11-2026 el usuario solicita quitar la activación de Caja por navegador: solo usuario y contraseña. Aplicar AC-018-12/13/14 por encima del requisito histórico de dueño de AC-018-09. Preparar la caja automáticamente al validar credenciales online, conservando permisos por sucursal, datos locales y continuidad de turnos. No exigir activación manual en navegadores nuevos ni privados. Offline sigue necesitando una validación previa en ese perfil.
 
 El mismo día autoriza «Haz el despliegue en Railway». La continuación corrige el rechazo de una autorización antigua en el equipo de Centro (AC-018-15), verifica con datos sintéticos y publica en el mismo servicio `nativos-web/production`. No requiere volver a pedir autorización para completar esta corrección. Conservar datos del navegador y cursores; no operar turnos comerciales para probarla.
 
-El 15-10-2026 el usuario solicita preparar la apertura de Centro y Milán: hacer commit y push sin secretos ni datos sensibles, y dejar GitHub, producción y staging con la misma versión verificada. Esta autorización cubre publicar el mismo commit en ambos entornos existentes, sin copiar datos ni credenciales de producción a staging. Para la limpieza, el usuario elige conservar configuración, clientes, puntos y existencias y borrar el historial operativo. Después indica expresamente que las cajas aún no están detenidas/sincronizadas y que no se ejecute la limpieza hasta su confirmación. Preparar el procedimiento y la recuperación; no ejecutar borrados ni retirar instalaciones mientras esa confirmación esté pendiente.
+El 15-10-2026 el usuario autorizó hacer commit y push sin secretos ni datos sensibles y alinear GitHub, producción y staging con la misma versión verificada, manteniendo datos y credenciales separados por entorno. El corte operativo autorizado ese día se completó tras las confirmaciones del dueño y quedó registrado arriba.
 
 El 15-10-2026 el usuario autoriza publicar la conexión MCP de consulta verificada (spec 010, REQ-010-05/06): «Si, publicala». Publicar en el servicio existente `nativos-web`, entorno `production`, y verificar salud y fronteras de autenticación. La continuación incluye configurar Codex con una credencial privada de solo lectura si existe una sesión autorizada del dueño; no exponer secretos ni modificar ventas, inventario o Alegra. Conservar los cambios ajenos de Caja que ya estaban en el árbol y excluirlos del paquete de este incremento.
 
 El 14-10-2026 el usuario solicita construir mediante SDD y probar antes de publicar en Railway la separación de vendedores de la cuenta de caja (spec 020). Autoriza la publicación de esa capacidad verificada en el servicio existente nativos-web/production. Propina al vendedor original, comisión fija por producto proporcional al descuento y neta de devoluciones, importes aún sin definir y último vendedor recordado. No crear vendedores ni comisiones comerciales ficticias. Conservar actor, permisos y responsable del turno.
+
+## Contexto del negocio
 
 - Nativos opera en Milán y Centro, con una caja por local.
 - Un único sitio web para Administración y Caja; Caja funciona offline hasta siete días en el navegador (DEC-021, confirmación del 15-09-2026).
@@ -79,7 +91,7 @@ El 14-10-2026 el usuario solicita construir mediante SDD y probar antes de publi
 19. Pasados siete días sin validación online, bloquear nuevos cobros y conservar consulta autorizada, pedidos guardados y cierre del turno, sin perder pendientes.
 20. WhatsApp vigente 15-10-2026: sólo dueño en su celular personal, emisor Business del negocio. Mínimos consolidados a las 8:00 a. m. Colombia; cada cierre sincronizado reúne cierre y ventas del día de Centro/Milán, con cobertura parcial y última sincronización. El usuario autoriza implementar con SDD y desplegar únicamente staging. No hay portafolio Meta configurado: mantener envío real desactivado y no cambiar producción.
 
-## Organización e implementación propuesta
+## Arquitectura implementada
 
 La base vigente es React/TypeScript para el sitio único, IndexedDB/Web Crypto/Web Locks y service worker para Caja offline, y Node.js/TypeScript/PostgreSQL para servidor. Electron/SQLite/DPAPI de Caja son adaptadores históricos preservados para transición; no continuar desarrollando una aplicación de escritorio ni exigir servicio POS local en el producto. Inspecciona la implementación existente antes de crear estructuras nuevas; no asumas que la maqueta es una aplicación completa.
 
@@ -97,7 +109,7 @@ La base vigente es React/TypeScript para el sitio único, IndexedDB/Web Crypto/W
 
 ### API y MCP
 
-El MCP debe utilizar la API del sistema y sus validaciones. Implementar consultas, reportes, carga masiva de inventario y creación de productos con recetas. Identificar agentes, limitar permisos por sucursal y auditar operaciones. Nunca entregar acceso directo irrestricto a la base de datos.
+La API autenticada admite consultas, reportes, carga masiva de inventario y creación de productos con recetas según permisos. El MCP publicado en `/api/agent/v1/mcp/read-only` ofrece solo consultas y usa la API y sus validaciones. Desde Codex, empezar por `nativos_context_get`, usar las sucursales autorizadas, completar la paginación con `nextCursor` y verificar `lastSynchronizedAt` antes de presentar resultados como actuales. Los pendientes guardados solo en Caja quedan fuera de la consulta central. Ver [conexiones de agentes](./docs/operations/agent-connections.md) y [spec 010](./specs/010-agent-api/spec.md).
 
 ### Excel
 
@@ -113,14 +125,17 @@ Preservar identificadores externos y conciliar el historial desde el primer regi
 
 ## Archivos y datos
 
-- Maestro: `..\Maestro_inventario_Nativos_2026.xlsx`.
-- Formulaciones: `..\Formulaciones 2026.docx`.
-- Referencia de catálogo/inventario: `..\Snapshot_Alegra_2026-09-03.xlsx`; no contiene el historial completo de ventas solicitado.
+- Maestro: `../datos/catalogo-e-inventario/Maestro_inventario_Nativos_2026.xlsx`.
+- Formulaciones: `../datos/recetas-y-costos/Formulaciones 2026.docx`.
+- Referencia de catálogo e inventario: `../datos/alegra/Snapshot_Alegra_2026-09-03.xlsx`. El historial completo de ventas requiere una extracción aparte.
+- El índice local de fuentes, entregables y archivo está en `../README.md`.
 - Inventario inicial: GO-02 quedó completada para el piloto con una prueba representativa de un producto y un insumo, aprobada por el dueño el 18-09-2026. La carga restante es progresiva y no bloquea la operación; usar solo cantidades y costos revisados, sin inventar valores.
 
 Conservar los archivos fuente. No modificar originales, inventar datos faltantes ni incluir credenciales en código, Markdown, ejemplos o logs.
 
 ## Validación y entrega
+
+En Windows, usar Node `>=24.15.0 <25`. Desde este repositorio, `npm.cmd run start:local` sirve Administración y `/caja` en `127.0.0.1:4310`. `npm.cmd run check` ejecuta auditoría de estados, tipos, unitarias, integración PostgreSQL y compilación. `npm.cmd run test:e2e` prueba los recorridos en Edge con datos sintéticos. Ejecutar las suites de navegador en secuencia si comparten el puerto 4320. Ver [README](./README.md).
 
 Antes de cambiar un flujo con estados, consultar [el mapa](docs/state-machines.md) y su [inventario para agentes](docs/state-machines.json). El mapa incluye disparadores, guardas, persistencia y pruebas; no reemplaza las validaciones del dominio. Actualizar la familia afectada junto al cambio y ejecutar `npm run audit:states` (incluido en `check`). Las máquinas de UI no sustituyen el commit durable, los identificadores idempotentes ni el acuse central.
 

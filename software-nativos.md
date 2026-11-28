@@ -1,16 +1,18 @@
 # Software Nativos — Plan funcional y técnico
 
-Última actualización: 15 de septiembre de 2026.
+Última actualización el 28 de noviembre de 2026.
 
 Metodología de desarrollo: **Spec Driven Development (SDD)**. Este archivo conserva el alcance funcional del producto. La ruta de trabajo, especificaciones, trazabilidad y decisiones técnicas se organizan desde [README.md](./README.md). La adopción de SDD no cambia las reglas acordadas ni equivale a aprobar la implementación.
 
 ## 1. Estado y objetivo
 
-Preparación de apertura del 15-10-2026: el dueño solicita registrar y publicar los cambios verificados y mantener GitHub, producción y staging en la misma versión. La limpieza solicitada conserva configuración, clientes, puntos y existencias actuales y retira historial operativo. Su ejecución queda pendiente de una confirmación posterior del dueño de que ambas cajas están detenidas y todos sus pendientes sincronizados; no se deduce del anuncio de apertura.
+El objetivo es reemplazar Alegra para controlar ventas, inventario, ingresos, salidas, caja, clientes, proveedores, recetas, fidelización, usuarios, roles, informes y auditoría. Administración y Caja funcionan bajo un mismo origen y sesión. El navegador conserva pedidos, turnos y transacciones al reabrir y permite cobrar hasta siete días desde la última validación online. La instalación como PWA es opcional. Electron y SQLite se mantienen como adaptadores históricos para pruebas y traslado de datos. Ver [arquitectura vigente](./docs/architecture.md) y [spec 012](./specs/012-unified-web/spec.md).
 
-Este documento consolida el plan y las modificaciones acordadas con el usuario. La implementación local está autorizada desde el mensaje del usuario del 13-09-2026; no se autoriza desplegar en producción, contratar servicios ni modificar Alegra. Existe una maqueta interactiva de referencia y una implementación local independiente de fundamentos (incrementos 0/1): usuarios, organización y auditoría persistente. Sus evidencias están en docs/evidence/. El incremento 2 agrega catálogo, recetas y existencias iniciales verificadas localmente. El incremento 3 agrega caja local y cobro offline sincronizable. El incremento 4 implementa pedidos múltiples, clientes, descuentos, división, medios combinados, comandas internas, desperdicio y devoluciones; el alcance y su interfaz están verificados localmente. El incremento 5 implementa fidelización, acumulación offline pendiente, canje central recuperable y devolución de puntos, verificados localmente (docs/evidence/increment-5.md). La maqueta no acredita capacidades implementadas.
+Al 28-11-2026, `39fefd8` es la versión de código en `main` de GitHub y la publicada en staging y producción de `nativos-web`. Se verificaron HTTP 200 y las huellas de los 13 recursos públicos de cada entorno. La versión incluye continuidad de turnos entre navegadores, acceso online con usuario y contraseña, cobro simplificado y recibo actualizado, búsqueda en Recetas y recuperación de colas desde acuses archivados. El mapa y la auditoría de máquinas de estados (spec 021) se publicaron el 09-11. Ver [registro de publicación](./agents.md#estado-al-28-11-2026) y [evidencia de estados](./docs/evidence/state-machines-publication-2026-11-09.md).
 
-El objetivo es reemplazar Alegra para controlar ventas, inventario, ingresos, salidas, caja, clientes, proveedores, recetas, fidelización, usuarios, roles, informes y auditoría. El sistema tendrá un único sitio web que reúne Administración y Caja. Caja continuará operando sin internet hasta siete días y conservará pedidos, turnos y transacciones al cerrar y reabrir el navegador. No requiere aplicación Electron ni servicio POS instalado en los equipos clientes; la instalación del sitio como PWA será opcional. Cambio confirmado por el usuario el 15-09-2026.
+El corte del 15-10-2026 se ejecutó y verificó en producción tras la confirmación del dueño de que Centro y Milán estaban detenidos y sincronizados. Se retiró el historial operativo de la base activa y se conservaron configuración, clientes, puntos y existencias. La base original se preservó y el respaldo lógico se restauró en una base aislada. Los pendientes de puesta en marcha se indican en la [sección 17](#17-pendientes-y-límites).
+
+El usuario autorizó la implementación local el 13-09-2026. Cada publicación u operación sobre datos comerciales se rige por la autorización de su alcance. Las pruebas locales usan datos sintéticos y la verificación de las publicaciones es de solo lectura. Ver [autorizaciones registradas](./agents.md#autorizaciones-y-decisiones-registradas).
 
 Operación inicial:
 
@@ -25,16 +27,14 @@ Operación inicial:
 
 ## 2. Diseño visual
 
-Acceso actualizado el 01-11-2026: el usuario solicita entrar a Caja solo con usuario y contraseña desde cualquier navegador, sin activación por el dueño. Preparar automáticamente la caja autorizada, conservando la preferencia por cuenta, los permisos y los datos de otras sucursales. El primer acceso requiere conexión; offline requiere perfil previamente validado. Los pendientes sin sincronizar permanecen en su navegador de origen. Ver AC-018-08 a 14; AC-018-12/13 sustituyen la restricción histórica de AC-018-09.
-
 - Aplicar la propuesta visual aprobada el 19-09-2026: fondo gris muy claro, tarjetas blancas, Inter e iconos lineales, conservando `#00bf63`. Oscuro gris carbón con superficies más claras y acentos verdes. Sustituye la referencia anterior a Alegra; ver `specs/017-visual-redesign/`.
 - Mantener la identidad de Nativos y la navegación lateral por módulos.
 - Incluir un interruptor visible de modo claro/oscuro. Conservar el modo elegido al navegar entre módulos y aplicar el tema a formularios, tablas, comprobantes y ventanas emergentes.
 - Mantener contraste legible, navegación por teclado y adaptación a pantallas pequeñas.
 - La caja tendrá búsqueda rápida, botones cómodos y un pedido con totales y acciones claramente visibles.
-- Las simulaciones de desconexión y avisos de datos de ejemplo pertenecen a la maqueta, no al flujo operativo del producto final.
+- El recorrido visual de noviembre verificó foco, contraste, navegación móvil, formularios y acciones de tablas. Ver [evidencia de Administración y Caja](./docs/evidence/recorrido-visual-2026-11-12.md).
 
-Maqueta vigente:
+Maqueta histórica de referencia:
 
 `C:\Users\pc\.codex\visualizations\2026\09\13\01a099a7-cd22-7ef0-8855-f075079607e8\nativos-interfaz.html`
 
@@ -49,6 +49,7 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 ### Atención y pedido
 
 - Atender mostrador, mesas, pedidos abiertos y domicilios registrados manualmente.
+- Al tocar un producto sin opciones, agregar una unidad al pedido. Abrir el editor cuando el preparado permita elegir opciones.
 - Conservar pedidos antes de cobrar y permitir dividir cuentas por productos.
 - Mostrar los pedidos abiertos en pestañas inferiores como la referencia de Alegra del 19-09-2026, con + para agregar, acción para renombrar y × para cerrar. Los pedidos vacíos se cierran inmediatamente, sin aviso; solo los que tienen productos solicitan una confirmación de cancelación. Cerrar la última pestaña deja cero ventas abiertas hasta pulsar +, incluso tras recargar offline; no crea ventas ni avanza la numeración al cerrar. Conservar el resto del diseño Nativos aprobado y la auditoría de cancelación.
 - Cada cobro de una cuenta dividida tendrá su cliente, comprobante y acumulación de puntos por los productos pagados en ese cobro.
@@ -56,6 +57,7 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 - El envío a preparación no descuenta inventario: el descuento se realiza al cobrar.
 - En cuentas divididas, descontar exclusivamente los productos cobrados, una sola vez.
 - Los pagos aceptados son efectivo, tarjeta, transferencia, Bre-B, Daviplata y Nequi. Permitir combinar medios de pago.
+- Con vendedor identificado, permitir cobrar todo el pedido en efectivo exacto desde la vista de venta, usando el cliente y el domicilio del pedido. La revisión de cobro permite cambiar cliente, vendedor y medios, agregar propina, aplicar puntos online, calcular cambio y dividir la cuenta. Emitir un comprobante por cobro. Ver [AC-016-11](./specs/016-caja-ui/spec.md).
 - Registrar pagos manualmente; no incluir inicialmente integración bancaria ni validación automática de transferencias.
 - Entregar cambio únicamente sobre la parte pagada en efectivo. Los medios digitales no pueden registrar excedentes para convertirlos en cambio en efectivo.
 - Los precios del menú son finales. Utilizar las tasas tributarias que proporcione el usuario, sin inventarlas a partir de los ejemplos de la maqueta.
@@ -90,6 +92,7 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 - Mantener el precio de catálogo y el impuesto configurado; recalcular el importe de la venta a través del descuento y las opciones seleccionadas.
 - Los cambios aplican exclusivamente al pedido actual, sin modificar el catálogo ni la receta general.
 - Recalcular inmediatamente totales y consumo previsto de ingredientes.
+- Quitar una línea sin enviar de inmediato y registrar la acción automáticamente.
 - Registrar cambios de pedidos ya enviados a preparación y distinguir productos recuperables de los ya preparados.
 
 ### Cancelar antes de facturar
@@ -110,6 +113,7 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 - Separar también los cobros de domicilio de los ingresos por productos.
 - La propina y los domicilios no generan puntos.
 - Emitir inicialmente comprobantes internos, con numeración única por sucursal y caja, independiente de internet.
+- Mostrar descuentos positivos por producto y el detalle de impuesto cuando tenga una asignación. Omitir el identificador técnico del recibo y su copia. La impresión usa el mismo detalle que la pantalla. Ver [AC-016-12](./specs/016-caja-ui/spec.md).
 - Para clientes inscritos, mostrar los puntos de la compra y el saldo disponible. Offline: puntos pendientes de sincronización y último saldo conocido, claramente identificados.
 
 ## 5. Inventario, compras y proveedores
@@ -127,6 +131,7 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 
 ## 6. Recetas
 
+- Buscar preparados por nombre, referencia o presentación y abrir su receta desde los resultados.
 - Incluir el botón **+ Nueva receta** y un formulario completo, disponibles online para todos los usuarios.
 - Campos: nombre, Producto Preparado asociado, presentación, ingredientes, cantidades, unidades, empaques, adicionales, sustituciones e instrucciones opcionales.
 - Permitir agregar, editar y eliminar ingredientes y guardar borradores.
@@ -140,11 +145,12 @@ Ampliación solicitada y aclarada el 14-10-2026: varias personas venden desde un
 ## 7. Caja, ingresos y salidas
 
 - Apertura con base, un responsable por turno y un único turno activo por caja.
+- El responsable puede continuar el mismo turno desde otro navegador con sesión online y los pendientes del equipo receptor resueltos. Se conservan la apertura, la base y los movimientos sincronizados. Cada instalación conserva su cola y recupera los acuses en su perfil de origen. Los pendientes tardíos después del cierre quedan para conciliación. Ver [AC-018-05 a 07](./specs/018-caja-access/spec.md).
 - Registrar ventas, entradas, gastos, retiros y devoluciones; distinguir movimientos de efectivo de otros medios de pago.
 - Cerrar mediante conteo, efectivo esperado, efectivo contado y diferencias.
 - Separar propinas y cobros de domicilio. En devoluciones, permitir seleccionar importes de ambos conceptos hasta sus saldos efectivamente pagados y no devueltos (confirmado el 14-09-2026).
 - Mantener pedidos, turno y movimientos al cerrar/reabrir el navegador o reiniciar el equipo sin internet.
-- Enviar el resumen de cierre por WhatsApp después de confirmar y sincronizar el turno.
+- Preparar el resumen de WhatsApp después de confirmar y sincronizar el turno. El envío real sigue desactivado.
 
 ## 8. Clientes y domicilios
 
@@ -201,6 +207,7 @@ Las reglas anteriores sustituyen expresamente la propuesta inicial que exigía a
 ## 11. Informes y exportación a Excel
 
 - Ventas por fecha, sucursal, producto, cliente y medio de pago.
+- Ventas por vendedor con importes netos de productos y propinas, comisión conocida y líneas con comisión pendiente.
 - Caja, turnos, ingresos, salidas y diferencias de cierre.
 - Existencias, mínimos, movimientos, compras y desperdicios por bodega.
 - Costos de recetas, costo de ventas y margen bruto, visibles solo al dueño; gastos operativos separados. No equivale a contabilidad completa.
@@ -213,31 +220,30 @@ Las reglas anteriores sustituyen expresamente la propuesta inicial que exigía a
 
 ## 12. Reportes por WhatsApp
 
-Utilizar una integración de WhatsApp Business Platform. El número emisor, destinatarios, plantillas y costos del servicio se configurarán antes de activar envíos reales.
+La implementación prepara reportes en vista previa y permite descargar el Excel y consultar el detalle con sesión autorizada. El envío real sigue desactivado. El alta de Meta, la configuración del emisor, las plantillas y el costo del servicio siguen pendientes de una decisión operativa del dueño. Ver [guía de WhatsApp](./docs/operations/whatsapp.md).
 
 ### Inventario en mínimos
 
 - Avisar cuando el saldo alcance o quede por debajo del mínimo configurado.
 - Incluir sucursal, bodega, artículo, cantidad disponible, unidad y mínimo.
-- Permitir configurar destinatarios, frecuencia y agrupación de avisos.
-- Configuración vigente del 15-10-2026: resumen diario de inventario bajo de ambos locales a las 8:00 a. m., hora de Colombia, dirigido únicamente al dueño en su celular personal. No hay encargados por local. Emisor: WhatsApp Business del negocio; números y alta Meta pendientes.
+- Preparar un resumen diario con los mínimos de ambos locales a las 8:00 a. m. de Colombia. El destinatario acordado es el dueño en su celular personal y el emisor será el WhatsApp Business del negocio.
 - Evitar enviar un mensaje repetido por cada venta del mismo artículo.
 - Si hubo desconexión, evaluar el saldo actualizado después de sincronizar antes de enviar la alerta.
 
 ### Cierre de turno
 
-- Enviar automáticamente al confirmar y sincronizar el cierre.
+- Preparar automáticamente el reporte al confirmar y sincronizar el cierre.
 - Destinatario único: dueño. Cada cierre confirmado y sincronizado prepara un solo aviso con cierre y consolidado de ventas de Centro y Milán de la fecha colombiana del cierre, sujeto a disponibilidad del servicio. No esperar al otro local: indicar consolidado parcial si queda turno abierto o falta un cierre del día. Mostrar ventas netas, cantidad, medios, propinas/domicilios netos y última sincronización; advertir que sólo incluye hechos sincronizados.
 - Incluir sucursal, cajero, horario, ventas, medios de pago, base, entradas, salidas, devoluciones, efectivo esperado, contado y diferencia.
 - Mostrar propinas y domicilios separados.
 - Incluir un enlace autenticado al reporte completo con descarga en Excel.
-- Conservar envíos pendientes durante desconexiones; registrar estados y errores y evitar duplicados por reintentos.
+- Conservar el cierre local hasta sincronizarlo. Cuando se autorice y configure el envío real, registrar estados y errores del proveedor, y evitar reintentos automáticos ante un resultado incierto.
 
 ## 13. API y MCP para agentes de IA
 
-Crear una API documentada y un servidor MCP que utilice esa misma API, con permisos por agente y sucursal, para agentes como Codex.
+La API documentada y el servidor MCP comparten validaciones y aplican permisos por agente y sucursal. El endpoint publicado `/api/agent/v1/mcp/read-only` admite consultas de catálogo, recetas activas, existencias, movimientos e informes autorizados. En Codex, consultar primero `nativos_context_get`, completar la paginación con `nextCursor` y revisar `lastSynchronizedAt` antes de presentar resultados como actuales. Ver [spec 010](./specs/010-agent-api/spec.md) y [guía de conexiones](./docs/operations/agent-connections.md).
 
-Capacidades iniciales:
+Capacidades de la API autenticada:
 
 - Consultar productos, recetas, existencias y movimientos.
 - Consultar ventas y generar reportes descargables.
@@ -256,27 +262,33 @@ Condiciones:
 
 ## 14. Arquitectura web vigente
 
-Dirección confirmada el 15-09-2026; la verificación del nuevo adaptador se registra aparte de la evidencia histórica de 0–5:
+La arquitectura web implementa DEC-021, confirmada el 15-09-2026.
 
 - Sitio único: React y TypeScript, Administración y Caja bajo el mismo origen y sesión.
 - Caja offline: IndexedDB transaccional, Web Locks entre pestañas, Web Crypto para concesiones/custodia y service worker para cargar la interfaz sin red.
-- Navegador objetivo inicial: Edge/Chrome actuales en los Windows existentes. No confundir el servidor de desarrollo local con una dependencia que instalar en cada cliente.
+- Navegadores objetivo en Windows: Edge y Chrome. Los equipos de Caja se conectan directamente al sitio alojado.
 - Servidor: API Node.js/TypeScript y PostgreSQL central.
 - Compartir reglas de cálculo entre caja y servidor.
 - API autenticada para administración, sincronización e importaciones. MCP como adaptador de la misma API.
 - Operaciones de venta con dinero y cantidades representados de forma precisa, sin depender de errores de coma flotante.
 - Registrar cobro, consumo y movimiento de caja en una misma transacción local antes de confirmar al usuario.
 - Sincronización con operaciones únicas, reintentos y confirmación central; no eliminar pendientes sin acuse de recibo.
+- Tras un corte con historial archivado, un cursor central vacío admite el sucesor inmediato del último acuse verificado para esa instalación. Reenviar una operación archivada idéntica devuelve su acuse sin repetir efectos. Las discontinuidades desconocidas quedan pendientes. Ver [AC-007-08](./specs/007-offline-sync/contracts/sync-v1.md).
 - Conservar precios y versiones de recetas aplicados durante la desconexión.
 - Cola de impresión y reimpresión identificada como copia; una falla de impresión no repite el cobro.
-- Respaldos locales y centrales, con restauraciones probadas. El servidor solo puede respaldar operaciones ya sincronizadas.
+- Los respaldos centrales cubren operaciones sincronizadas. El respaldo lógico del corte se restauró en una base aislada. PITR está habilitado y su ensayo de restauración sigue pendiente.
 - Cada local dispone únicamente de su computador, sin otro equipo ni disco externo para respaldo offline. Las copias en el mismo disco ayudan ante ciertos errores lógicos, pero no protegen contra pérdida total del equipo o disco. Las operaciones aún no sincronizadas podrían perderse en ese caso; no prometer pérdida cero. Diseñar sincronización automática al reconectar y recuperación con alcance explícito.
-- Alojamiento propuesto: servicio administrado en Render con aplicación y PostgreSQL de pago. La configuración y el costo definitivo se cotizarán antes de contratar.
+- Alojamiento vigente en Railway con Node.js/Fastify y PostgreSQL. Staging y producción usan configuraciones y bases separadas.
+
+### Acceso a Caja
+
+- La sesión online con usuario y contraseña autoriza Caja según los permisos de la cuenta. Se prepara automáticamente la instalación y se recupera la sucursal autorizada guardada para esa cuenta, o su primera sucursal disponible.
+- La instalación identifica el cursor de sincronización. Cada perfil conserva sus pedidos y pendientes. Cambiar de sucursal dentro de la sesión requiere sincronizar y conserva el turno al volver. Ver [AC-018-08 a 16](./specs/018-caja-access/spec.md).
 
 ### Operación offline
 
-- Hasta siete días desde la última validación online para usuarios previamente autorizados en el equipo.
-- Al agotar los siete días sin validación online, bloquear nuevos cobros hasta reconectar; conservar consulta de datos autorizados, pedidos guardados y cierre del turno existente. No borrar ni perder operaciones pendientes.
+- El acceso offline requiere validación previa de la cuenta en ese perfil del navegador y conserva sus permisos locales.
+- Al agotar siete días desde la última validación online, bloquear nuevos cobros y aperturas. Conservar consultas autorizadas, pedidos guardados, el cierre del turno existente y los pendientes.
 - Vender, seleccionar clientes sincronizados, editar pedidos, aplicar descuentos, registrar propinas, cancelar y manejar turnos de caja.
 - Recuperar pedidos y transacciones tras cerrar/reabrir el navegador o reiniciar el equipo.
 - Sincronizar mientras el sitio esté abierto y al reabrir/reconectar. No depender de ejecución en segundo plano con todas las pestañas cerradas.
@@ -284,13 +296,15 @@ Dirección confirmada el 15-09-2026; la verificación del nuevo adaptador se reg
 - Acumular puntos pendientes; no canjear offline.
 - Crear productos, recetas y clientes requiere conexión. También requieren conexión las compras, traslados y cambios administrativos.
 - Las revocaciones y cambios de permisos remotos se reciben al reconectar.
-- Los reportes centrales identificarán datos pendientes y última sincronización por local.
+- Los reportes centrales muestran la última sincronización disponible por local. Los pendientes que solo existen en un navegador quedan fuera de esos reportes.
 
 ## 15. Importación y cambio de sistema
 
-- Fuente oficial del catálogo: `..\Maestro_inventario_Nativos_2026.xlsx`, contrastado con `..\Formulaciones 2026.docx`.
+La migración histórica de Alegra está diferida. Los criterios de extracción y conciliación aplican cuando se autorice ese trabajo. El corte operativo de octubre preservó los datos maestros y saldos de Nativos.
+
+- Fuente oficial del catálogo: `../datos/catalogo-e-inventario/Maestro_inventario_Nativos_2026.xlsx`, contrastado con `../datos/recetas-y-costos/Formulaciones 2026.docx`.
 - Revisar ingredientes, productos activos, presentaciones, conversiones pendientes, sustituciones y sus precios antes de importar.
-- El archivo `..\Snapshot_Alegra_2026-09-03.xlsx` contiene catálogo e inventario; no reemplaza la extracción del historial de ventas.
+- `../datos/alegra/Snapshot_Alegra_2026-09-03.xlsx` contiene catálogo e inventario. El historial de ventas requiere una extracción aparte.
 - Recuperar de Alegra todas las ventas disponibles desde el primer registro. El usuario cuenta con acceso de administrador; utilizar una conexión segura y verificar cobertura de todos los documentos usados.
 - Conservar identificadores externos, fechas, estados, productos, clientes, impuestos y pagos disponibles.
 - Migrar el historial para consulta sin descontar el inventario actual, modificar turnos nuevos ni generar puntos retroactivos.
@@ -312,22 +326,23 @@ Dirección confirmada el 15-09-2026; la verificación del nuevo adaptador se reg
 9. Impresión de 80 mm, comandas, reimpresión y apertura del cajón en equipos reales.
 10. Cierre por cajero, efectivo esperado/contado, diferencias y separación de propinas y domicilios.
 11. Exportar a Excel todos los resultados filtrados, con totales correctos y permisos aplicados.
-12. Probar API/MCP: permisos, validaciones de recetas, cargas con errores y reintentos sin duplicados.
-13. WhatsApp: alertas agrupadas, cierres offline pendientes, reintentos, estados y ausencia de duplicados.
-14. Restaurar respaldos y conciliar la migración completa con Alegra.
+12. Verificar permisos y paginación de las consultas MCP. En la API autenticada, probar validaciones de recetas, cargas con errores y reintentos sin duplicados.
+13. Verificar la preparación de reportes de WhatsApp, cierres offline pendientes, estados y ausencia de duplicados. Probar el envío real cuando se configure y autorice.
+14. Ensayar restauraciones de respaldos, incluida la prueba PITR pendiente. Conciliar el historial con Alegra cuando se retome la migración.
 15. Modo claro/oscuro, contraste, teclado, formularios y navegación en escritorio y pantallas pequeñas.
+16. Acceder a Caja online desde otro navegador y continuar el mismo turno con su responsable, base y movimientos. Verificar la cola independiente y la conciliación tardía.
+17. Agregar productos sin opciones, cobrar en efectivo exacto y emitir un solo recibo. Comprobar que el recibo y su copia conservan descuentos e impuestos asignados con el mismo detalle en pantalla e impresión.
+18. Reenviar una operación archivada y retomar su secuencia desde el último acuse verificado. Conservar pendientes con predecesor desconocido.
 
 ## 17. Pendientes y límites
 
-Pendientes antes de operar:
+Pendientes registrados de puesta en marcha:
 
-- Implementación local autorizada el 13-09-2026; puesta en producción y contratación siguen fuera de esta autorización.
-- Confirmadas dos impresoras USB de 80 mm: Milán usa T80A (etiqueta indica ESC/POS) y Centro usa NP / New Print T82E. Cada local imprime comprobantes y comandas en su misma impresora. Pendiente compatibilidad real con Windows, controladores y cajones; las fotos no sustituyen la prueba física.
-- DEC-009 y GO-03 fueron descartadas por el dueño el 18-09-2026. La primera versión emite comprobantes internos y no requiere definición, emisión o integración fiscal externa para operar; este asunto no bloquea el lanzamiento.
-- Las tasas tributarias permanecen opcionales y solo se configuran si Nativos las entrega posteriormente; su ausencia no bloquea ventas. Siguen pendientes las conversiones de recetas, productos activos y precios de adicionales y sustituciones.
-- Acceso seguro a Alegra y validación del alcance real del historial extraíble.
-- Números del emisor y destinatarios de WhatsApp, plantillas y costo. Frecuencia y destinatarios por rol ya definidos: mínimos a las 8:00 a. m. y cierres al sincronizar para dueño y encargado del local.
-- Contratación de alojamiento, dominio si se desea y política operativa de respaldos.
+- **GO-04.** Acreditar la restauración PITR aislada y cerrar retención, objetivos de recuperación, presupuesto y responsable. [Registro de validaciones](./docs/operations/real-sales-readiness.md).
+- **GO-05.** Probar impresoras USB de 80 mm, controladores de Windows y cajones en ambos locales. Milán usa T80A y Centro usa NP / New Print T82E. Cada local comparte una impresora para comprobantes y comandas. [Protocolo de hardware](./docs/operations/hardware-acceptance.md).
+- **GO-06.** Registrar la autorización formal del dueño y la ventana de cambio conjunto una vez completadas las comprobaciones operativas. GO-01 y GO-02 se completaron en el piloto. El dueño descartó GO-03 y DEC-009 el 18-09-2026, por lo que la primera versión conserva comprobantes internos.
+
+La carga restante de inventario y costos es progresiva. Revisar conversiones, productos activos y precios de adicionales y sustituciones antes de importarlos. Los impuestos son opcionales y se configuran por producto cuando Nativos suministra la tasa. La migración histórica de Alegra y el envío real de WhatsApp continúan diferidos.
 
 Fuera de la primera versión: producción por lotes, lotes/vencimientos, ventas a crédito, cuentas por pagar, contabilidad completa, tienda online, integraciones bancarias, recepción automática de domicilios y emisión fiscal/electrónica. La ausencia de esta última no es una puerta operativa de esta versión.
 
@@ -339,8 +354,7 @@ No se ha fijado una fecha límite de lanzamiento ni un presupuesto mensual aprob
 - [Editar productos durante una venta](https://ayuda.alegra.com/int/edita-tus-productos-mientras-vendes-pos).
 - [Clientes en Alegra POS Colombia](https://ayuda.alegra.com/col/gestiona-tus-contactos-en-pos).
 - [Consulta de facturas en la API de Alegra](https://developer.alegra.com/reference/get_invoices).
-- [Respaldos PostgreSQL de Render](https://render.com/docs/postgresql-backups).
-- [Precios de Render](https://render.com/pricing).
+- [Publicación inicial de Nativos en Railway y verificación de PITR](./docs/evidence/railway-deployment-2026-09-18.md).
 
 Las decisiones explícitas de Nativos tienen prioridad sobre el comportamiento de referencia de Alegra. Los formularios se adaptan a los tipos de productos y permisos acordados, sin copiar reglas ajenas al negocio.
 
