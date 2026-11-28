@@ -11,3 +11,5 @@ Estado: completado salvo costo/margen bloqueado por DEC-005. Ver `plan.md` y `sp
 | TASK-INC6-REP-05 | Costos/margen promedio | REQ-008-02; AC-008-02/04 | DEC-005 | Decisión, pruebas y contrato ampliado | Bloqueado |
 
 - [x] TASK-UAT-REP-01 — Corregir NAT-UAT-03 y verificar selectores completos en navegador (REQ-008-01/04; AC-008-05). Catálogo 254/120/120, filtro, Excel y sede verificados; [evidencia](../../docs/evidence/correccion-flujos-2026-09-25.md).
+- [x] TASK-008-06 — Exponer nombres, presentaciones y opciones históricas para las líneas devueltas y la referencia al comprobante original. `node --test --test-concurrency=1 tests/integration/reports.test.ts` verificó consulta, totales y Excel con PostgreSQL aislado (AC-008-06).
+- [x] TASK-008-07 — Mostrar las líneas de producto directamente en Ventas. Verificación en Edge con cobros y devoluciones sintéticos a 1335 y 390 px, en ambos temas, con apertura del comprobante por teclado (AC-008-06).

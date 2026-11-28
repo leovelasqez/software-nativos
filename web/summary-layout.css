@@ -36,6 +36,121 @@
   outline-offset: -3px;
 }
 
+.sale-report-list,
+.sale-report-products {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.sale-report-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, max-content);
+  align-items: start;
+  gap: 10px 24px;
+  padding: 16px 24px 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.sale-report-meta,
+.sale-report-details {
+  grid-column: 1 / -1;
+}
+
+.sale-report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sale-report-meta strong {
+  color: var(--ink);
+}
+
+.sale-report-products > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(2.5rem, max-content) minmax(4.75rem, max-content);
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.sale-report-products > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.sale-report-product-name small {
+  display: block;
+}
+
+.sale-report-quantity,
+.sale-report-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sale-report-quantity { grid-column: 2; color: var(--muted); }
+.sale-report-amount { grid-column: 3; }
+
+.sale-report-payment {
+  display: grid;
+  text-align: right;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.sale-report-payment > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sale-report-payment > strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sale-report-details > summary {
+  width: fit-content;
+  padding: 6px 0;
+}
+
+.sale-report-details > dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 4px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.sale-report-details dt { color: var(--muted); }
+.sale-report-details dd { margin: 4px 0 0; }
+
+@media (max-width: 700px) {
+  .sale-report-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-inline: 16px;
+  }
+
+  .sale-report-payment {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .sale-report-payment > span { text-align: left; }
+  .sale-report-payment > small { grid-column: 1 / -1; }
+  .sale-report-details > summary { padding-block: 10px; }
+}
+
 .report-filters .fields > label,
 .heading > div,
 .dialog-header > div {

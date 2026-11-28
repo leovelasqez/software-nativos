@@ -27,3 +27,9 @@ Probar 120 filas con página de 20 y exportación completa; permisos de cajero; 
 ## Correcciones de aceptación — 25-09-2026
 
 NAT-UAT-03 / REQ-008-01/04: reutilizar la paginación completa del catálogo para productos, clientes y proveedores, conservar el alcance por sede y descartar respuestas de la sede anterior. Verificar catálogos mayores de 100 entradas y filtrado/exportación del producto que queda fuera de la primera página.
+
+## Detalle legible de Ventas
+
+Para AC-008-06, representar cada operación con las líneas y sus importes registrados, el total y los medios de pago. Mostrar los demás datos comerciales pertinentes en una sección desplegable, incluido el número íntegro del comprobante. En las devoluciones, resolver el nombre, presentación y opciones de cada línea desde la venta original con `lineId`. Usar los importes de la devolución. Identificar explícitamente una operación sin productos o una línea cuyo nombre histórico falte.
+
+La consulta y la exportación incorporan los datos descriptivos de las devoluciones mediante los campos aditivos del contrato. Conservan los filtros, permisos, totales e instantánea actuales. No se requiere migración. Verificar el contrato en PostgreSQL y la presentación del historial en navegador con una venta y una devolución parcial sintéticas.

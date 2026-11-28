@@ -23,3 +23,7 @@ La comparación y orden de cursores usa la misma relación por ID, incluyendo ma
 Compras conserva los textos históricos `efectivo`, `tarjeta`, `transferencia`, `otro` y admite filtros equivalentes `cash`, `card`, `transfer`, `other`, además de los medios canónicos ya existentes. Consulta y Excel aplican la misma equivalencia. Fidelización incluye ajustes sin venta y filtra por sucursal y fecha del propio movimiento de puntos, en Bogotá, conservando la referencia de venta cuando existe.
 
 Excel serializa datos de usuario como texto, sin convertirlos en fórmulas. Se retiran únicamente caracteres no admitidos por XML 1.0 para producir archivos que abren correctamente, preservando Unicode, tabuladores y saltos de línea válidos.
+
+## Productos por comprobante (AC-008-06)
+
+En `sales`, las filas de venta conservan los datos históricos en `lines`, incluidos `name`, `presentation`, `options`, `quantity` y `amount`. Cada fila de devolución incluye el `receiptNumber` de la venta original. Sus propias `lines` conservan cantidad e importe devueltos y, cuando existe la línea original vinculada por `lineId`, incluyen su nombre, presentación y opciones históricos. Los datos descriptivos faltantes se omiten. Consulta y Excel usan la misma proyección, sin modificar las operaciones guardadas.

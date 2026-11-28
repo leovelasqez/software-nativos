@@ -25,7 +25,6 @@ export function reportValue(key: string, value: unknown): string {
   return ['kind','class','branchId','paymentMethod','method'].includes(key)?values[String(value)]??String(value):String(value);
 }
 export const reportColumns: Record<string,string[]> = {
-  sales:['kind','receiptNumber','occurredAt','sellerName','customer','total','commissionAmount'],
   sellers:['sellerName','saleCount','refundCount','products','tips','commissionKnown','commissionAmount','commissionPending','commissionStatus'],
   cash:['kind','openedAt','occurredAt','openingCash','expected','counted','difference','amount'],
   inventory:['name','reference','warehouse','quantity','minimum'],
