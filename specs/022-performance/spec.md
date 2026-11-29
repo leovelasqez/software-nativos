@@ -1,6 +1,6 @@
 # 022 — Rendimiento de Administración, Informes y sincronización
 
-Estado verificado localmente. Autorización en la solicitud del usuario para acelerar la aplicación.
+Estado publicado en Railway producción el 28-11-2026. El usuario autorizó la optimización y su publicación en producción.
 
 ## Requisitos
 
@@ -20,4 +20,4 @@ Se mantienen los contratos de [Informes](../../contracts/reports-v1.md), [sincro
 
 ## Evidencia
 
-Los datos sintéticos, tamaños, mediciones y pruebas ejecutadas están en [el plan](plan.md).
+Los datos sintéticos, tamaños, mediciones y pruebas ejecutadas están en [el plan](plan.md). Consultar el commit publicado y las verificaciones del dominio en [el registro de publicación](../../docs/evidence/performance-publication-2026-11-28.md).
