@@ -1,5 +1,9 @@
 # Índice de especificaciones y trazabilidad
 
+## Rendimiento de Administración, Informes y sincronización
+
+[Spec 022](022-performance/spec.md), [plan y mediciones sintéticas](022-performance/plan.md) y [tareas](022-performance/tasks.md). AC-022-01 a 03 cubren consultas por fechas de Bogotá, versiones históricas al sincronizar y carga inicial de la interfaz con reapertura de Caja offline.
+
 ## Máquinas de estados — verificadas localmente (09-11-2026)
 
 [Spec 021](021-state-machines/spec.md), [plan](021-state-machines/plan.md) y [tareas](021-state-machines/tasks.md): REQ/AC-021-01 a 05. Inventario de 42 familias, operación única de formularios, resultado de importación irreversible y dominio de entrega compartido por API/UI. [Mapa](../docs/state-machines.md), [JSON](../docs/state-machines.json) y auditoría local integrada en `check`. [Evidencia](../docs/evidence/state-machines-2026-11-09.md): 84 pruebas unitarias, 92 de integración, tipos/build y cuatro recorridos Edge verificados; no publicado.

@@ -1739,7 +1739,7 @@
         ]
       ],
       "guards": [
-        "Lista de recursos en orden canónico para generar el mismo manifiesto en Windows/Linux. Activación normal al cerrar clientes; actualización de login anticipada sólo tras confirmación de todas las ventanas: login vacío, sin campos escritos ni formulario enviando. No cachear API/costos, limpiar sólo nativos-shell anteriores y no borrar IndexedDB."
+        "Precarga de Caja y del inicio de Administración desde el grafo del build, en orden canónico entre Windows y Linux. Activación normal al cerrar clientes; actualización de login anticipada sólo tras confirmación de todas las ventanas: login vacío, sin campos escritos ni formulario enviando. No cachear API/costos, limpiar sólo nativos-shell anteriores y no borrar IndexedDB."
       ],
       "persistence": "Cache Storage de interfaz y ciclo nativo del service worker.",
       "sources": [
@@ -2015,6 +2015,8 @@
       "kind": "implicit",
       "states": [
         "page_selected",
+        "page_loading",
+        "page_load_failed",
         "menu_open",
         "menu_closed",
         "light",
@@ -2039,6 +2041,26 @@
           "page_selected"
         ],
         [
+          "page_selected",
+          "abrir sección de Administración sin cargar",
+          "page_loading"
+        ],
+        [
+          "page_loading",
+          "módulo disponible",
+          "page_selected"
+        ],
+        [
+          "page_loading",
+          "falla la carga",
+          "page_load_failed"
+        ],
+        [
+          "page_load_failed",
+          "volver al Resumen o recargar Nativos",
+          "page_selected"
+        ],
+        [
           "light",
           "toggle",
           "dark"
@@ -2060,7 +2082,7 @@
         ]
       ],
       "guards": [
-        "Cambiar de módulo cierra el menú y lleva el foco al título al inicio del contenido. Regiones independientes; tema persiste entre Administración/Caja; enlaces de notificación requieren dueño; navegación conserva datos durables de Caja."
+        "Cambiar de módulo cierra el menú y lleva el foco al inicio del contenido. Si la sección sigue cargando, el foco llega a la región principal y pasa al título cuando aparece, siempre que el usuario siga en esa región. El tema persiste entre Administración y Caja. Los enlaces de notificación requieren dueño."
       ],
       "persistence": "Página/menú en memoria, tema en localStorage, enlace en URL.",
       "sources": [

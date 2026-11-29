@@ -1,7 +1,7 @@
 import './offline/register.ts';
 import './theme.css';
-import { Loyalty } from './Loyalty.tsx';
-import { useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, roles } from './api.ts';
 import type { Me } from './api.ts';
@@ -9,18 +9,23 @@ import { Logo, ThemeToggle, SaveForm, Notice, usePageStart } from './components.
 import { Dashboard } from './Dashboard.tsx';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
-import { Users } from './Users.tsx';
-import { Sellers } from './Sellers.tsx';
-import { Branches } from './Branches.tsx';
-import { Audit } from './Audit.tsx';
-import { Customers } from './Customers.tsx';
-import { Catalog, Recipes, Inventory } from './Catalog.tsx';
-import { Purchases } from './Purchases.tsx';
-import { Counts, Transfers } from './InventoryOperations.tsx';
-import { Reports } from './Reports.tsx';
-import { Backups } from './Backups.tsx';
-import { Notifications } from './Notifications.tsx';
-import { Agents } from './Agents.tsx';
+
+const Loyalty = lazy(() => import('./Loyalty.tsx').then(m => ({ default: m.Loyalty })));
+const Users = lazy(() => import('./Users.tsx').then(m => ({ default: m.Users })));
+const Sellers = lazy(() => import('./Sellers.tsx').then(m => ({ default: m.Sellers })));
+const Branches = lazy(() => import('./Branches.tsx').then(m => ({ default: m.Branches })));
+const Audit = lazy(() => import('./Audit.tsx').then(m => ({ default: m.Audit })));
+const Customers = lazy(() => import('./Customers.tsx').then(m => ({ default: m.Customers })));
+const Catalog = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Catalog })));
+const Recipes = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Recipes })));
+const Inventory = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Inventory })));
+const Purchases = lazy(() => import('./Purchases.tsx').then(m => ({ default: m.Purchases })));
+const Counts = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Counts })));
+const Transfers = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Transfers })));
+const Reports = lazy(() => import('./Reports.tsx').then(m => ({ default: m.Reports })));
+const Backups = lazy(() => import('./Backups.tsx').then(m => ({ default: m.Backups })));
+const Notifications = lazy(() => import('./Notifications.tsx').then(m => ({ default: m.Notifications })));
+const Agents = lazy(() => import('./Agents.tsx').then(m => ({ default: m.Agents })));
 
 type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'backups' | 'notifications' | 'agents';
 const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
@@ -36,6 +41,21 @@ const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
 ];
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
 const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'users', loyalty: 'loyalty', reports: 'reports', sellers: 'users', users: 'users', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'users' };
+class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <Notice error>No se pudo abrir esta sección. <button className="secondary" onClick={() => location.reload()}>Recargar Nativos</button></Notice>;
+    return this.props.children;
+  }
+}
+function PageReady({ main }: { main: RefObject<HTMLElement | null> }) {
+  useLayoutEffect(() => {
+    const content = main.current;
+    if (content && document.activeElement === content) content.querySelector('h1')?.focus({ preventScroll: true });
+  }, [main]);
+  return null;
+}
 function App() {
   const [me, setMe] = useState<Me | null>(null); const [setup, setSetup] = useState(false);
   const [setupTokenRequired, setSetupTokenRequired] = useState(false);
@@ -82,6 +102,7 @@ function App() {
     <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pages.find(p => p.id === page)?.name}</span><div className="topbar-actions"><label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><ThemeToggle /></div></header>
       <nav className="mobile-consultations" aria-label="Consultas rápidas"><button aria-pressed={page === 'summary'} onClick={() => navigate('summary')}><Icon name="reports"/>Ventas</button><button aria-pressed={page === 'inventory'} onClick={() => navigate('inventory')}><Icon name="boxes"/>Inventario</button></nav>
       <main id="main" ref={main} tabIndex={-1} className="content">{error && <Notice error>{error}</Notice>}
+        <PageErrorBoundary key={page}><Suspense fallback={<Notice>Cargando sección…</Notice>}>
         {page === 'summary' && <Dashboard key={activeBranch} branchId={activeBranch} branches={me.branches} firstName={me.user.name.split(' ')[0]!} inventory={(id, warehouse) => navigate('inventory', id, warehouse)} />}
         {page === 'loyalty' && <Loyalty key={branchId} branchId={branchId} me={me} />}
         {page === 'customers' && <Customers key={branchId} branchId={branchId} />}
@@ -100,6 +121,8 @@ function App() {
         {page === 'sellers' && admin && <Sellers me={me} />}
         {page === 'branches' && branchId && <Branches me={me} branchId={branchId} refresh={refresh} />}
         {page === 'audit' && admin && <Audit me={me} />}
+        <PageReady main={main} />
+        </Suspense></PageErrorBoundary>
       </main><footer className="workspace-footer">Nativos · Vida y bienestar<span>Administración y Caja · Sitio web</span></footer></div></div>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

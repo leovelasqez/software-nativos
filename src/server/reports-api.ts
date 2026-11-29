@@ -26,6 +26,7 @@ const zero = () => ({ products: 0n, discounts: 0n, redemption: 0n, tips: 0n, shi
 const text = (value: unknown) => typeof value === 'string' && /^(0|[1-9][0-9]{0,23})(\.[0-9]{1,6})?$/.test(value) ? decimal(value) : 0n;
 const signed = (value: unknown) => typeof value === 'string' && /^-?(0|[1-9][0-9]{0,23})(\.[0-9]{1,6})?$/.test(value) ? (value.startsWith('-') ? -decimal(value.slice(1)) : decimal(value)) : 0n;
 const totals = (value: ReturnType<typeof zero>) => Object.fromEntries(Object.entries(value).map(([key, amount]) => [key, formatted(amount)]));
+const bogotaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' });
 function validDate(value: string) {
   if (!datePattern.test(value) || value.startsWith('0000-')) return false;
   const parsed = new Date(value + 'T00:00:00Z');
@@ -47,9 +48,19 @@ function refundLines(lines: RefundV2['lines'], originalLines: SaleV2['lines']) {
 }
 function localRange(column: string, q: Query, parameters: unknown[]) {
   const clauses: string[] = [];
-  if (q.from) { parameters.push(q.from); clauses.push(`(${column} AT TIME ZONE 'America/Bogota')::date >= $${parameters.length}::date`); }
-  if (q.to) { parameters.push(q.to); clauses.push(`(${column} AT TIME ZONE 'America/Bogota')::date <= $${parameters.length}::date`); }
+  if (q.from) clauses.push(`${column} >= ${bogotaMidnight(parameters.push(q.from))}`);
+  if (q.to) clauses.push(`${column} < ${bogotaMidnight(parameters.push(q.to), true)}`);
   return clauses.length ? ' AND ' + clauses.join(' AND ') : '';
+}
+function bogotaMidnight(parameter: number, nextDay = false) {
+  return `(($${parameter}::date${nextDay ? ' + 1' : ''})::timestamp AT TIME ZONE 'America/Bogota')`;
+}
+function refundRange(q: Query, parameters: unknown[]) {
+  const column = 'pos_refund_occurred_ms(r.data)';
+  const clauses: string[] = [];
+  if (q.from) clauses.push(`${column} >= (extract(epoch FROM ${bogotaMidnight(parameters.push(q.from))}) * 1000)::bigint`);
+  if (q.to) clauses.push(`${column} < (extract(epoch FROM ${bogotaMidnight(parameters.push(q.to), true)}) * 1000)::bigint`);
+  return clauses.length ? ` AND ((${clauses.join(' AND ')}) OR ${column} IS NULL)` : '';
 }
 function page<T extends { id: string }>(items: T[], q: Query) {
   const limit = Number(q.limit ?? 20); const after = q.after ?? '';
@@ -74,14 +85,41 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT id,branch_id,data,occurred_at FROM pos_sales WHERE branch_id=ANY($1::text[])${localRange('occurred_at', q, params)} ORDER BY id`, params)).rows.map(row => ({ ...row, data: saleData(row.data as Record<string, unknown>) }));
       const selected = rows.filter(row => { const data = row.data as Record<string, unknown>; const customer = data.customer as { id?: string } | null; const lines = (data.lines as { productId?: string }[] | undefined) ?? []; const payments = (data.payments as { method?: string }[] | undefined) ?? []; return (!q.sellerId || (q.sellerId === 'unassigned' ? !data.sellerId : data.sellerId === q.sellerId)) && (!q.productId || lines.some(line => line.productId === q.productId)) && (!q.customerId || customer?.id === q.customerId) && (!q.paymentMethod || payments.some(payment => payment.method === q.paymentMethod)); });
       items = selected.map(row => { const data = row.data as Record<string, unknown>; if (kind === 'sellers') sellerMovements.push(sellerSaleMovement(data as unknown as SaleV2)); amount.products += text(data.products); amount.discounts += text(data.discount); amount.redemption += text((data.loyalty as { redeemedAmount?: string } | undefined)?.redeemedAmount); amount.tips += text(data.tipPaid); amount.shipping += text(data.shippingPaid); amount.cash += signed(data.cashApplied); for (const payment of (data.payments as { method?: string; applied?: string }[] | undefined) ?? []) if (payment.method !== 'cash') amount.digital += signed(payment.applied); return { id: row.id, kind: 'sale', branchId: row.branch_id, occurredAt: row.occurred_at.toISOString(), ...data, sellerName: data.sellerName ?? 'Sin vendedor registrado' }; });
-      const allRefunds = (await db.query(`SELECT r.id,r.sale_id,r.data,s.branch_id,s.receipt_number,s.data AS sale_data FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id WHERE s.branch_id=ANY($1::text[]) ORDER BY r.id`, [branches])).rows;
-      const refundHistory = new Map<string, typeof allRefunds>();
-      if (kind === 'sellers') for (const row of allRefunds) { const history = refundHistory.get(row.sale_id) ?? []; history.push(row); refundHistory.set(row.sale_id, history); }
-      const refunds = allRefunds.filter(row => { const data = row.data as Record<string, unknown>; const sale = row.sale_data as Record<string, unknown>; const customer = sale.customer as { id?: string } | null; const lines = (sale.lines as { productId?: string }[] | undefined) ?? []; const payments = (data.payments as { method?: string }[] | undefined) ?? []; const occurred = Number(data.occurredAtMs); const day = Number.isSafeInteger(occurred) ? new Date(occurred).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }) : ''; return (!q.sellerId || (q.sellerId === 'unassigned' ? !sale.sellerId : sale.sellerId === q.sellerId)) && (!q.from || day >= q.from) && (!q.to || day <= q.to) && (!q.productId || lines.some(line => line.productId === q.productId)) && (!q.customerId || customer?.id === q.customerId) && (!q.paymentMethod || payments.some(payment => payment.method === q.paymentMethod)); });
+      const refundParams: unknown[] = [branches];
+      const candidates = (await db.query(`SELECT r.id,r.sale_id,r.data,s.branch_id,s.receipt_number,s.data AS sale_data
+        FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id
+        WHERE s.branch_id=ANY($1::text[])${refundRange(q, refundParams)} ORDER BY r.id`, refundParams)).rows;
+      const refunds = candidates.filter(row => {
+        const data = row.data as RefundV2;
+        const sale = row.sale_data as SaleV2;
+        if (q.from || q.to) {
+          const occurred = Number(data.occurredAtMs);
+          const day = Number.isSafeInteger(occurred) && Math.abs(occurred) <= 8_640_000_000_000_000 ? bogotaDay.format(occurred) : '';
+          if (q.from && day < q.from || q.to && day > q.to) return false;
+        }
+        return (!q.sellerId || (q.sellerId === 'unassigned' ? !sale.sellerId : sale.sellerId === q.sellerId))
+          && (!q.productId || sale.lines?.some(line => line.productId === q.productId))
+          && (!q.customerId || sale.customer?.id === q.customerId)
+          && (!q.paymentMethod || data.payments?.some(payment => payment.method === q.paymentMethod));
+      });
+      const refundHistory = new Map<string, RefundV2[]>();
+      if (kind === 'sellers' && refunds.length) {
+        const historyRows = refunds.length === candidates.length && !q.from && !q.to ? refunds
+          : (await db.query('SELECT sale_id,data FROM pos_refunds WHERE sale_id=ANY($1::text[]) ORDER BY id',
+            [[...new Set(refunds.map(row => row.sale_id))]])).rows;
+        for (const row of historyRows) {
+          const history = refundHistory.get(row.sale_id) ?? [];
+          history.push(row.data as RefundV2);
+          refundHistory.set(row.sale_id, history);
+        }
+      }
       for (const row of refunds) { const data = row.data as Record<string, unknown>;
         const original = saleData(row.sale_data as Record<string, unknown>) as unknown as SaleV2;
-        const prior = (refundHistory.get(row.sale_id) ?? []).filter(r => (r.data.occurredAtMs < Number(data.occurredAtMs) || r.data.occurredAtMs === Number(data.occurredAtMs) && r.data.id < row.id)).map(r => r.data as RefundV2);
-        if (kind === 'sellers') sellerMovements.push(sellerRefundMovement(original, data as unknown as RefundV2, prior));
+        if (kind === 'sellers') {
+          const occurred = Number(data.occurredAtMs);
+          const prior = (refundHistory.get(row.sale_id) ?? []).filter(r => r.occurredAtMs < occurred || r.occurredAtMs === occurred && r.id < row.id);
+          sellerMovements.push(sellerRefundMovement(original, data as unknown as RefundV2, prior));
+        }
         amount.refunds += text(data.total); amount.tips -= text(data.tip); amount.shipping -= text(data.shipping); amount.cash += signed(data.cashApplied);
         for (const payment of (data.payments as { method?: string; received?: string }[] | undefined) ?? []) if (payment.method !== 'cash') amount.digital -= text(payment.received);
         if (kind === 'sales') items.push({

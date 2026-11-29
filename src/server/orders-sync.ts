@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import type { Operation } from '../contracts.ts';
 import type { Authorization, Snapshot } from '../pos-domain.ts';
 import { eventAction, applyOrderEvent, legacySale } from '../orders-domain.ts';
-import type { OrderV2, Customer, RefundV2 } from '../orders-domain.ts';
+import type { OrderV2, Customer, RefundV2, SaleV2 } from '../orders-domain.ts';
 import type { Actor, UserRow } from './db.ts';
 import { ApiError, notFound } from './security.ts';
 import { audit } from './db.ts';
@@ -25,10 +25,27 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
     const shift=(await c.query('SELECT * FROM pos_shifts WHERE id=$1 AND device_id=$2 AND actor_id=$3 AND (installation_id=$4 OR $4=ANY(resumed_installations)) AND closed_at IS NULL',[payload.shiftId,o.deviceId,o.actorId,installationId])).rows[0];
     if(!shift||!isWithinGrantClock(payload.occurredAtMs,new Date(shift.opened_at).getTime()))throw new ApiError(409,'shift_conflict','El turno no está abierto o no te pertenece.');
   }
-  const snapshots=(await c.query('SELECT data FROM pos_snapshots WHERE device_id=$1',[o.deviceId])).rows.map(r=>r.data as Snapshot).filter(s=>s.branchId===o.branchId&&isWithinGrantClock(payload.occurredAtMs,s.createdAtMs));
   const customerId=payload.kind==='sale.split'?payload.customerId:payload.kind==='order.save'?payload.order.customerId:null;
   const customer=customerId?(await c.query('SELECT data FROM customers WHERE id=$1',[customerId])).rows[0]?.data as Customer: null;if(customerId&&!customer)throw new ApiError(422,'customer_missing','Cliente desconocido.');
-  const original=payload.kind==='sale.refund'?(await c.query('SELECT data FROM pos_sales WHERE id=$1',[payload.saleId])).rows[0]?.data:null;
+  const original=payload.kind==='sale.refund'?(await c.query<{ data: Record<string, unknown> }>('SELECT data FROM pos_sales WHERE id=$1',[payload.saleId])).rows[0]?.data:null;
+  const snapshotIds = new Set<string>();
+  if (payload.kind === 'sale.refund') {
+    if (original && !('products' in original)) {
+      for (const line of original.lines as SaleV2['lines']) snapshotIds.add(line.snapshotId);
+    }
+  } else {
+    const sourceOrder = payload.kind === 'order.save' ? payload.order : order;
+    if (sourceOrder) {
+      snapshotIds.add(sourceOrder.snapshotId);
+      for (const line of sourceOrder.lines) snapshotIds.add(line.snapshotId);
+    }
+    if (payload.kind === 'sale.split' && payload.sellerSnapshotId) snapshotIds.add(payload.sellerSnapshotId);
+  }
+  const snapshots = snapshotIds.size
+    ? (await c.query<{ data: Snapshot }>('SELECT data FROM pos_snapshots WHERE id=ANY($1::text[]) AND device_id=$2',
+      [[...snapshotIds], o.deviceId])).rows.map(row => row.data)
+      .filter(s => s.branchId === o.branchId && isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))
+    : [];
   const refunds=payload.kind==='sale.refund'?(await c.query('SELECT data FROM pos_refunds WHERE sale_id=$1',[payload.saleId])).rows.map(r=>r.data as RefundV2):[];
   const result=applyOrderEvent(payload,{id:o.operationId,receiptNumber:`${o.branchId}-${o.deviceId}-${installationId}-${o.sequence}`,actorId:o.actorId,actorName:a.actorName,branchId:o.branchId,deviceId:o.deviceId,order:order??null,snapshots,customer:customer??null,originalSale:original?legacySale(original,snapshots):null,refunds});
   if(result.order)await c.query('INSERT INTO pos_orders_v2 VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET data=excluded.data',[result.order.id,o.deviceId,o.actorId,JSON.stringify(result.order)]);

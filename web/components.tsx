@@ -38,6 +38,9 @@ export function SaveForm({ children, onSave, label = 'Guardar cambios', footer, 
   return <form onSubmit={submit} className="form" aria-busy={busy}><fieldset disabled={busy}>{children}</fieldset>
     {error && <Notice error>{error}</Notice>}<div className="form-footer">{footer}<span>Los cambios quedan registrados.</span><button className="primary" disabled={busy || disabled}>{busy ? 'Guardando…' : label}</button></div></form>;
 }
+export function DecimalField({ label, name, initial, required = true }: { label: string; name: string; initial?: string; required?: boolean }) {
+  return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required={required} title="Número positivo o cero; usa punto para decimales (hasta seis)." /></label>;
+}
 export function Reason() { return <label>Motivo del cambio<textarea name="reason" minLength={3} maxLength={500} required placeholder="Describe por qué realizas este cambio" rows={2} /></label>; }
 export function Heading({ eyebrow, title, children, action }: { eyebrow: string; title: string; children: ReactNode; action?: ReactNode }) {
   return <div className="heading"><div><span className="eyebrow">{eyebrow}</span><h1 tabIndex={-1}>{title}</h1><p>{children}</p></div>{action}</div>;

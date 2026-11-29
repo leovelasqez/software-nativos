@@ -8,19 +8,24 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { serviceWorkerSource } from '../src/service-worker.ts';
 
-test('AC-021-06: manifiesto offline reproducible entre Windows y Linux', async () => {
+test('AC-021-06/AC-022-03: precarga reproducible de Caja y del inicio de Administración', async () => {
   const temporaryRoot = resolve('.local'); await mkdir(temporaryRoot, { recursive: true });
   const directory = await mkdtemp(join(temporaryRoot, 'sw-manifest-'));
   try {
-    await mkdir(join(directory, 'dist/assets'), { recursive: true });
+    await mkdir(join(directory, 'dist/.vite'), { recursive: true });
     await writeFile(join(directory, 'dist/index.html'), '<html>Administración sintética</html>');
     await writeFile(join(directory, 'dist/pos.html'), '<html>Caja sintética</html>');
-    // Case-insensitive Windows enumeration differs from Linux for these names.
-    for (const name of ['client-CtO.css', 'client-CUy.js']) await writeFile(join(directory, 'dist/assets', name), 'synthetic');
+    await writeFile(join(directory, 'dist/.vite/manifest.json'), JSON.stringify({
+      'index.html': { file: 'assets/admin.js', imports: ['shared'], dynamicImports: ['catalog'] },
+      'pos.html': { file: 'assets/pos.js', imports: ['shared'], dynamicImports: ['receipt'] },
+      shared: { file: 'assets/client-CUy.js', css: ['assets/client-CtO.css'], assets: ['assets/font.woff2'] },
+      catalog: { file: 'assets/catalog.js' },
+      receipt: { file: 'assets/receipt.js', imports: ['shared'] },
+    }));
     await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../scripts/build-offline.ts', import.meta.url))], { cwd: directory, windowsHide: true });
     const source = await readFile(join(directory, 'dist/sw.js'), 'utf8');
     const paths = JSON.parse(source.match(/const PATHS=(\[[^\n]*\]);/)?.[1] ?? 'null');
-    assert.deepEqual(paths, ['/', '/caja', '/theme.js', '/manifest.webmanifest', '/nativos-icon.svg', '/assets/client-CUy.js', '/assets/client-CtO.css']);
+    assert.deepEqual(paths, ['/', '/caja', '/theme.js', '/manifest.webmanifest', '/nativos-icon.svg', '/assets/admin.js', '/assets/client-CUy.js', '/assets/client-CtO.css', '/assets/font.woff2', '/assets/pos.js', '/assets/receipt.js']);
   } finally {
     const target = await realpath(directory); const root = await realpath(temporaryRoot); const inside = relative(root, target);
     assert.ok(inside && inside !== '..' && !inside.startsWith('..' + sep) && !isAbsolute(inside));

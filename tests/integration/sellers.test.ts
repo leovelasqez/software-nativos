@@ -130,5 +130,38 @@ test('REQ-020 — vendedores, comisiones y sincronización transaccional en Post
       await migrate(db.pool);
       assert.equal((await db.pool.query('SELECT count(*) FROM pos_sales')).rows[0].count, '2');
     });
+    await t.test('AC-022-02: sincroniza un cobro con versiones distintas de bodega, producto y vendedor', async () => {
+      const { snapshot: sellerSnapshot } = await authorize();
+      const updated = { ...snapshot, id: randomUUID(), products: snapshot.products.map(product =>
+        product.id === productId ? { ...product, price: '12000', version: product.version + 1 } : product) };
+      await db.pool.query("INSERT INTO pos_snapshots VALUES($1,'centro-caja',$2)", [updated.id, updated]);
+      const lines = [snapshot.id, updated.id].map(snapshotId =>
+        emptyLine({ id: randomUUID(), productId, snapshotId, quantity: '1', optionIds: [] }));
+      const order = upgradeOrder({ id: randomUUID(), snapshotId: snapshot.id, revision: 0, lines });
+      const save = await send({ kind: 'order.save', order, shiftId: null, occurredAtMs: Date.now() }, 2);
+      assert.equal(save.result.statusCode, 200, save.result.body);
+      const charge = await send({ kind: 'sale.split', orderId: order.id, revision: 1,
+        selection: lines.map(line => ({ lineId: line.id, quantity: '1' })), sellerId: sellerB.id, sellerSnapshotId: sellerSnapshot.id,
+        customerId: null, tip: { kind: 'amount', value: '0' }, shipping: '0',
+        payments: [{ method: 'cash', received: '22000' }], shiftId, occurredAtMs: Date.now() }, 4);
+      assert.equal(charge.result.statusCode, 200, charge.result.body);
+      const { data } = (await db.pool.query<{ data: SaleV2 }>('SELECT data FROM pos_sales WHERE id=$1', [charge.id])).rows[0]!;
+      assert.deepEqual(data.lines.map(line => [line.snapshotId, line.amount]), [[snapshot.id, '10000'], [updated.id, '12000']]);
+      assert.equal(data.sellerSnapshotId, sellerSnapshot.id);
+      assert.equal(data.commissionAmount, '10000');
+      assert.deepEqual(data.consumption, [{ itemId: productId, quantity: '2' }]);
+    });
+    await t.test('AC-022-02: devolución de una venta v1 recupera su versión y bodega', async () => {
+      const line = { id: randomUUID(), productId, snapshotId: snapshot.id, quantity: '1', optionIds: [] };
+      const charge = await send({ kind: 'sale.charge', orderId: randomUUID(), snapshotId: snapshot.id, lines: [line],
+        payment: { method: 'cash', received: '10000' }, shiftId, occurredAtMs: Date.now() }, 1);
+      assert.equal(charge.result.statusCode, 200, charge.result.body);
+      const refund = await send({ kind: 'sale.refund', saleId: charge.id, lines: [{ lineId: line.id, quantity: '1', recoverable: true }],
+        tip: '0', shipping: '0', payments: [{ method: 'cash', received: '10000' }], reason: 'Devolución histórica sintética',
+        shiftId, occurredAtMs: Date.now() }, 2);
+      assert.equal(refund.result.statusCode, 200, refund.result.body);
+      assert.deepEqual((await db.pool.query('SELECT item_id,warehouse_id,quantity::text FROM inventory_movements WHERE event_id=$1', [refund.id])).rows,
+        [{ item_id: productId, warehouse_id: snapshot.warehouseId, quantity: '1.000000' }]);
+    });
   } finally { await app.close(); await db.stop(); }
 });

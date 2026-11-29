@@ -4,7 +4,8 @@ if('serviceWorker'in navigator){
   && !document.querySelector('.auth-shell fieldset[disabled]')
   && !Array.from(document.querySelectorAll<HTMLInputElement>('.auth-shell input')).some(input=>Boolean(input.value));
  const activateLogin=(registration:ServiceWorkerRegistration)=>{
-  if(registration.waiting&&emptyLogin()){
+  // The first install activates on its own and must not reload the login form.
+  if(registration.active&&registration.waiting&&emptyLogin()){
    requested=true;registration.waiting.postMessage({type:'nativos-login-update'});
   }
  };

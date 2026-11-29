@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api.ts';
+import { allPages, api } from './api.ts';
 import type { BranchDetail, Me, Warehouse } from './api.ts';
 import type { Item } from '../src/catalog.ts';
-import { allPages } from './Catalog.tsx';
 import { Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 
 type Transfer = { id: string; sourceWarehouseId: string; targetWarehouseId: string; dispatched: boolean; requestedQuantity: string; receivedQuantity: string; createdAt: string };

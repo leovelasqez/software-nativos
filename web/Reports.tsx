@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Heading, Notice } from './components.tsx';
-import { api, date } from './api.ts';
-import { allPages } from './Catalog.tsx';
+import { allPages, api, date } from './api.ts';
 import { isNumericReportColumn, reportColumns, reportLabel, reportValue } from './report-format.ts';
 import { SalesReport } from './SalesReport.tsx';
 import type { SalesReportItem } from './SalesReport.tsx';

@@ -1,38 +1,22 @@
 import { CatalogImport } from './CatalogImport.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { api, date } from './api.ts';
+import { allPages, api, date } from './api.ts';
 import type { Me, BranchDetail, Warehouse } from './api.ts';
 import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../src/catalog.ts';
-import { Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
+import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 import { Icon } from './Icon.tsx';
+import { ProductForm } from './ProductForm.tsx';
+import { useCatalogOperation } from './useCatalogOperation.ts';
 
-type Page<T> = { items: T[]; nextCursor: string | null };
-export async function allPages<T>(url: string, pageSize: number | null = 100): Promise<T[]> {
-  // Some cursor endpoints (customers) use a fixed page size and reject `limit`.
-  const items: T[] = []; let after: string | null = null;
-  do { const r: Page<T> = await api(url + (pageSize === null ? '' : '&limit=' + pageSize) + (after ? '&after=' + encodeURIComponent(after) : '')); items.push(...r.items); after = r.nextCursor; } while (after);
-  return items;
-}
-function useOperation(branchId: string) {
-  const last = useRef({ payload: '', id: '' });
-  return async (url: string, method: string, body: object) => {
-    const payload = JSON.stringify({ url, method, branchId, ...body });
-    if (last.current.payload !== payload) last.current = { payload, id: crypto.randomUUID() };
-    return api(url, method, { ...body, branchId, operationId: last.current.id });
-  };
-}
 const value = (data: FormData, name: string) => String(data.get(name) ?? '');
 const quantityText = (n: string) => { const [whole, fraction = ''] = n.split('.'); const trimmed = fraction.replace(/0+$/, ''); return whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (trimmed ? ',' + trimmed : ''); };
 const money = (n: string) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 2 }).format(Number(n));
-export function DecimalField({ label, name, initial, required = true }: { label: string; name: string; initial?: string; required?: boolean }) {
-  return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required={required} title="Número positivo o cero; usa punto para decimales (hasta seis)." /></label>;
-}
 export function Catalog({ me, branchId }: { me: Me; branchId: string }) {
   const [importOpen, setImportOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]); const [error, setError] = useState(''); const [loaded, setLoaded] = useState(false);
   const [archived, setArchived] = useState<{ id: string; name: string; reference: string; version: number; archivedAt: string }[]>([]);
   const [edit, setEdit] = useState<Product | 'new' | null>(null); const [search, setSearch] = useState('');
-  const send = useOperation(branchId);
+  const send = useCatalogOperation(branchId);
   async function loadProducts() { const [active, inactive] = await Promise.all([allPages<Product>(`/products?branchId=${branchId}`), allPages<{ id: string; name: string; reference: string; version: number; archivedAt: string }>(`/products/archived?branchId=${branchId}`)]); setProducts(active); setArchived(inactive); setLoaded(true); setError(''); }
   async function refresh() { try { await loadProducts(); } catch (e) { setError((e as Error).message); } }
   useEffect(() => { void refresh(); }, [branchId]);
@@ -45,16 +29,6 @@ export function Catalog({ me, branchId }: { me: Me; branchId: string }) {
         {me.user.actions.includes('product.create') && <div className="product-catalog-actions"><button className="secondary" aria-label={`Editar ${p.name}`} onClick={() => setEdit(p)}>Editar</button><button className="secondary caution-action" aria-label={`Archivar ${p.name}`} onClick={() => void send(`/products/${p.id}/archive`, 'POST', { expectedVersion: p.version, reason: 'Archivado desde catálogo' }).then(refresh)}><Icon name="warning"/>Archivar</button></div>}
       </article>)}
     </section>{archived.length > 0 && <section className="panel"><header className="section-heading"><div><span className="eyebrow">HISTORIAL CONSERVADO</span><h2>Productos archivados</h2></div></header>{archived.map(p => <article className="catalog-row operation-action-row" key={p.id}><div><h3>{p.name}</h3><p>{p.reference} · Archivado {date(p.archivedAt)}</p></div>{me.user.actions.includes('product.create') && <button className="secondary" aria-label={`Restaurar ${p.name}`} onClick={() => void send(`/products/${p.id}/restore`, 'POST', { expectedVersion: p.version, reason: 'Restaurado desde catálogo' }).then(refresh)}>Restaurar</button>}</article>)}</section>}{edit && <ProductForm product={edit === 'new' ? null : edit} branchId={branchId} close={() => setEdit(null)} saved={async () => { setEdit(null); await refresh(); }} />}</>;
-}
-export function ProductForm({ product, branchId, close, saved }: { product: Product | null; branchId: string; close: () => void; saved: () => Promise<void> }) {
-  const send = useOperation(branchId); const [tax, setTax] = useState(Boolean(product?.tax));
-  return <Dialog title={product ? 'Editar producto' : 'Nuevo producto'} onClose={close}><SaveForm label="Guardar producto" onSave={async d => {
-    const body = { name: value(d, 'name'), reference: value(d, 'reference'), category: value(d, 'category'), presentation: value(d, 'presentation'), unit: 'unit', price: value(d, 'price'), description: value(d, 'description'), tax: tax ? { label: value(d, 'taxLabel'), rate: value(d, 'taxRate'), exempt: d.get('exempt') === 'on' } : null, reason: value(d, 'reason'), ...(product ? { expectedVersion: product.version } : { type: value(d, 'type') }) };
-    await send(product ? `/products/${product.id}` : '/products', product ? 'PUT' : 'POST', body); await saved();
-  }}><div className="fields"><label>Nombre<input name="name" defaultValue={product?.name} minLength={2} maxLength={100} required /></label><label>Referencia<input name="reference" defaultValue={product?.reference} minLength={2} maxLength={100} required /></label>
-    {!product && <label>Tipo<select name="type" aria-label="Tipo"><option value="finished">Producto Terminado</option><option value="prepared">Producto Preparado</option></select></label>}<label>Categoría<input name="category" defaultValue={product?.category} minLength={2} maxLength={100} required /></label><label>Presentación<input name="presentation" defaultValue={product?.presentation} minLength={2} maxLength={100} required placeholder="Ej. 12 onzas" /></label><label>Unidad<input value="Unidad" readOnly /></label><DecimalField label="Precio final (COP)" name="price" initial={product?.price} /></div>
-    <label>Descripción<textarea name="description" defaultValue={product?.description} maxLength={2000} /></label><label className="check"><input type="checkbox" checked={tax} onChange={e => setTax(e.target.checked)} />Asignar impuesto</label>{tax ? <div className="fields"><label>Nombre del impuesto<input name="taxLabel" defaultValue={product?.tax?.label} minLength={2} maxLength={100} required /></label><DecimalField label="Tasa (%)" name="taxRate" initial={product?.tax?.rate} /><label className="check"><input name="exempt" type="checkbox" defaultChecked={product?.tax?.exempt} />Exento</label></div> : <p className="muted">Sin impuesto asignado</p>}
-    <p className="muted">Las existencias y su costo inicial se registran por bodega en Inventario. Crea materias primas y empaques desde Inventario &gt; Nuevo artículo; los productos de este catálogo aparecen como vendibles en Caja. Los preparados requieren una receta activa.</p><Reason /></SaveForm></Dialog>;
 }
 const blankLine = (): RecipeLine => ({ id: crypto.randomUUID(), itemId: '', quantity: null, unit: 'g', conversion: null, kind: 'ingredient' });
 function LineEditor({ line, set, items, prefix }: { line: RecipeLine; set: (v: RecipeLine) => void; items: Item[]; prefix: string }) {
@@ -100,7 +74,7 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
     {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}</>;
 }
 function RecipeForm({ product, original, items, branchId, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; close: () => void; saved: () => Promise<void> }) {
-  const [lines, setLines] = useState<RecipeLine[]>(original?.lines ?? [blankLine()]); const [options, setOptions] = useState<RecipeOption[]>(original?.options ?? []); const send = useOperation(branchId);
+  const [lines, setLines] = useState<RecipeLine[]>(original?.lines ?? [blankLine()]); const [options, setOptions] = useState<RecipeOption[]>(original?.options ?? []); const send = useCatalogOperation(branchId);
   const cleanLine = ({ baseQuantity: _, ...line }: RecipeLine) => line;
   return <Dialog className="operation-dialog" title="Nueva versión de receta" onClose={close}><SaveForm label="Guardar receta" onSave={async d => {
     await send(`/products/${product.id}/recipes`, 'POST', { name: value(d, 'name'), instructions: value(d, 'instructions'), state: value(d, 'state'), expectedActiveVersion: product.activeRecipeVersion ?? 0, lines: lines.map(cleanLine), options: options.map(o => ({ ...o, line: cleanLine(o.line) })), reason: value(d, 'reason') }); await saved();
@@ -140,7 +114,7 @@ export function Inventory({ me, branchId, initialWarehouse = '' }: { me: Me; bra
     {form && <InventoryForm key={`${selected}-${form.kind}-${form.stock?.itemId ?? form.move?.id}`} form={form} branchId={branchId} warehouseId={selected} canCost={canWriteCost} close={() => setForm(null)} saved={async () => { setForm(null); await refresh(); }} />}</>;
 }
 function InventoryForm({ form, branchId, warehouseId, canCost, close, saved }: { form: { kind: string; stock?: Stock; move?: Movement }; branchId: string; warehouseId: string; canCost: boolean; close: () => void; saved: () => Promise<void> }) {
-  const send = useOperation(branchId); const title = { item: 'Nuevo artículo', initial: 'Registrar inventario inicial', minimum: 'Configurar mínimo', reverse: 'Revertir inventario inicial', reconcile: 'Conciliar costo' }[form.kind]!;
+  const send = useCatalogOperation(branchId); const title = { item: 'Nuevo artículo', initial: 'Registrar inventario inicial', minimum: 'Configurar mínimo', reverse: 'Revertir inventario inicial', reconcile: 'Conciliar costo' }[form.kind]!;
   return <Dialog className="operation-dialog" title={title} onClose={close}><SaveForm label="Guardar registro" onSave={async d => {
     const reason = value(d, 'reason'); const root = `/warehouses/${warehouseId}`;
     if (form.kind === 'item') await send('/items', 'POST', { name: value(d, 'name'), reference: value(d, 'reference'), kind: value(d, 'kind'), baseUnit: value(d, 'unit'), reason });

@@ -26,7 +26,7 @@ test('AC-008-01/03 — informe pagina 20 y Excel conserva 120 filas autorizadas'
   } finally { await app.close(); await db.stop(); }
 });
 
-test('AC-008-02/04/06 — ventas conserva filtros y el detalle histórico de productos devueltos', { timeout: 120_000 }, async () => {
+test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá y devoluciones históricas', { timeout: 120_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/reports-filters-test-' + randomUUID()), { password: randomBytes(32).toString('hex') }); const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4351' });
   try {
     await migrate(db.pool); const password = randomBytes(24).toString('base64url'); const setup = await app.inject({ method: 'POST', url: '/api/setup', payload: { name: 'Dueño Informes', login: 'owner-report-filters', password }, headers: { host: '127.0.0.1:4351', 'x-nativos-request': '1' } }); assert.equal(setup.statusCode, 201, setup.body); const cookie = `nativos_session=${setup.cookies[0]!.value}`;
@@ -50,5 +50,33 @@ test('AC-008-02/04/06 — ventas conserva filtros y el detalle histórico de pro
     const cashierExport = await app.inject({ method: 'GET', url: '/api/reports/sales/export?branchId=centro&paymentMethod=nequi', headers: cashierHeaders }); assert.equal(cashierExport.statusCode, 200, cashierExport.body); assert.doesNotMatch(Buffer.from(cashierExport.rawPayload).toString('utf8'), /cost|margin/i);
     const salesWorksheet = zipEntry(Buffer.from(cashierExport.rawPayload), 'xl/worksheets/sheet2.xml');
     assert.equal((salesWorksheet.match(/Batido histórico/g) ?? []).length, 2);
+
+    // AC-022-01: Bogotá's midnight and the previous refund's cumulative rounding.
+    const historical = { ...sale, id: 'historic-sale', branchId: 'centro', sellerId: 'historic-seller',
+      lines: [{ ...originalLine, quantity: '3', amount: '1000.000001' }] };
+    await db.pool.query(`INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required)
+      VALUES('historic-sale','historic-order','report-shift','centro-caja','centro',$1,'historic-receipt',$2,0,'2025-02-01T12:00:00Z',false)`, [actor, historical]);
+    const start = Date.parse('2025-02-13T05:00:00Z');
+    const end = Date.parse('2025-02-14T05:00:00Z');
+    for (const [id, occurredAtMs, lines] of [
+      ['prior', start - 1, [returnedLine]], ['first', start, [returnedLine]],
+      ['last', String(end - 1).padStart(15, ' '), []], ['later', end, [returnedLine]],
+    ] as const) {
+      await db.pool.query("INSERT INTO pos_refunds VALUES($1,'historic-sale','report-shift',$2,0)",
+        [id, { id, occurredAtMs, lines, total: '170', tip: '0', shipping: '0', cashApplied: '0', payments: [{ method: 'nequi', received: '170' }] }]);
+    }
+    const range = '?branchId=centro&from=2025-02-13&to=2025-02-13';
+    const day = await app.inject({ url: '/api/reports/sales' + range, headers: cashierHeaders });
+    assert.equal(day.statusCode, 200, day.body);
+    assert.deepEqual(day.json().items.map((row: { id: string; occurredAt: string }) => [row.id, row.occurredAt]),
+      [['first', new Date(start).toISOString()], ['last', new Date(end - 1).toISOString()]]);
+    assert.equal(day.json().totals.refunds, '340');
+    const dayExcel = await app.inject({ url: '/api/reports/sales/export' + range + '&limit=1', headers: cashierHeaders });
+    assert.equal(dayExcel.statusCode, 200, dayExcel.body);
+    assert.equal((zipEntry(dayExcel.rawPayload, 'xl/worksheets/sheet2.xml').match(/<row /g) ?? []).length, 3);
+    const sellers = await app.inject({ url: '/api/reports/sellers' + range, headers });
+    assert.equal(sellers.statusCode, 200, sellers.body);
+    assert.equal(sellers.json().items[0].refundCount, 2);
+    assert.equal(sellers.json().totals.products, '-333.333333');
   } finally { await app.close(); await db.stop(); }
 });

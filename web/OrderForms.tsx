@@ -1,7 +1,6 @@
 import type { LoyaltyCache } from '../src/loyalty.ts';
 import { useState } from 'react';
-import { Dialog, SaveForm, Notice } from './components.tsx';
-import { DecimalField } from './Catalog.tsx';
+import { DecimalField, Dialog, SaveForm, Notice } from './components.tsx';
 import { checkoutSellers, fullOrderSelection, exactPayment, matchesSearch, paymentPreview } from './pos-ui.ts';
 import { checkout, refund } from '../src/orders-domain.ts';
 import type { Customer, OrderV2, LineV2, CommandEvent, SaleV2, RefundV2, Adjustment } from '../src/orders-domain.ts';

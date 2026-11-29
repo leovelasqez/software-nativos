@@ -21,3 +21,11 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
 }
 export const roles = { owner: 'Dueño', manager: 'Encargado', cashier: 'Cajero' };
 export const date = (value: string) => new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+
+type Page<T> = { items: T[]; nextCursor: string | null };
+export async function allPages<T>(url: string, pageSize: number | null = 100): Promise<T[]> {
+  // Some cursor endpoints (customers) use a fixed page size and reject `limit`.
+  const items: T[] = []; let after: string | null = null;
+  do { const r: Page<T> = await api(url + (pageSize === null ? '' : '&limit=' + pageSize) + (after ? '&after=' + encodeURIComponent(after) : '')); items.push(...r.items); after = r.nextCursor; } while (after);
+  return items;
+}
