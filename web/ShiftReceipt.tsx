@@ -1,11 +1,10 @@
+import { money, when } from './format.ts';
+import { methods } from './pos-ui.ts';
 import { formatted } from '../src/catalog.ts';
 import { signedDecimal } from '../src/pos-domain.ts';
 import type { ShiftReport } from '../src/shift-receipt.ts';
 import { Dialog, Logo, Notice } from './components.tsx';
 
-const money = (n: string) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 6 }).format(Number(n));
-const when = (n: number) => new Date(n).toLocaleString('es-CO', { timeZone: 'America/Bogota' });
-const methods = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', breb: 'Bre-B', daviplata: 'Daviplata', nequi: 'Nequi' };
 const salesLabels = { cash: 'Ventas en efectivo', card: 'Ventas por tarjeta', transfer: 'Ventas por transferencias', breb: 'Ventas por Bre-B', daviplata: 'Ventas por Daviplata', nequi: 'Ventas por Nequi' };
 const kinds = { sale: 'Venta', refund: 'Devolución', income: 'Ingreso', expense: 'Gasto', withdrawal: 'Retiro', correction: 'Corrección' };
 

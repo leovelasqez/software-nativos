@@ -1,13 +1,11 @@
+import { money, when } from './format.ts';
 import type { LoyaltyCache } from '../src/loyalty.ts';
 import { useState } from 'react';
 import { DecimalField, Dialog, SaveForm, Notice } from './components.tsx';
-import { checkoutSellers, fullOrderSelection, exactPayment, matchesSearch, paymentPreview } from './pos-ui.ts';
+import { methods, checkoutSellers, fullOrderSelection, exactPayment, matchesSearch, paymentPreview } from './pos-ui.ts';
 import { checkout, refund } from '../src/orders-domain.ts';
 import type { Customer, OrderV2, LineV2, CommandEvent, SaleV2, RefundV2, Adjustment } from '../src/orders-domain.ts';
 import type { Snapshot, Payment, PaymentMethod } from '../src/pos-domain.ts';
-export const money=(n:string)=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:6}).format(Number(n));
-export const methods={cash:'Efectivo',card:'Tarjeta',transfer:'Transferencia',breb:'Bre-B',daviplata:'Daviplata',nequi:'Nequi'};
-export const when=(n:number)=>new Date(n).toLocaleString('es-CO',{timeZone:'America/Bogota'});
 export function CustomerChoice({ customers, value, set }: { customers:Customer[];value:string|null;set:(id:string|null)=>void }) {
   const [q,setQ]=useState('');return <div className="fields"><label>Buscar cliente<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Nombre, documento o celular" /></label><label>Cliente<select aria-label="Cliente" value={value??''} onChange={e=>set(e.target.value||null)}><option value="">Consumidor final</option>{customers.filter(c=>c.id===value||matchesSearch(c.name+' '+c.document+' '+c.phone,q)).map(c=><option key={c.id} value={c.id}>{c.name} · {c.document}</option>)}</select></label></div>;
 }

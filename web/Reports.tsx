@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Heading, Notice } from './components.tsx';
 import { allPages, api, date } from './api.ts';
 import { isNumericReportColumn, reportColumns, reportLabel, reportValue } from './report-format.ts';
+import { methods as paymentLabels } from './pos-ui.ts';
 import { SalesReport } from './SalesReport.tsx';
 import type { SalesReportItem } from './SalesReport.tsx';
 
 const kinds = [{ id: 'sales', name: 'Ventas' }, { id: 'sellers', name: 'Ventas por vendedor' }, { id: 'cash', name: 'Caja' }, { id: 'inventory', name: 'Inventario' }, { id: 'purchases', name: 'Compras' }, { id: 'waste', name: 'Desperdicio y consumo' }, { id: 'loyalty', name: 'Fidelización' }];
 type Report = { context: { lastSynchronizedAt: Record<string, string | null> }; items: Record<string, unknown>[]; totals: Record<string, string>; nextCursor: string | null };
 type Choice = { id: string; name: string };
-const methods = [{ id: 'cash', name: 'Efectivo' }, { id: 'card', name: 'Tarjeta' }, { id: 'transfer', name: 'Transferencia' }, { id: 'breb', name: 'Bre-B' }, { id: 'daviplata', name: 'Daviplata' }, { id: 'nequi', name: 'Nequi' }];
+const methods = Object.entries(paymentLabels).map(([id, name]) => ({ id, name }));
 
 function RecordDetails({ value }: { value: Record<string, unknown> }) {
   return <dl className="report-details">{Object.entries(value).map(([key,item]) => <div key={key}><dt>{reportLabel(key)}</dt><dd>{item !== null && typeof item === 'object'

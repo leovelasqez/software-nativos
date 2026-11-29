@@ -16,3 +16,14 @@ Estado: completado y verificado localmente.
 | TASK-019-08 | Verificación final e informe reproducible | REQ-019-01 a 09 / AC-019-01 a 09 | TASK-019-02 a 07 y 09/10 | Comandos, resultados, limitaciones y diff revisado | Verificado |
 
 Evidencia de cierre: [informe](../../docs/evidence/code-audit-2026-10-09.md). Todos los entregables se verificaron localmente; los datos comerciales, la operación de Alegra y la publicación quedan fuera de esta auditoría.
+
+## Limpieza de código del 28-11-2026
+
+| ID | Trabajo | Trazabilidad | Evidencia |
+| --- | --- | --- | --- |
+| TASK-019-11 | Confirmar y retirar selectores sin consumidor y validadores sin uso. Consolidar formatos y reintentos. | REQ-019-06 / AC-019-06 | Tipos, unidad, PostgreSQL y Edge |
+| TASK-019-12 | Comparar huellas de la versión anterior y medir líneas de código con el mismo criterio. | REQ-019-06 / AC-019-06 | Comparación directa con la versión base |
+
+Verificación local con datos sintéticos. `npm run check` completó la auditoría de 42 familias de estados, tipos, 85 pruebas unitarias, 93 de integración y compilación. Los cuatro recorridos de Edge pasaron con `npm run test:e2e`, incluidas las comprobaciones de Caja sin conexión y de accesibilidad en móvil y escritorio. Coincidieron las ocho comparaciones de huellas con `e0699e2`.
+
+La limpieza retiró 65 selectores sin uso, 52 declaraciones CSS duplicadas y dos compilaciones de validadores. Con el mismo criterio de archivo fuente y líneas de código, el recuento pasó de 13.374 a 13.371 y el tamaño disminuyó en 7.461 bytes.

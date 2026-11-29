@@ -35,3 +35,7 @@ Referencia inicial: tipos/dominio/integración/build existentes, `npm audit`, s�
 ## Riesgos abiertos
 
 La clave de instalación se configura fuera del repositorio solo al preparar una base alojada nueva. No generarla ni publicarla en documentos. Compatibilidad Electron/SQLite y migraciones permanecen por su función histórica. Recuperación externa y hardware conservan sus decisiones operativas existentes.
+
+## Limpieza de código del 28-11-2026
+
+REQ-019-06 / AC-019-06. Retirar estilos y compilaciones de validadores sin consumidores. Reunir la generación de identificadores de reintento en los formularios de catálogo, compras e inventario y la consulta de respuestas ya registradas en el servidor. Mantener las huellas existentes, la autorización por ruta, el orden de las escrituras dentro de cada transacción y los flujos de recuperación de Caja. Verificar con los tipos, las suites existentes y una comparación de las huellas anteriores.

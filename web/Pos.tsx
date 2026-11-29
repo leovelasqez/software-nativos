@@ -1,3 +1,4 @@
+import { money, when } from './format.ts';
 import { ShiftReceiptDialog } from './ShiftReceipt.tsx';
 import type { ShiftReceipt, ShiftPreview } from '../src/shift-receipt.ts';
 import {browserCall} from './offline/engine.ts';
@@ -16,14 +17,11 @@ import type { Snapshot, SaleCalculation, CashMovement } from '../src/pos-domain.
 import * as Forms from './OrderForms.tsx';
 import { decimal, formatted } from '../src/catalog.ts';
 import { canCorrectCashMovement, roundPeso } from '../src/pos-domain.ts';
-import { checkoutSellers, fullOrderSelection, matchesSearch } from './pos-ui.ts';
+import { methods, checkoutSellers, fullOrderSelection, matchesSearch } from './pos-ui.ts';
 import { emptyLine, upgradeOrder, describeLine } from '../src/orders-domain.ts';
 import type { OrderV2, LineV2, Customer, CommandEvent, SaleV2, RefundV2 } from '../src/orders-domain.ts';
 type State = { offlinePasswordReady:boolean; lastSellerId:string|null; currentShiftPreview:ShiftPreview|null; pendingShiftIds:string[]; shiftReceipts:ShiftReceipt[]; sharedShift:boolean;canResumeShift:boolean;otherBrowserShift:{id:string;actorId:string;actorName:string}|null; noOpenSale:boolean; orderNumbers:Record<string,number>; loyalty:LoyaltyCache|null;loyaltyPending:{id:string;customerId:string;earned:string;reversed:string;restored:string}[];redemptionPending:{id:string;actorId:string;total:string}|null; user: { id: string; name: string }; branchId: string; deviceId: string; online: boolean; message: string; canCharge: boolean; canCashMovement:boolean; restriction: string; canReauthorize:boolean; expiresAtMs: number; lastSyncAtMs: number | null; snapshot: Snapshot | null; orderSnapshots: Snapshot[]; order: OrderV2; orders: OrderV2[]; customers: Customer[]; canRefund: boolean; refunds: RefundV2[]; cashMovements:CashMovement[]; events: { id: string; kind: string; result: { comanda?: { label: string; lines: { name: string; quantity: string; newlySent:string; options: string[]; notes: string }[] } | null } }[]; shiftSummary: {tip:string;shipping:string}; preview: (Omit<SaleCalculation,"lines"> & {lines:SaleV2["lines"]}) | null; shift: { id: string; actorId: string; actorName: string; openedAtMs: number; openingCash: string; expected: string } | null; lastClosedShift: { actorName: string; counted: string; expected: string; difference: string } | null; sales: Record<string, unknown>[]; stock: { itemId: string; quantity: string; negative: boolean }[]; pending: { id: string; sequence:number; state:string; error:string|null; errorCode:string|null }[]; reconciliationRequired:boolean; canReconcileSequence:boolean; canRetryInventoryRejection:boolean; canRetryAuthorizationRejection:boolean; reconciliationMessage:string|null };
 type Receipt = SaleV2;
-const money = (n: string) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 6 }).format(Number(n));
-const when = (n: number) => new Date(n).toLocaleString('es-CO',{timeZone:'America/Bogota'});
-const methods = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', breb: 'Bre-B', daviplata: 'Daviplata', nequi: 'Nequi' };
 const call = <T,>(path: string, body?: object) => browserCall<T>(path, body as Record<string,unknown>);
 function Pos() {
   const [state, setState] = useState<State | null>(null); const [ready, setReady] = useState(false); const [error, setError] = useState('');

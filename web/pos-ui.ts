@@ -3,6 +3,8 @@ import { paymentTotals } from '../src/orders-domain.ts';
 import type { OrderV2 } from '../src/orders-domain.ts';
 import type { Payment, Snapshot } from '../src/pos-domain.ts';
 
+export const methods = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', breb: 'Bre-B', daviplata: 'Daviplata', nequi: 'Nequi' };
+
 export const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 export function matchesSearch(value: string, query: string) {
   const normalized = normalizeSearch(value);

@@ -1,0 +1,3 @@
+export const formText = (data: FormData, name: string) => String(data.get(name) ?? '');
+export const money = (value: string, maximumFractionDigits = 6) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits }).format(Number(value));
+export const when = (value: number) => new Date(value).toLocaleString('es-CO', { timeZone: 'America/Bogota' });

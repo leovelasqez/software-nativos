@@ -1,5 +1,5 @@
 import { insertCatalogRows } from './catalog-import-store.ts';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
@@ -8,8 +8,11 @@ import importSchema from '../../contracts/agent-import-v1.schema.json' with { ty
 import { decimal, formatted, freezeRecipe, toBase } from '../catalog.ts';
 import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../catalog.ts';
 import { audit, publicUser, transaction } from './db.ts';
+import { catalogReplay, saveCatalogResult } from './catalog-operations.ts';
 import type { Actor } from './db.ts';
 import { ApiError, authenticate, authenticateAgent, hashPassword, requireAccess, requireAdmin, tokenHash } from './security.ts';
+import { payloadHash } from '../pos-crypto.ts';
+import { canonicalJson } from './canonical-json.ts';
 import { registerAgentMcp } from './agent-mcp.ts';
 
 const permittedActions = new Set<Action>(['data.read', 'product.create', 'recipe.create', 'purchase.read', 'purchase.write', 'inventory.manage']);
@@ -23,8 +26,7 @@ type CatalogImport = { kind: 'catalog'; operationId: string; branchId: string; r
 const importValidator = new Ajv2020({ strict: true, allErrors: true }).compile(importSchema);
 
 function queryLimit(value: string | undefined) { const limit = Number(value ?? '50'); return Number.isInteger(limit) && limit >= 1 && limit <= 100 ? limit : null; }
-function canonical(value: unknown): string { if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'; if (value && typeof value === 'object') return '{' + Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, child]) => JSON.stringify(key) + ':' + canonical(child)).join(',') + '}'; return JSON.stringify(value); }
-function importFingerprint(value: { previewFingerprint?: string }) { const { previewFingerprint: _previewFingerprint, ...body } = value; return createHash('sha256').update(canonical(body)).digest('hex'); }
+function importFingerprint(value: { previewFingerprint?: string }) { const { previewFingerprint: _previewFingerprint, ...body } = value; return payloadHash(canonicalJson(body)); }
 async function agentRead(pool: Pool, request: Parameters<typeof authenticateAgent>[1], compositeCursor = false) {
   const query = request.query as Query; const limit = queryLimit(query.limit);
   const cursorParts = typeof query.after === 'string' ? query.after.split(':') : [];
@@ -206,11 +208,8 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     const input = req.body as InventoryImport; requireAccess(actor, input.branchId, 'inventory.manage');
     const fingerprint = importFingerprint(input);
     if (input.previewFingerprint !== fingerprint) throw new ApiError(409, 'preview_mismatch', 'La confirmación no coincide con la vista previa actual.');
-    const prior = (await c.query('SELECT * FROM catalog_operations WHERE id=$1', [input.operationId])).rows[0];
-    if (prior) {
-      if (prior.actor_id !== actor.user.id || prior.fingerprint !== fingerprint) throw new ApiError(409, 'operation_conflict', 'El identificador pertenece a otro lote.');
-      return prior.response;
-    }
+    const prior = await catalogReplay(c, input.operationId, actor.user.id, fingerprint, 'El identificador pertenece a otro lote.');
+    if (prior) return prior.response;
     const checked = await validateInventoryImport(c, actor, input);
     if (checked.errors.length || !checked.input) throw new ApiError(422, 'invalid_import', 'Corrige las filas indicadas por la vista previa.');
     const importId = randomUUID();
@@ -225,7 +224,7 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
       movements.push({ row: row.row, movementId, kind, baseQuantity: quantity });
     }
     const response = { importId, operationId: checked.input.operationId, movements };
-    await c.query('INSERT INTO catalog_operations(id,actor_id,fingerprint,response) VALUES($1,$2,$3,$4)', [checked.input.operationId, actor.user.id, fingerprint, JSON.stringify(response)]);
+    await saveCatalogResult(c, checked.input.operationId, actor.user.id, fingerprint, response);
     await audit(c, actor, 'agent.inventory_imported', checked.input.reason, { importId, operationId: checked.input.operationId, rows: movements.length }, checked.input.branchId, [checked.input.branchId]);
     return response;
   }));
@@ -241,18 +240,15 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     if (input.rows.some(row => row.product.type === 'prepared')) requireAccess(actor, input.branchId, 'recipe.create');
     const fingerprint = importFingerprint(input);
     if (input.previewFingerprint !== fingerprint) throw new ApiError(409, 'preview_mismatch', 'La confirmación no coincide con la vista previa actual.');
-    const prior = (await c.query('SELECT * FROM catalog_operations WHERE id=$1', [input.operationId])).rows[0];
-    if (prior) {
-      if (prior.actor_id !== actor.user.id || prior.fingerprint !== fingerprint) throw new ApiError(409, 'operation_conflict', 'El identificador pertenece a otro lote.');
-      return prior.response;
-    }
+    const prior = await catalogReplay(c, input.operationId, actor.user.id, fingerprint, 'El identificador pertenece a otro lote.');
+    if (prior) return prior.response;
     const checked = await validateCatalogImport(c, actor, input);
     if (checked.errors.length || !checked.input) throw new ApiError(422, 'invalid_import', 'Corrige las filas indicadas por la vista previa.');
     const importId = randomUUID();
     await c.query('INSERT INTO agent_catalog_imports(id,operation_id,actor_id,branch_id,data) VALUES($1,$2,$3,$4,$5)', [importId, input.operationId, actor.user.id, input.branchId, JSON.stringify({ reason: input.reason, rows: checked.rows.map(row => ({ row: row.row, productId: row.product.id, recipeId: row.recipe?.id ?? null })) })]);
     const products = await insertCatalogRows(c, checked.rows);
     const response = { importId, operationId: input.operationId, products };
-    await c.query('INSERT INTO catalog_operations(id,actor_id,fingerprint,response) VALUES($1,$2,$3,$4)', [input.operationId, actor.user.id, fingerprint, JSON.stringify(response)]);
+    await saveCatalogResult(c, input.operationId, actor.user.id, fingerprint, response);
     await audit(c, actor, 'agent.catalog_imported', input.reason, { importId, operationId: input.operationId, rows: products.length }, input.branchId, [input.branchId]);
     return response;
   }));

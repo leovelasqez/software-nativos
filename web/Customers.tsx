@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.ts';
 import { Heading, Notice, Dialog } from './components.tsx';
-import { CustomerForm, money, when } from './OrderForms.tsx';
+import { CustomerForm } from './OrderForms.tsx';
+import { money, when } from './format.ts';
 import type { Customer, SaleV2, RefundV2 } from '../src/orders-domain.ts';
 type History = {sale:SaleV2;refunds:RefundV2[]};
 export function Customers({branchId}:{branchId:string}) {

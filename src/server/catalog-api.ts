@@ -1,26 +1,24 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
+import { catalogReplay, saveCatalogResult } from './catalog-operations.ts';
 import type { Actor } from './db.ts';
 import { authenticate, requireAccess, ApiError, notFound } from './security.ts';
 import { routeSchema } from './api-contract.ts';
 import { CatalogError, decimal, formatted, freezeRecipe, multiply, toBase, recipeCost } from '../catalog.ts';
 import type { Item, Product, Recipe } from '../catalog.ts';
+import { payloadHash } from '../pos-crypto.ts';
+import { signedDecimal } from '../pos-domain.ts';
+import { canonicalJson } from './canonical-json.ts';
 import type { Action } from '../contracts.ts';
 
 interface Common { branchId: string; operationId: string; reason: string }
 interface Query { branchId: string; after?: string; limit?: string; q?: string }
 type Params = { id: string; productId: string };
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value && typeof value === 'object') return '{' + Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
-  return JSON.stringify(value);
-}
 function page<T>(rows: T[], limit: number, key: (row: T) => string) {
   return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? key(rows[limit - 1]!) : null };
 }
-function signedDecimal(value: string): bigint { return value.startsWith('-') ? -decimal(value.slice(1)) : decimal(value); }
 function auditSafe(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(auditSafe);
   if (!value || typeof value !== 'object') return value;
@@ -58,14 +56,11 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
         const actor = await authenticate(c, req); const body = req.body as Common;
         requireAccess(actor, body.branchId, action);
         validateNames(body);
-        const fingerprint = createHash('sha256').update(req.method + req.url + canonical(body)).digest('hex');
-        const old = (await c.query('SELECT * FROM catalog_operations WHERE id=$1', [body.operationId])).rows[0];
-        if (old) {
-          if (old.actor_id !== actor.user.id || old.fingerprint !== fingerprint) throw new ApiError(409, 'operation_conflict', 'El identificador ya pertenece a otra operación.');
-          return old.response;
-        }
+        const fingerprint = payloadHash(req.method + req.url + canonicalJson(body));
+        const old = await catalogReplay(c, body.operationId, actor.user.id, fingerprint, 'El identificador ya pertenece a otra operación.');
+        if (old) return old.response;
         const response = await run(c, actor);
-        await c.query('INSERT INTO catalog_operations(id,actor_id,fingerprint,response) VALUES($1,$2,$3,$4)', [body.operationId, actor.user.id, fingerprint, JSON.stringify(response)]);
+        await saveCatalogResult(c, body.operationId, actor.user.id, fingerprint, response);
         await audit(c, actor, 'catalog.' + req.method.toLowerCase() + '.' + req.routeOptions.url, body.reason,
           { operationId: body.operationId, result: auditSafe(response) }, body.branchId);
         return response;

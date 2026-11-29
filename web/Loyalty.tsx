@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.ts';
 import type { Me } from './api.ts';
 import { Heading, Notice, Dialog, SaveForm, Reason } from './components.tsx';
-import { money, when } from './OrderForms.tsx';
+import { money, when } from './format.ts';
 import type { LoyaltyCache } from '../src/loyalty.ts';
 import type { Customer } from '../src/orders-domain.ts';
 export function Loyalty({branchId,me}:{branchId:string;me:Me}){

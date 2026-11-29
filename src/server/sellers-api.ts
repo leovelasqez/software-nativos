@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { audit, transaction } from './db.ts';
+import { catalogReplay, saveCatalogResult } from './catalog-operations.ts';
 import { authenticate, requireAccess, requireAdmin, ApiError, notFound } from './security.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import type { Seller, ProductCommission } from '../sellers.ts';
@@ -50,11 +51,8 @@ export function registerSellers(app: FastifyInstance, pool: Pool) {
     const b = req.body as { operationId: string; expectedVersion: number; amount: string | null; reason: string };
     if (b.reason.trim().length < 3) throw new ApiError(400, 'invalid_reason', 'Registra el motivo del cambio.');
     const fingerprint = payloadHash(JSON.stringify({ route: 'commission.save', productId, ...b }));
-    const prior = (await c.query('SELECT * FROM catalog_operations WHERE id=$1', [b.operationId])).rows[0];
-    if (prior) {
-      if (prior.actor_id !== actor.user.id || prior.fingerprint !== fingerprint) throw new ApiError(409, 'operation_conflict', 'La operación pertenece a otro contenido.');
-      return prior.response;
-    }
+    const prior = await catalogReplay(c, b.operationId, actor.user.id, fingerprint);
+    if (prior) return prior.response;
     if (!(await c.query('SELECT 1 FROM catalog_products WHERE id=$1 AND archived_at IS NULL', [productId])).rowCount) throw notFound();
     const old = (await c.query('SELECT current_version FROM product_commissions WHERE product_id=$1', [productId])).rows[0];
     if ((old?.current_version ?? 0) !== b.expectedVersion) throw new ApiError(409, 'version_conflict', 'La comisión cambió. Actualiza la lista antes de editarla.');
@@ -62,7 +60,7 @@ export function registerSellers(app: FastifyInstance, pool: Pool) {
     await c.query(`INSERT INTO product_commissions VALUES($1,$2) ON CONFLICT(product_id) DO UPDATE SET current_version=$2`, [productId, value.version]);
     await c.query('INSERT INTO product_commission_versions VALUES($1,$2,$3)', [productId, value.version, JSON.stringify(value)]);
     await audit(c, actor, 'seller.commission.updated', b.reason.trim(), { commission: value });
-    await c.query('INSERT INTO catalog_operations VALUES($1,$2,$3,$4)', [b.operationId, actor.user.id, fingerprint, JSON.stringify(value)]);
+    await saveCatalogResult(c, b.operationId, actor.user.id, fingerprint, value);
     return value;
   }));
   app.get('/api/sellers', { schema: { querystring: {
@@ -86,12 +84,8 @@ export function registerSellers(app: FastifyInstance, pool: Pool) {
       const b = req.body as Input;
       for (const branchId of b.branchIds) requireAccess(actor, branchId);
       const fingerprint = payloadHash(JSON.stringify({ route: 'seller.save', id: id ?? null, ...b }));
-      const prior = (await c.query('SELECT * FROM catalog_operations WHERE id=$1', [b.operationId])).rows[0];
-      if (prior) {
-        if (prior.actor_id !== actor.user.id || prior.fingerprint !== fingerprint)
-          throw new ApiError(409, 'operation_conflict', 'La operación pertenece a otro contenido.');
-        return prior.response;
-      }
+      const prior = await catalogReplay(c, b.operationId, actor.user.id, fingerprint);
+      if (prior) return prior.response;
       if (b.name.trim().length < 2 || b.reason.trim().length < 3)
         throw new ApiError(400, 'invalid_seller', 'Revisa el nombre del vendedor y el motivo.');
       const branches = await c.query('SELECT id FROM branches WHERE id=ANY($1::text[])', [b.branchIds]);
@@ -110,8 +104,7 @@ export function registerSellers(app: FastifyInstance, pool: Pool) {
       [seller.id, seller.version, seller.name, seller.active, seller.branchIds]);
       await c.query('INSERT INTO seller_versions VALUES($1,$2,$3)', [seller.id, seller.version, JSON.stringify(seller)]);
       await audit(c, actor, old ? 'seller.updated' : 'seller.created', b.reason.trim(), { seller }, null, seller.branchIds);
-      await c.query('INSERT INTO catalog_operations VALUES($1,$2,$3,$4)',
-        [b.operationId, actor.user.id, fingerprint, JSON.stringify(seller)]);
+      await saveCatalogResult(c, b.operationId, actor.user.id, fingerprint, seller);
       return seller;
     });
   }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
 import { allPages, api, date } from './api.ts';
+import { useBranchOperation } from './useBranchOperation.ts';
+import { formText, money } from './format.ts';
 import type { BranchDetail, Me, Warehouse } from './api.ts';
 import type { Item } from '../src/catalog.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
@@ -8,16 +10,6 @@ import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './compo
 type Supplier = { id: string; name: string; document: string | null; contact: string | null };
 type Purchase = { id: string; supplierId: string; supplierName: string; warehouseId: string; purchasedOn: string; paymentMethod: string; paidAmount: string; lines: { itemId: string; quantity: string; unit: string; baseQuantity: string; unitPrice: string; lineTotal: string }[] };
 type Line = { id: string; itemId: string; quantity: string; unit: string; unitPrice: string };
-const money = (n: string) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 2 }).format(Number(n));
-const text = (d: FormData, key: string) => String(d.get(key) ?? '');
-function useOperation(branchId: string) {
-  const last = useRef({ payload: '', id: '' });
-  return async (url: string, body: object) => {
-    const payload = JSON.stringify({ url, branchId, ...body });
-    if (last.current.payload !== payload) last.current = { payload, id: crypto.randomUUID() };
-    return api(url, 'POST', { ...body, branchId, operationId: last.current.id });
-  };
-}
 const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: '', unit: '', unitPrice: '' });
 
 export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
@@ -46,20 +38,20 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   </div>}>Compras pagadas de esta sucursal y sus entradas de inventario.</Heading>
     {error && <Notice error>{error} <button className="text-button" onClick={() => void refresh()}>Reintentar consulta</button></Notice>}<section className="panel"><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{purchases.length} {purchases.length === 1 ? 'compra' : 'compras'}</span></header>
       {!purchases.length && <p className="empty">Aún no hay compras registradas en esta sucursal.</p>}
-      {[...purchases].reverse().map(p => <article className="catalog-row operation-value-row" key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}</span><h2>{p.supplierName}</h2><p>{date(p.purchasedOn + 'T12:00:00-05:00')} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p><details><summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}</summary>{p.lines.map(l => <p key={l.itemId}>{items.find(i => i.id === l.itemId)?.name ?? 'Artículo'}: {l.quantity} {l.unit} · entrada {l.baseQuantity} base · {money(l.lineTotal)}</p>)}</details></div><strong className="operation-value">{money(p.paidAmount)}</strong></article>)}
+      {[...purchases].reverse().map(p => <article className="catalog-row operation-value-row" key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}</span><h2>{p.supplierName}</h2><p>{date(p.purchasedOn + 'T12:00:00-05:00')} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p><details><summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}</summary>{p.lines.map(l => <p key={l.itemId}>{items.find(i => i.id === l.itemId)?.name ?? 'Artículo'}: {l.quantity} {l.unit} · entrada {l.baseQuantity} base · {money(l.lineTotal, 2)}</p>)}</details></div><strong className="operation-value">{money(p.paidAmount, 2)}</strong></article>)}
     </section>{dialog === 'supplier' && <SupplierForm branchId={branchId} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm branchId={branchId} suppliers={suppliers} items={items} warehouses={warehouses} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}</>;
 }
 function SupplierForm({ branchId, close, saved }: { branchId: string; close: () => void; saved: () => Promise<void> }) {
-  const send = useOperation(branchId);
-  return <Dialog className="operation-dialog" title="Nuevo proveedor" onClose={close}><SaveForm label="Guardar proveedor" onSave={async d => { await send('/suppliers', { name: text(d, 'name'), document: text(d, 'document'), contact: text(d, 'contact'), reason: text(d, 'reason') }); await saved(); }}>
+  const send = useBranchOperation(branchId);
+  return <Dialog className="operation-dialog" title="Nuevo proveedor" onClose={close}><SaveForm label="Guardar proveedor" onSave={async d => { await send('/suppliers', { name: formText(d, 'name'), document: formText(d, 'document'), contact: formText(d, 'contact'), reason: formText(d, 'reason') }); await saved(); }}>
     <label>Nombre<input name="name" minLength={2} maxLength={100} required /></label><label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason />
   </SaveForm></Dialog>;
 }
 function PurchaseForm({ branchId, suppliers, items, warehouses, close, saved }: { branchId: string; suppliers: Supplier[]; items: Item[]; warehouses: Warehouse[]; close: () => void; saved: () => Promise<void> }) {
-  const send = useOperation(branchId); const [lines, setLines] = useState<Line[]>([newLine()]); const defaultWarehouse = warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
+  const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>([newLine()]); const defaultWarehouse = warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
   const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
   return <Dialog className="operation-dialog" title="Registrar compra pagada" onClose={close}><SaveForm label="Registrar compra" onSave={async d => {
-    await send('/purchases', { supplierId: text(d, 'supplierId'), warehouseId: text(d, 'warehouseId'), purchasedOn: text(d, 'purchasedOn'), paymentMethod: text(d, 'paymentMethod'), paidAmount: text(d, 'paidAmount'), reason: text(d, 'reason'), lines: lines.map(l => ({ itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: null, unitPrice: l.unitPrice })) }); await saved();
+    await send('/purchases', { supplierId: formText(d, 'supplierId'), warehouseId: formText(d, 'warehouseId'), purchasedOn: formText(d, 'purchasedOn'), paymentMethod: formText(d, 'paymentMethod'), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => ({ itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: null, unitPrice: l.unitPrice })) }); await saved();
   }}>
     <div className="fields"><label>Proveedor<select name="supplierId" required><option value="">Selecciona un proveedor</option>{suppliers.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><label>Bodega de entrada<select name="warehouseId" defaultValue={defaultWarehouse} required>{warehouses.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select></label><label>Fecha de compra<input name="purchasedOn" type="date" defaultValue={dashboardDates(new Date()).today} required /></label><label>Medio registrado<select name="paymentMethod" defaultValue="efectivo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label></div>
     {lines.map((line, index) => {
@@ -76,6 +68,6 @@ function PurchaseForm({ branchId, suppliers, items, warehouses, close, saved }: 
         {item && <p className="muted">La entrada se registra en {item.baseUnit}; no se calcula costo promedio hasta resolver la regla pendiente.</p>}
       </section>;
     })}
-    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total))}. El importe se valida en el servidor.</p><Reason />
+    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />
   </SaveForm></Dialog>;
 }
