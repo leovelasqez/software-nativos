@@ -134,9 +134,13 @@ export function cancelLines(order: OrderV2, event: Extract<CommandEvent,{kind:'o
   const remaining = [...order.lines]; const wasted: LineV2[] = [];
   for (const pick of event.lines) {
     const index = remaining.findIndex(l => l.id === pick.lineId); if (index < 0) fail('La línea ya no está pendiente.'); const l = remaining[index]!;
-    if (decimal(pick.preparedQuantity) > min(decimal(pick.quantity),decimal(l.sentQuantity))) fail('Las unidades preparadas no pueden exceder lo enviado y cancelado.');
-    const split = splitLine(l,pick.quantity,snapshots); if (split.remaining) remaining[index] = split.remaining; else remaining.splice(index,1);
-    if (decimal(pick.preparedQuantity) > 0n) wasted.push({ ...l, quantity: pick.preparedQuantity, discount: { kind:'amount',value:'0' } });
+    const quantity = decimal(pick.quantity);
+    const prepared = decimal(pick.preparedQuantity);
+    if (prepared > min(quantity, decimal(l.sentQuantity))) fail('Las unidades preparadas no pueden exceder lo enviado y cancelado.');
+    // A whole-line cancellation can also remove an unpriceable historical remainder.
+    if (quantity > 0n && quantity === decimal(l.quantity)) remaining.splice(index, 1);
+    else remaining[index] = splitLine(l, pick.quantity, snapshots).remaining!;
+    if (prepared > 0n) wasted.push({ ...l, quantity: pick.preparedQuantity, discount: { kind:'amount',value:'0' } });
   }
   const source = snapshots.find(s => s.id === order.snapshotId) ?? fail('Falta la bodega del pedido.');
   return { order: { ...order, lines: remaining, revision: order.revision+1, closed: remaining.length === 0 }, consumption: wasted.length ? calculateSale(source,wasted,undefined,snapshots).consumption : [], warehouseId: source.warehouseId };

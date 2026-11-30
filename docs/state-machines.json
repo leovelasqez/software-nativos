@@ -495,16 +495,19 @@
         ]
       ],
       "guards": [
-        "Comanda no consume; sólo preparado cancelado genera desperdicio; no duplicar consumo al cobrar. sentQuantity/quantity son cantidades, no enums."
+        "Comanda no consume; sólo preparado cancelado genera desperdicio; no duplicar consumo al cobrar. sentQuantity/quantity son cantidades, no enums.",
+        "AC-004-13: Caja verifica la precisión de los remanentes antes del commit local. Los pedidos anteriores muestran las líneas pendientes de cálculo y conservan las acciones para corregirlas o retirarlas."
       ],
       "persistence": "Líneas versionadas y eventos de comanda/cancelación.",
       "sources": [
         "src/orders-domain.ts",
+        "web/offline/engine.ts",
         "web/OrderForms.tsx",
         "web/Pos.tsx"
       ],
       "tests": [
         "tests/orders.test.ts",
+        "tests/browser-engine-audit.test.ts",
         "tests/integration/orders.test.ts",
         "tests/e2e/pos-flow.ts"
       ]
@@ -1338,12 +1341,14 @@
         ]
       ],
       "guards": [
-        "Transacción atómica; fingerprint vigente; confirmar primero recupera respuesta previa; no duplicar registros ni sobreescribir referencias existentes."
+        "Transacción atómica; fingerprint vigente; confirmar primero recupera respuesta previa; no duplicar registros ni sobreescribir referencias existentes.",
+        "AC-002-08: los límites de los campos importados se admiten en el esquema de descarga de Caja."
       ],
       "persistence": "excel_catalog_imports con expires_at/response/confirmed_at.",
       "sources": [
         "src/server/excel-import-api.ts",
         "src/server/excel-catalog.ts",
+        "contracts/pos-snapshot-v1.schema.json",
         "migrations/020-excel-catalog-import.sql"
       ],
       "tests": [

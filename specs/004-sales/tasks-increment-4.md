@@ -8,5 +8,6 @@
 | INC4-04 | Cobro parcial, devolución y caja con historia | REQ-004-05/06; REQ-006-02/03 | Verificado |
 | INC4-05 | Interfaz de pedidos y clientes con comprobantes | AC-004-01/04; REQ-001-05 | Verificado |
 | INC4-06 | Migración, permisos, recuperación, E2E y evidencia | Todos los anteriores | Verificado |
+| TASK-004-13 | Validar el remanente antes del commit local y permitir recuperar pedidos previos | AC-004-13 | Verificado en local con `tests/browser-engine-audit.test.ts` y regresión de integración de pedidos |
 
 Evidencia: [incremento 4](../../docs/evidence/increment-4.md). Fidelización y seguimiento de reparto posterior al cobro no se acreditan.

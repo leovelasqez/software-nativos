@@ -54,6 +54,10 @@ El campo de impuesto del catálogo puede permanecer vacío sin bloquear el cobro
 
 AC-004-12 → REQ-004-01/02/05. Dado un turno propio y pedido persistente a Consumidor final, cobrar terminado/preparado con opciones mediante un medio, conservar comprobante/versiones y un único consumo/pago/caja ante reintento. Sin pedido dividido ni comanda en este incremento.
 
+## Precisión al cancelar unidades en Caja web
+
+- AC-004-13 → REQ-004-01/03. Dado un pedido cuya línea es calculable, Caja rechaza una cancelación parcial que deje un remanente fuera de la precisión de seis decimales antes de guardar la cancelación. El operador puede corregir la cantidad y volver a intentar. Si el pedido ya contiene un remanente de ese tipo, Caja muestra la línea con su cantidad y permite retirarla por completo, registrando el desperdicio aplicable cuando puede calcularse exactamente.
+
 Alcance: primera venta completa de la hoja de ruta. Ver plan/tareas del incremento 3; restantes escenarios se conservan para incrementos 4/5/6/8.
 
 Verificación del alcance de incremento 3: [evidencia](../../docs/evidence/increment-3.md). Los escenarios anteriores fuera de ese alcance permanecen pendientes.

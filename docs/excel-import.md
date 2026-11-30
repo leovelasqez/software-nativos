@@ -27,6 +27,11 @@ equivalencia documentada. Las sustituciones apuntan al código de una línea de
 la misma receta. Se reutiliza `freezeRecipe` para preservar las reglas de consumo
 y las versiones empleadas por Caja.
 
+AC-002-08 contempla nombres de productos, presentaciones, nombres de recetas y opciones,
+y fuentes de conversión de hasta 160 caracteres. Los precios de productos y opciones,
+cantidades de receta y factores admiten hasta doce dígitos enteros y seis decimales en el
+catálogo descargado. Caja conserva esos campos íntegros al actualizar.
+
 ## Límites y permisos
 
 - 5 MB de archivo, 50 MB descomprimidos y hasta 1.000 entradas ZIP.

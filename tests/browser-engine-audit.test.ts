@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 // The real browser engine needs transformed TS constructor properties. Only
 // transport and IndexedDB writes are substituted; signatures and commands run.
-test('AC-019-03/08: motor real conserva caja ante doble corrección y cambio de responsable', () => {
+test('AC-019-03/08 y AC-004-13: Caja conserva el libro y protege el remanente de un pedido', () => {
   const script = String.raw`
 import { createRequire } from 'node:module';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 globalThis.require = createRequire(import.meta.url);
 const { BrowserEngine, blankData } = await import('./web/offline/engine.ts');
 const { signAuthorization } = await import('./src/pos-crypto.ts');
+const { cancelLines, upgradeOrder } = await import('./src/orders-domain.ts');
 const pair = generateKeyPairSync('ed25519');
 const publicKey = pair.publicKey.export({ type:'spki', format:'pem' }).toString();
 const privateKey = pair.privateKey.export({ type:'pkcs8', format:'pem' }).toString();
@@ -77,6 +78,36 @@ assert.equal(state.user.id,'actor-b');assert.equal(state.shift,null);assert.equa
 assert.deepEqual(response.closedShiftIds,[originalShiftId]);assert.ok(first.data.closedShiftIds.includes(originalShiftId));
 assert.equal(retained.actorId,'actor-a');assert.equal(retained.closedAtMs,null);assert.equal(retained.counted,null);
 await first.shiftCommand(randomUUID(),'shift.open','200');assert.equal(first.shift().actorId,'actor-b');assert.equal(first.shift().openingCash,'200');
+
+const fractionalSnapshot={...first.snapshot(),id:'fractional-snapshot',products:[{
+  id:'fractional-product',type:'finished',name:'Producto fraccionario',reference:'FRACTIONAL',category:'Prueba',
+  unit:'unit',presentation:'Unidad',price:'0.5',tax:null,description:'',version:1,activeRecipeVersion:null,sellable:true,
+}]};
+first.data.snapshots.push(fractionalSnapshot);
+first.data.snapshotId=fractionalSnapshot.id;
+const line={id:randomUUID(),productId:'fractional-product',snapshotId:fractionalSnapshot.id,quantity:'0.000004',optionIds:[]};
+const draft=upgradeOrder({id:randomUUID(),revision:0,snapshotId:fractionalSnapshot.id,lines:[line]});
+const saved=(await first.command(randomUUID(),{kind:'order.save',order:draft})).order;
+const cancel=(order,quantity)=>({kind:'order.cancel',orderId:order.id,revision:order.revision,
+  lines:[{lineId:line.id,quantity,preparedQuantity:'0'}],reason:'Cancelación fraccionaria de prueba'});
+const beforeCancel=structuredClone(first.data);
+await assert.rejects(first.command(randomUUID(),cancel(saved,'0.000001')),/seis decimales/);
+assert.deepEqual(first.data,beforeCancel);
+const valid=(await first.command(randomUUID(),cancel(saved,'0.000002'))).order;
+assert.equal(valid.lines[0].quantity,'0.000002');
+assert.equal((await first.state()).preview.total,'0.000001');
+
+// Simulate a remainder already persisted by a client that did not validate it.
+const historical=cancelLines(valid,cancel(valid,'0.000001'),[fractionalSnapshot]).order;
+first.data.orders[historical.id].order=historical;
+const visible=await first.state();
+assert.equal(visible.order.lines[0].quantity,'0.000001');
+assert.equal(visible.preview.total,null);
+assert.match(visible.preview.lines[0].error,/seis decimales/);
+const recovered=await first.command(randomUUID(),cancel(historical,'0.000001'));
+assert.equal(recovered.order.closed,true);
+assert.deepEqual(recovered.movements,[]);
+assert.equal((await first.state()).preview,null);
 console.log('verified');
 `;
   const result = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module'], {

@@ -35,4 +35,5 @@ La indicación del usuario de permitir el campo en blanco sustituye la propuesta
 
 - AC-002-06 → REQ-002-01/02/03. Cajero crea online producto completo sin impuesto, edita por nueva versión y guarda receta borrador con campos pendientes. Terminado queda habilitado; preparado solo al activar una receta completa. Formulario administrativo, sin pedido todavía.
 - AC-002-07 → REQ-002-04/05. Publicar v2 conserva v1 consultable. Borrador posterior conserva activa previa. Consumo previsto sustituye únicamente la línea elegida y agrega adicionales; una conversión ausente impide activar con mensaje de línea. Esto es dominio/API, no prueba de cobro.
+- AC-002-08 → REQ-002-02/04/05. Dado un lote Excel válido con nombres, presentaciones, fuentes de conversión e importes en el rango de la plantilla, al confirmar y actualizar Caja se acepta la descarga y se conservan los valores completos y la receta versionada.
 - Activación exige precio de cada opción y al menos un ingrediente; empaques consumen también. Ingredientes solo materias primas/consumibles, sin recetas recursivas.

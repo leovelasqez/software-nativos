@@ -378,7 +378,7 @@
                               "name": {
                                 "type": "string",
                                 "minLength": 2,
-                                "maxLength": 100,
+                                "maxLength": 160,
                                 "pattern": ".*\\S.*"
                               },
                               "reference": {
@@ -399,12 +399,12 @@
                               "presentation": {
                                 "type": "string",
                                 "minLength": 2,
-                                "maxLength": 100,
+                                "maxLength": 160,
                                 "pattern": ".*\\S.*"
                               },
                               "price": {
                                 "type": "string",
-                                "pattern": "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$"
+                                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
                               },
                               "tax": {
                                 "anyOf": [
@@ -509,7 +509,7 @@
                               "name": {
                                 "type": "string",
                                 "minLength": 2,
-                                "maxLength": 100,
+                                "maxLength": 160,
                                 "pattern": ".*\\S.*"
                               },
                               "instructions": {
@@ -540,7 +540,7 @@
                                       "anyOf": [
                                         {
                                           "type": "string",
-                                          "pattern": "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$"
+                                          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
                                         },
                                         {
                                           "type": "null"
@@ -560,11 +560,11 @@
                                           "properties": {
                                             "factor": {
                                               "type": "string",
-                                              "pattern": "^((0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?)?$"
+                                              "pattern": "^((0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?)?$"
                                             },
                                             "source": {
                                               "type": "string",
-                                              "maxLength": 100
+                                              "maxLength": 160
                                             }
                                           },
                                           "required": [
@@ -620,7 +620,7 @@
                                     "name": {
                                       "type": "string",
                                       "minLength": 2,
-                                      "maxLength": 100,
+                                      "maxLength": 160,
                                       "pattern": ".*\\S.*"
                                     },
                                     "kind": {
@@ -644,7 +644,7 @@
                                       "anyOf": [
                                         {
                                           "type": "string",
-                                          "pattern": "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$"
+                                          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
                                         },
                                         {
                                           "type": "null"
@@ -667,7 +667,7 @@
                                           "anyOf": [
                                             {
                                               "type": "string",
-                                              "pattern": "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$"
+                                              "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
                                             },
                                             {
                                               "type": "null"
@@ -687,11 +687,11 @@
                                               "properties": {
                                                 "factor": {
                                                   "type": "string",
-                                                  "pattern": "^((0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?)?$"
+                                                  "pattern": "^((0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?)?$"
                                                 },
                                                 "source": {
                                                   "type": "string",
-                                                  "maxLength": 100
+                                                  "maxLength": 160
                                                 }
                                               },
                                               "required": [

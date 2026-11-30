@@ -71,3 +71,7 @@ El selector permite alternar turnos abiertos de sucursales diferentes después d
 La tolerancia de reloj de cinco segundos se aplica también al catálogo, apertura y datos de fidelización recibidos del servidor. No amplía permisos ni acepta versiones arbitrarias fuera de ese margen. Al activar un nuevo service worker se eliminan exclusivamente caches antiguos `nativos-shell-`; se conserva la espera normal de actualización, el cache actual, almacenes ajenos e IndexedDB.
 
 El verificador de contraseña conserva el actor de su concesión firmada. Revalidación, recuperación por cookie, activación y cambio de sucursal rechazan una autorización de otro actor antes de sustituir credenciales. Login/setup devuelven `actorId` del usuario autenticado y el navegador exige que coincida con el grant, aunque otra pestaña cambie la cookie. Una sesión recuperada sin contraseña no reutiliza el verificador de un usuario recreado. Los estados v1 anteriores usan la identidad de su firma; el alta sin caja conserva `actorId` opcional hasta obtener la primera concesión. Renovar permisos del mismo actor y autenticar credenciales nuevas sigue permitido.
+
+## Precisión de la cancelación parcial
+
+AC-004-13. Caja web valida la precisión del remanente antes de confirmar una cancelación nueva. Si un pedido existente contiene una línea cuyo importe no puede calcularse, la consulta devuelve la línea para corregirla o retirarla. La sincronización conserva el tratamiento de las operaciones ya emitidas con las versiones vigentes.

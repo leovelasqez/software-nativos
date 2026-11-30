@@ -5,9 +5,10 @@ import { resolve } from 'node:path';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
+import { isSnapshot } from '../../src/pos-contract.ts';
 import { excelFixture } from '../excel-fixture.ts';
 
-test('Excel API: staging, atomic confirmation, conflicts, expiry, permissions and retries', { timeout: 180_000 }, async () => {
+test('AC-002-08: Excel confirms atomically and preserves the full imported catalog in Caja', { timeout: 180_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/excel-import-test-' + randomUUID()), { password: randomBytes(32).toString('hex') });
   const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4381' });
   try {
@@ -17,7 +18,27 @@ test('Excel API: staging, atomic confirmation, conflicts, expiry, permissions an
     const headers = { host: '127.0.0.1:4381', 'x-nativos-request': '1', cookie: `nativos_session=${setup.cookies[0]!.value}` };
     const post = (url: string, payload: object) => app.inject({ method: 'POST', url: '/api/catalog/imports/' + url, payload, headers });
     const count = async (table: string) => Number((await db.pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
-    const payload = { branchId: 'centro', reason: 'Prueba sintética Excel', fileName: 'prueba.xlsx', content: (await excelFixture()).toString('base64') };
+    const longText = 'Dato largo de prueba '.repeat(8).slice(0, 159) + 'X';
+    const wideDecimal = '1000000000.000001';
+    const workbook = await excelFixture(w => {
+      const products = w.getWorksheet('Productos')!;
+      products.getCell('B3').value = longText;
+      products.getCell('E3').value = longText;
+      products.getCell('F3').value = wideDecimal;
+      w.getWorksheet('Recetas')!.getCell('B2').value = longText;
+      const ingredients = w.getWorksheet('Ingredientes')!;
+      ingredients.getCell('D3').value = '1000000000';
+      ingredients.getCell('E3').value = 'paquete';
+      ingredients.getCell('G3').value = wideDecimal;
+      ingredients.getCell('H3').value = longText;
+      const options = w.getWorksheet('Opciones')!;
+      options.getCell('C3').value = longText;
+      options.getCell('G3').value = '1000000000';
+      options.getCell('J3').value = wideDecimal;
+      options.getCell('K3').value = wideDecimal;
+      options.getCell('L3').value = longText;
+    });
+    const payload = { branchId: 'centro', reason: 'Prueba sintética Excel', fileName: 'prueba.xlsx', content: workbook.toString('base64') };
     const denied = await app.inject({ method: 'POST', url: '/api/catalog/imports/preview', payload, headers: { ...headers, cookie: '' } }); assert.equal(denied.statusCode, 401);
     assert.equal((await post('preview', { ...payload, branchId: 'not-allowed' })).statusCode, 403);
     const template = await app.inject({ method: 'GET', url: '/api/catalog/imports/template?branchId=centro', headers }); assert.equal(template.statusCode, 200); assert.ok(template.rawPayload.length > 1000);
@@ -36,7 +57,24 @@ test('Excel API: staging, atomic confirmation, conflicts, expiry, permissions an
     assert.deepEqual((await post('confirm', { previewId })).json(), confirm.json());
     assert.equal(Number((await db.pool.query("SELECT count(*) FROM audit_events WHERE action='catalog.excel_imported'")).rows[0].count), 1);
     const recipe = (await db.pool.query('SELECT data FROM recipe_versions')).rows[0].data;
-    assert.equal(recipe.lines[0].baseQuantity, '150'); assert.equal(recipe.options[1].line.baseQuantity, '120');
+    assert.equal(recipe.lines[0].baseQuantity, '150');
+    assert.equal(recipe.options[1].line.baseQuantity, '1000000000000001000');
+    const authorized = await app.inject({
+      method: 'POST', url: '/api/pos/authorize',
+      payload: { deviceId: 'centro-caja', previous: null, sellerSupport: true },
+      headers: { ...headers, 'x-pos-installation': randomUUID() },
+    });
+    assert.equal(authorized.statusCode, 200);
+    const snapshot = authorized.json().snapshot as unknown;
+    assert.ok(isSnapshot(snapshot), JSON.stringify(isSnapshot.errors));
+    const imported = snapshot.products.find(product => product.reference === 'BOT-TEST')!;
+    assert.equal(imported.name, longText);
+    assert.equal(imported.presentation, longText);
+    assert.equal(imported.price, wideDecimal);
+    assert.equal(snapshot.recipes[0]!.name, longText);
+    assert.equal(snapshot.recipes[0]!.lines[1]!.conversion!.source, longText);
+    assert.equal(snapshot.recipes[0]!.options[1]!.name, longText);
+    assert.equal(snapshot.recipes[0]!.options[1]!.line.conversion!.source, longText);
     const duplicate = await post('preview', payload); assert.equal(duplicate.json().valid, false); assert.ok(duplicate.json().issues.length >= 3);
     const onlyItem = await excelFixture(w => {
       for (const name of ['Productos', 'Recetas', 'Ingredientes', 'Opciones', 'Insumos nuevos']) w.getWorksheet(name)!.eachRow((r, n) => { if (n > 1) r.values = []; });

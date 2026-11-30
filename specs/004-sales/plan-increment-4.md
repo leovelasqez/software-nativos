@@ -19,3 +19,7 @@ Dominio: descuentos/partición/redondeo/pagos, desperdicio y devoluciones acumul
 
 ## Decisión confirmada
 Confirmado por el usuario: permitir devolución de propina y domicilio seleccionados explícitamente, hasta sus saldos no devueltos. El medio de devolución se registra manualmente; permisos de sale.refund y turno propio, conservando cantidad y referencia originales.
+
+## Precisión del remanente en Caja web
+
+AC-004-13 valida cada línea modificada que permanece abierta antes de confirmar la cancelación en el navegador. El servidor sigue reproduciendo operaciones emitidas con los formatos existentes para preservar la cola causal. Si un pedido guardado ya tiene una línea que falla el cálculo, la vista conserva su selección, cantidad y acciones de edición y cancelación. El total queda pendiente de cálculo y el retiro completo puede registrarse sin valorar la parte sin preparar. Las cantidades declaradas como preparadas se calculan con las reglas de desperdicio del dominio.

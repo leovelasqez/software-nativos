@@ -21,3 +21,7 @@ Dominio: exactitud, conversión faltante, adicionales/sustituciones y costo desc
 
 ## Riesgos abiertos
 Datos reales de cantidades/conversiones/precios/impuestos y conteo inicial pendientes de revisión. Se permiten registros manuales; no se precargan datos inventados. Costeo posterior condicionado a DEC-005.
+
+## Compatibilidad de catálogo con Caja
+
+AC-002-08 alinea el esquema de descarga con los valores que admite el importador Excel para producto, receta y opciones. Caja conserva los valores del catálogo almacenado, incluidos los de importaciones anteriores. La prueba confirma un lote sintético y valida la descarga real de `/api/pos/authorize`. El límite del total de un cobro sigue definido en el dominio de ventas.

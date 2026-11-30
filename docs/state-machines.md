@@ -70,6 +70,7 @@ El detalle está en [state-machines.json](state-machines.json). Cada familia inc
 - **Caja:** pedido, preparación, cobro, turno y sincronización no forman un único estado lineal. Una venta puede estar confirmada localmente y pendiente en central. Un turno compartido tiene membresías, y un cierre remoto puede conocerse antes de recibir su detalle autorizado.
 - **Dinero y puntos:** importe disponible para devolver y saldo de puntos son estados derivados del libro inmutable. Nunca se sustituyen por un booleano `paid`/`refunded` ni se recalculan con reglas nuevas.
 - **Importación:** la vista previa del agente es un fingerprint sin borrador persistido; Excel tiene una vista previa central con TTL. En ambos casos la confirmación revalida y es idempotente. Actualizar una lista es otra operación.
+- **Precisión en Caja:** la descarga acepta los campos producidos por Excel (AC-002-08). Caja valida remanentes de cancelación antes del commit local y permite revisar los pedidos anteriores con importes pendientes de cálculo (AC-004-13).
 - **WhatsApp:** modo de reporte, elegibilidad, cola, intento y evidencia de entrega son regiones distintas. `preview` nunca cambia a `live`. No se usa un orden numérico simple para todas las respuestas: transporte y callback tienen autoridad diferente.
 - **Interfaz:** los controles locales y las consultas remotas se repiten por módulo. El inventario agrupa estas instancias; no multiplica la cuenta por cada `useState`. Campos como búsqueda, cantidad o motivo son contexto, salvo que disparen una transición del flujo.
 
