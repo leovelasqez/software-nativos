@@ -2,8 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { productionConfig } from '../src/server/production-config.ts';
 import { randomBytes } from 'node:crypto';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 
 const databaseUrl = 'postgresql://nativos:secret@postgres.railway.internal:5432/railway';
+
+test('AC-019-02 (propiedad): la configuración alojada conserva la clave suministrada por el instalador', () => {
+  const token = fc.uint8Array({ minLength: 32, maxLength: 96 }).map(bytes => Buffer.from(bytes).toString('base64url'));
+  fc.assert(fc.property(token, fc.constantFrom('https://centro.example', 'https://milan.example'), (setupToken, origin) => {
+    const env = { DATABASE_URL: databaseUrl, NATIVOS_ORIGIN: origin };
+    assert.equal(productionConfig({ ...env, NATIVOS_SETUP_TOKEN: setupToken }).setupToken, setupToken);
+    assert.equal(productionConfig(env).setupToken, undefined);
+  }), propertyOptions());
+});
 
 test('AC-019-02: clave de instalación externa opcional y validada sin incluirla en errores', () => {
   const setupToken = randomBytes(32).toString('base64url');

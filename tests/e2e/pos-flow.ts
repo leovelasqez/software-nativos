@@ -4,6 +4,8 @@ import type { BrowserData } from '../../web/offline/engine.ts';
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { AxeBuilder } from '@axe-core/playwright';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 // Inspect only commercial state from the real encrypted IndexedDB aggregate.
 async function commercialState(page:Page){return page.evaluate(async()=>{
  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('nativos-caja',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
@@ -22,7 +24,24 @@ export async function exercisePos(page: Page) {
   await expect(page.getByLabel('Sucursal', { exact: true })).toHaveValue('centro-caja');
   await expect(page.getByRole('heading', { name: 'Nueva venta' })).toBeVisible(); await page.getByRole('button', { name: 'Abrir turno', exact: true }).click();
   const dialog = page.getByRole('dialog'); await expect(dialog.getByLabel('Base de efectivo (COP)')).toBeFocused(); await dialog.getByLabel('Base de efectivo (COP)').fill('50000'); await dialog.getByRole('button', { name: 'Confirmar apertura' }).click(); await expect(dialog).not.toBeVisible();
-  await nav('Turno'); await page.getByRole('button', { name: 'Registrar ingreso o salida', exact: true }).click(); await dialog.getByLabel('Clase').selectOption('expense'); await dialog.getByLabel('Importe (COP)').fill('1000'); await dialog.getByLabel('Motivo').fill('Gasto sintético E2E'); await dialog.getByRole('button', { name: 'Registrar movimiento' }).click(); await expect(dialog).not.toBeVisible(); await expect(page.locator('.pos-shift')).toContainText('Gasto sintético E2E'); await expect(page.locator('.pos-shift')).toContainText('49.000'); await nav('Venta');
+  await nav('Turno');
+  // AC-006-14: text and actions share the shift card's inset at different widths.
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 1600 }), async width => {
+    await page.setViewportSize({ width, height: 844 });
+    const card = page.locator('.pos-shift');
+    await expect(card.getByRole('button', { name: 'Registrar ingreso o salida', exact: true })).toBeVisible();
+    const left = await card.evaluate(element => {
+      const text = (selector: string) => {
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelector(selector)!);
+        return range.getClientRects()[0]!.left;
+      };
+      return [text(':scope > h2'), text(':scope > p'), element.querySelector('button')!.getBoundingClientRect().left];
+    });
+    expect(Math.max(...left) - Math.min(...left)).toBeLessThanOrEqual(1);
+  }), { ...propertyOptions(4), examples: [[320], [1440]] });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: 'Registrar ingreso o salida', exact: true }).click(); await dialog.getByLabel('Clase').selectOption('expense'); await dialog.getByLabel('Importe (COP)').fill('1000'); await dialog.getByLabel('Motivo').fill('Gasto sintético E2E'); await dialog.getByRole('button', { name: 'Registrar movimiento' }).click(); await expect(dialog).not.toBeVisible(); await expect(page.locator('.pos-shift')).toContainText('Gasto sintético E2E'); await expect(page.locator('.pos-shift')).toContainText('49.000'); await nav('Venta');
   await page.getByRole('button').filter({ hasText: 'Batido de prueba' }).click(); await dialog.getByLabel('Cantidad', { exact: true }).fill('2'); await dialog.getByLabel(/Leche adicional/).check(); await dialog.getByRole('button', { name: 'Guardar en pedido' }).click(); await expect(dialog).not.toBeVisible();
   await page.reload(); await expect(page.getByRole('region', { name: 'Pedido' })).toContainText('2 × Batido de prueba');
   await exerciseCajaUi(page);
@@ -39,7 +58,22 @@ export async function exercisePos(page: Page) {
   await expect(dialog.getByLabel('Vendedor', { exact: true })).toBeFocused(); await dialog.getByLabel('Importe 1 (COP)').fill('10000'); await dialog.getByRole('button', { name: 'Confirmar cobro' }).click(); await expect(dialog.getByRole('alert')).toContainText('insuficiente');
   await dialog.getByLabel('Importe 1 (COP)').fill('30000'); await dialog.getByRole('button', { name: 'Confirmar cobro' }).click(); await expect(dialog.getByRole('heading', { name: 'Comprobante interno' })).toBeVisible(); await expect(dialog).toContainText('28.000'); await expect(dialog).toContainText('2.000'); await expect(dialog).not.toContainText('Sin impuesto asignado'); await expect(dialog).not.toContainText('Descuento:');
   const report = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze(); expect(report.violations.map(v => v.id)).toEqual([]);
-  await page.screenshot({ path: `${root}/mobile-receipt.png`, fullPage: true }); await page.keyboard.press('Escape');
+  await page.screenshot({ path: `${root}/mobile-receipt.png`, fullPage: true });
+  // AC-017-06: Edge must paginate the short receipt alone, even with a full catalog behind it.
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 1440 }), fc.boolean(), async (width, dark) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(theme => document.documentElement.dataset.theme = theme, dark ? 'dark' : 'light');
+    await page.emulateMedia({ media: 'print' });
+    try {
+      await expect(dialog.getByRole('heading', { name: /Total:/ })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Imprimir comprobante' })).toBeHidden();
+      await expect(page.getByRole('navigation')).toBeHidden();
+      const pdf = await page.pdf({ width: '80mm', height: '210mm' });
+      expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+    } finally { await page.emulateMedia({ media: 'screen' }); }
+  }), { ...propertyOptions(3), examples: [[390, true], [1440, false]] });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click(); await expect(page.locator('.pos-sync')).toContainText('0 pendientes');
   await nav('Comprobantes'); await expect(page.getByRole('button', { name: 'Ver copia' })).toHaveCount(1); await page.getByRole('button', { name: 'Ver copia' }).click(); await expect(dialog).toContainText('28.000'); await page.keyboard.press('Escape');
   // AC-019-03: a corrected movement no longer offers another correction.
@@ -172,9 +206,18 @@ export async function exercisePos(page: Page) {
   await expect(page.getByRole('tab')).toHaveCount(0);
   await page.getByRole('button',{name:'+ Nuevo pedido',exact:true}).click();
   await expect(page.getByRole('tab')).toHaveCount(1);
-  const freshOrder=page.getByRole('tab',{selected:true});await freshOrder.locator('..').getByRole('button',{name:/Cambiar nombre/}).click();
-  await dialog.getByLabel('Nombre de la pestaña').fill('Venta mostrador E2E');await dialog.getByRole('button',{name:'Guardar nombre',exact:true}).click();await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('tab',{name:'Venta mostrador E2E',exact:true})).toHaveAttribute('aria-selected','true');
+  const freshOrder = page.getByRole('tab', { selected: true });
+  const freshId = await freshOrder.getAttribute('data-order-id');
+  await fc.assert(fc.asyncProperty(fc.constantFrom('Mostrador', 'Revisión', 'Entrega café'), fc.nat(200), async (label, number) => {
+    const name = `${label} ${number}`;
+    await freshOrder.locator('..').getByRole('button', { name: /Cambiar nombre/ }).click();
+    await dialog.getByLabel('Nombre de la pestaña').fill(name);
+    await dialog.getByRole('button', { name: 'Guardar nombre', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('tab', { name, selected: true, exact: true })).toHaveAttribute('data-order-id', freshId!);
+    await expect(page.getByRole('tab')).toHaveCount(1);
+  }), propertyOptions(4));
   await page.getByRole('button',{name:'+ Nuevo cliente',exact:true}).click();await dialog.getByLabel('Nombre del cliente').fill('Cliente E2E');await dialog.getByLabel('Documento',{exact:true}).fill('E2E-CLIENT');await dialog.getByLabel('Celular').fill('3000000000');await dialog.getByRole('button',{name:'Guardar y seleccionar cliente'}).click();await expect(dialog).not.toBeVisible();
   await page.getByRole('button',{name:'Datos del pedido'}).click();await dialog.getByLabel('Atención').selectOption('delivery');await dialog.getByLabel('Dirección del domicilio').fill('Dirección sintética');await dialog.getByLabel('Envío pendiente (COP)').fill('3000');await dialog.getByLabel('Nombre del pedido').fill('Domicilio E2E');await dialog.getByRole('button',{name:'Guardar pedido',exact:true}).click();await expect(dialog).not.toBeVisible();
   await page.getByRole('button').filter({hasText:'Batido de prueba'}).click();await dialog.getByLabel('Cantidad',{exact:true}).fill('3');await dialog.getByLabel(/Leche adicional/).check();await dialog.getByLabel('Tipo de descuento').selectOption('percent');await dialog.getByLabel('Descuento',{exact:true}).fill('10');await dialog.getByLabel('Notas de preparación').fill('Sin hielo · prueba');await dialog.getByRole('button',{name:'Guardar en pedido'}).click();await expect(dialog).not.toBeVisible();

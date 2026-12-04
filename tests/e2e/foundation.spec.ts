@@ -7,6 +7,8 @@ import { test, expect } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { AxeBuilder } from '@axe-core/playwright';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 import { exercisePos } from './pos-flow.ts';
 import { exerciseCatalog } from './catalog-flow.ts';
 import { exercisePurchases } from './purchases-flow.ts';
@@ -74,23 +76,27 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await expect(page.getByRole('table')).toHaveCount(0);
   await createBackup.click();
   await expect(page.getByText('Respaldo lógico local creado.', { exact: false })).toBeVisible();
-  // AC-017-07: reproduce keyboard navigation from the bottom of the mobile menu.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const menu = page.getByRole('button', { name: 'Mostrar navegación' });
-  await menu.click();
-  await page.getByRole('navigation').getByRole('button', { name: 'Traslados', exact: true }).click();
-  const transferBrandHeight = await page.locator('.sidebar').evaluate(el => el.clientHeight);
-  await menu.click();
-  const whatsapp = page.getByRole('navigation').getByRole('button', { name: 'WhatsApp', exact: true });
-  await whatsapp.focus();
-  await whatsapp.press('Enter');
-  await expect(menu).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('heading', { name: 'WhatsApp', exact: true })).toBeFocused();
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  expect(await page.locator('.sidebar').evaluate(el => el.clientHeight)).toBe(transferBrandHeight);
-  await expect(page.getByText('Envío desactivado', { exact: true })).toBeVisible();
-  await expect(page.getByText(/No hay reportes para este filtro/)).toBeVisible();
-  await expect(page.getByRole('table')).toHaveCount(0);
+  await test.step('AC-017-07 (propiedad): el menú móvil conserva foco y cabecera al navegar por teclado', async () => {
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 600 }), fc.integer({ min: 680, max: 950 }), async (width, height) => {
+      await page.setViewportSize({ width, height });
+      const menu = page.getByRole('button', { name: 'Mostrar navegación' });
+      if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click();
+      await page.getByRole('navigation').getByRole('button', { name: 'Traslados', exact: true }).click();
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      const transferBrandHeight = await page.locator('.sidebar').evaluate(el => el.clientHeight);
+      await menu.click();
+      const whatsapp = page.getByRole('navigation').getByRole('button', { name: 'WhatsApp', exact: true });
+      await whatsapp.focus();
+      await whatsapp.press('Enter');
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByRole('heading', { name: 'WhatsApp', exact: true })).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      expect(await page.locator('.sidebar').evaluate(el => el.clientHeight)).toBe(transferBrandHeight);
+      await expect(page.getByText('Envío desactivado', { exact: true })).toBeVisible();
+      await expect(page.getByText(/No hay reportes para este filtro/)).toBeVisible();
+      await expect(page.getByRole('table')).toHaveCount(0);
+    }), { ...propertyOptions(4), examples: [[320, 700], [390, 844]] });
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('navigation').getByRole('button', { name: 'Resumen', exact: true }).click();
 

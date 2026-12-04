@@ -15,10 +15,10 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "row": { "type": "integer", "minimum": 1 },
-        "kind": { "enum": ["initial", "entry", "adjustment_in", "adjustment_out"] },
+        "kind": { "type": "string", "enum": ["initial", "entry", "adjustment_in", "adjustment_out"], "description": "Tipo de movimiento. adjustment_out resta la cantidad indicada." },
         "itemId": { "$ref": "#/$defs/id" },
         "warehouseId": { "$ref": "#/$defs/id" },
-        "quantity": { "$ref": "#/$defs/decimal" },
+        "quantity": { "$ref": "#/$defs/decimal", "description": "Cantidad positiva del movimiento, expresada en la unidad indicada." },
         "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
         "reason": { "$ref": "#/$defs/reason" }
       },
@@ -27,7 +27,7 @@
     "inventoryPreview": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "kind": { "const": "inventory" },
+        "kind": { "type": "string", "const": "inventory" },
         "operationId": { "$ref": "#/$defs/operationId" },
         "branchId": { "$ref": "#/$defs/id" },
         "reason": { "$ref": "#/$defs/reason" },
@@ -39,7 +39,7 @@
     "catalogPreview": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "kind": { "const": "catalog" },
+        "kind": { "type": "string", "const": "catalog" },
         "operationId": { "$ref": "#/$defs/operationId" },
         "branchId": { "$ref": "#/$defs/id" },
         "reason": { "$ref": "#/$defs/reason" },

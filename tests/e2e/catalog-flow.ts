@@ -2,6 +2,8 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { AxeBuilder } from '@axe-core/playwright';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 
 export async function exerciseCatalog(page: Page, password: string) {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -41,9 +43,35 @@ export async function exerciseCatalog(page: Page, password: string) {
   await dialog.getByLabel('Línea 1 · Cantidad', { exact: true }).fill('100'); await dialog.getByRole('button', { name: '+ Agregar opción' }).click();
   await dialog.getByLabel('Opción 1 · Nombre', { exact: true }).fill('Leche adicional'); await dialog.getByLabel('Opción 1 · Artículo', { exact: true }).selectOption({ label: 'Leche de prueba (ml)' }); await dialog.getByLabel('Opción 1 · Cantidad', { exact: true }).fill('50'); await dialog.getByLabel('Opción 1 · Precio adicional (COP)', { exact: true }).fill('1000');
   await save('Guardar receta'); await expect(page.getByText(/VERSIÓN 2 · ACTIVA VIGENTE/)).toBeVisible(); await expect(page.getByRole('status').filter({ hasText: 'Costo de receta v2' })).toContainText('300');
+  await fc.assert(fc.asyncProperty(fc.constantFrom('E2E-BATIDO', '12 onzas', 'BATIDO DE PRUEBA'),
+    fc.integer({ min: 320, max: 1440 }), async (query, width) => {
+      await page.setViewportSize({ width, height: 844 });
+      const search = page.getByRole('searchbox', { name: 'Buscar receta' });
+      await search.fill('');
+      await search.fill(query);
+      await page.getByRole('button', { name: 'Ver recetas de Batido de prueba · 12 onzas', exact: true }).click();
+      const version = page.getByRole('article').filter({ hasText: 'VERSIÓN 2 · ACTIVA VIGENTE' });
+      await version.getByText('Ver ingredientes e instrucciones', { exact: true }).click();
+      await expect(version.getByText(/^Leche de prueba:/)).toHaveText('Leche de prueba: 100 ml');
+      await expect(version.getByText(/^Leche de prueba:/)).toBeVisible();
+    }), { ...propertyOptions(3), examples: [['E2E-BATIDO', 320], ['12 onzas', 1440]] });
   await nav('Productos'); await expect(page.getByText(/Habilitado · v1/)).toBeVisible();
   await page.getByRole('button', { name: 'Editar Batido de prueba', exact: true }).click(); await dialog.getByLabel('Precio final (COP)').fill('13000'); await reason(); await save('Guardar producto'); await expect(page.getByText(/Habilitado · v2/)).toBeVisible();
   await page.reload(); await nav('Productos'); await expect(page.getByRole('heading', { name: 'Batido de prueba', exact: true })).toBeVisible();
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 1600 }), fc.boolean(), async (width, dark) => {
+    await page.setViewportSize({ width, height: 844 });
+    const theme = page.getByRole('switch', { name: 'Modo oscuro' });
+    if (await theme.getAttribute('aria-checked') !== String(dark)) await theme.click();
+    const row = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Batido de prueba', exact: true }) });
+    const archive = row.getByRole('button', { name: 'Archivar Batido de prueba', exact: true });
+    await expect(archive).toBeVisible();
+    await expect(archive.locator('svg')).toHaveCount(1);
+    expect(await row.evaluate(element => {
+      const children = Array.from(element.children, child => child.getBoundingClientRect());
+      return children.every((a, index) => a.left >= 0 && a.right <= innerWidth && children.slice(index + 1)
+        .every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+    })).toBe(true);
+  }), { ...propertyOptions(5), examples: [[320, true], [800, false], [1440, false]] });
   await mkdir('test-results/unified-web/regression/regression', { recursive: true });
   for (const viewport of [{ width: 1440, height: 1000, name: 'desktop' }, { width: 390, height: 844, name: 'mobile' }]) {
     await page.setViewportSize(viewport);

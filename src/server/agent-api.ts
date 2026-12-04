@@ -4,20 +4,24 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import type { Action } from '../contracts.ts';
+import agentContract from '../../contracts/agent-api-v1.json' with { type: 'json' };
 import importSchema from '../../contracts/agent-import-v1.schema.json' with { type: 'json' };
 import { decimal, formatted, freezeRecipe, toBase } from '../catalog.ts';
 import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../catalog.ts';
 import { audit, publicUser, transaction } from './db.ts';
-import { catalogReplay, saveCatalogResult } from './catalog-operations.ts';
-import type { Actor } from './db.ts';
-import { ApiError, authenticate, authenticateAgent, hashPassword, requireAccess, requireAdmin, tokenHash } from './security.ts';
+import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
+import type { Actor, UserRow } from './db.ts';
+import { ApiError, authenticate, authenticateAgent, hashPassword, notFound, requireAccess, requireAdmin, tokenHash } from './security.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import { canonicalJson } from './canonical-json.ts';
 import { registerAgentMcp } from './agent-mcp.ts';
 
-const permittedActions = new Set<Action>(['data.read', 'product.create', 'recipe.create', 'purchase.read', 'purchase.write', 'inventory.manage']);
+const permittedActions = new Set<Action>(['data.read', 'product.create', 'recipe.create', 'purchase.read', 'purchase.write', 'inventory.manage', 'product.price.write']);
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
-type AgentInput = { name: string; branchIds: string[]; actions: Action[]; reason: string };
+const { AgentAccess: accessSchema, ProductPriceChange: priceChangeSchema } = agentContract.components.schemas;
+type AgentAccess = { branchIds: string[]; actions: Action[]; reason: string };
+type AgentInput = AgentAccess & { name: string };
+type PriceChange = { branchId: string; operationId: string; productId: string; expectedVersion: number; price: string; reason: string };
 type Query = { branchId?: string; after?: string; limit?: string; q?: string };
 type ImportRow = { row: number; kind: 'initial' | 'entry' | 'adjustment_in' | 'adjustment_out'; itemId: string; warehouseId: string; quantity: string; unit: string; reason: string };
 type InventoryImport = { kind: 'inventory'; operationId: string; branchId: string; reason: string; previewFingerprint?: string; rows: ImportRow[] };
@@ -89,11 +93,20 @@ async function validateInventoryImport(db: Pool | PoolClient, actor: Actor, valu
   return { errors, rows, input };
 }
 
-function validateInput(input: AgentInput) {
-  if (input.name.trim().length < 2 || input.name.trim().length > 100 || input.reason.trim().length < 3 || input.reason.length > 500
+async function requireSharedPriceScope(db: PoolClient, branchIds: string[]) {
+  const missing = await db.query('SELECT 1 FROM branches WHERE NOT (id=ANY($1::text[])) LIMIT 1', [branchIds]);
+  if (missing.rowCount) throw new ApiError(403, 'shared_price_scope', 'Los precios son compartidos. Para cambiarlos, autoriza todas las sucursales.');
+}
+
+async function validateAgentAccess(db: PoolClient, actor: Actor, input: AgentAccess) {
+  if (input.reason.trim().length < 3
     || !input.branchIds.length || new Set(input.branchIds).size !== input.branchIds.length || !input.branchIds.every(id => idPattern.test(id))
     || !input.actions.length || new Set(input.actions).size !== input.actions.length || !input.actions.every(action => permittedActions.has(action)))
-    throw new ApiError(400, 'invalid_agent', 'Revisa nombre, sucursales, permisos y motivo del agente.');
+    throw new ApiError(400, 'invalid_agent', 'Revisa las sucursales, los permisos y el motivo del agente.');
+  if (input.branchIds.some(id => !actor.user.branch_ids.includes(id))) throw new ApiError(403, 'branch_denied', 'No puedes asignar otra sucursal.');
+  const valid = await db.query('SELECT id FROM branches WHERE id=ANY($1::text[])', [input.branchIds]);
+  if (valid.rowCount !== input.branchIds.length) throw new ApiError(400, 'invalid_branch', 'Sucursal no válida.');
+  if (input.actions.includes('product.price.write')) await requireSharedPriceScope(db, input.branchIds);
 }
 
 export function registerAgents(app: FastifyInstance, pool: Pool) {
@@ -117,16 +130,15 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     const response = await app.inject({ method: 'POST', url: '/api/agents', headers: { host: req.headers.host!, cookie: req.headers.cookie ?? '', 'x-nativos-request': '1' }, payload: { ...input, actions: ['data.read'] } });
     return reply.code(response.statusCode).send(response.json());
   });
-  app.post('/api/agents', { schema: { body: { type: 'object', additionalProperties: false, properties: {
-    name: { type: 'string', minLength: 2, maxLength: 100 }, branchIds: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$' } },
-    actions: { type: 'array', minItems: 1, items: { type: 'string' } }, reason: { type: 'string', minLength: 3, maxLength: 500 }
-  }, required: ['name', 'branchIds', 'actions', 'reason'] } } }, async (req, reply) => {
+  app.post('/api/agents', { schema: { body: { ...accessSchema,
+    properties: { ...accessSchema.properties, name: { type: 'string', minLength: 2, maxLength: 100 } },
+    required: [...accessSchema.required, 'name']
+  } } }, async (req, reply) => {
     const input = req.body as AgentInput;
     const created = await mutate(async c => {
-      const actor = await authenticate(c, req); requireAdmin(actor); validateInput(input);
-      if (input.branchIds.some(id => !actor.user.branch_ids.includes(id))) throw new ApiError(403, 'branch_denied', 'No puedes asignar otra sucursal.');
-      const valid = await c.query('SELECT id FROM branches WHERE id=ANY($1::text[])', [input.branchIds]);
-      if (valid.rowCount !== input.branchIds.length) throw new ApiError(400, 'invalid_branch', 'Sucursal no válida.');
+      const actor = await authenticate(c, req); requireAdmin(actor);
+      if (input.name.trim().length < 2) throw new ApiError(400, 'invalid_agent', 'Revisa el nombre del agente.');
+      await validateAgentAccess(c, actor, input);
       const id = randomUUID(); const token = randomBytes(32).toString('base64url');
       const user = (await c.query(`INSERT INTO app_users(id,name,login,password_hash,role,kind,branch_ids,actions)
         VALUES($1,$2,$3,$4,'owner','agent',$5,$6) RETURNING *`, [id, input.name.trim(), `agent-${id}`, await hashPassword(randomBytes(32).toString('base64url')), input.branchIds, input.actions])).rows[0];
@@ -136,6 +148,25 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     });
     return reply.code(201).send(created);
   });
+  app.put('/api/agents/:id/access', { schema: {
+    params: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['id'] },
+    body: accessSchema
+  } }, async req => mutate(async c => {
+    const actor = await authenticate(c, req); requireAdmin(actor);
+    const { id } = req.params as { id: string };
+    const input = req.body as AgentAccess;
+    const agent = (await c.query<UserRow>(`SELECT u.* FROM app_users u JOIN agent_credentials a ON a.user_id=u.id
+      WHERE u.id=$1 AND u.kind='agent' AND u.active AND a.active FOR UPDATE OF u`, [id])).rows[0];
+    if (!agent) throw notFound();
+    if (agent.branch_ids.some(branchId => !actor.user.branch_ids.includes(branchId)))
+      throw new ApiError(403, 'branch_denied', 'No puedes modificar un agente de otra sucursal.');
+    await validateAgentAccess(c, actor, input);
+    const before = { branchIds: agent.branch_ids, actions: agent.actions };
+    const after = { branchIds: input.branchIds, actions: input.actions };
+    await c.query('UPDATE app_users SET branch_ids=$2,actions=$3 WHERE id=$1', [id, after.branchIds, after.actions]);
+    await audit(c, actor, 'agent.access_updated', input.reason.trim(), { agentId: id, before, after }, null, [...new Set([...before.branchIds, ...after.branchIds])]);
+    return { id, ...after };
+  }));
   app.patch('/api/agents/:id', { schema: { params: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['id'] }, body: { type: 'object', additionalProperties: false, properties: { active: { type: 'boolean' }, reason: { type: 'string', minLength: 3, maxLength: 500 } }, required: ['active', 'reason'] } } }, async req => mutate(async c => {
     const actor = await authenticate(c, req); requireAdmin(actor); const id = (req.params as { id: string }).id; const input = req.body as { active: boolean; reason: string };
     const row = (await c.query(`SELECT u.* FROM app_users u JOIN agent_credentials a ON a.user_id=u.id WHERE u.id=$1 AND u.kind='agent' FOR UPDATE`, [id])).rows[0];
@@ -175,6 +206,34 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     const items = rows.slice(0, limit).map(row => ({ ...row.data, activeRecipeVersion: row.active_recipe_version, sellable: row.data.type === 'finished' || row.active_recipe_version !== null }));
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   });
+  app.post('/api/agent/v1/products/price', { schema: { body: priceChangeSchema } }, async req => mutate(async c => {
+    const actor = await authenticateAgent(c, req);
+    const input = req.body as PriceChange;
+    requireAccess(actor, input.branchId, 'product.price.write');
+    await requireSharedPriceScope(c, actor.user.branch_ids);
+    const reason = input.reason.trim();
+    if (reason.length < 3) throw new ApiError(400, 'invalid_input', 'Indica un motivo para el cambio de precio.');
+    const fingerprint = payloadHash('agent.product.price:' + canonicalJson(input));
+    const prior = await catalogReplay(c, input.operationId, actor.user.id, fingerprint);
+    if (prior) return prior.response;
+    const current = (await c.query<{ data: Product; current_version: number; active_recipe_version: number | null }>(`
+      SELECT v.data,p.current_version,p.active_recipe_version
+      FROM catalog_products p JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version
+      WHERE p.id=$1 AND p.archived_at IS NULL FOR UPDATE OF p`, [input.productId])).rows[0];
+    if (!current) throw notFound();
+    if (current.current_version !== input.expectedVersion)
+      throw new ApiError(409, 'version_conflict', 'El producto cambió. Consulta la versión actual antes de cambiar el precio.');
+    const product: Product = {
+      ...current.data, id: input.productId, price: input.price, version: current.current_version + 1,
+      activeRecipeVersion: current.active_recipe_version,
+      sellable: current.data.type === 'finished' || current.active_recipe_version !== null
+    };
+    await updateProductVersion(c, product);
+    const result = { operationId: input.operationId, productId: product.id, previousPrice: current.data.price, price: product.price, version: product.version };
+    await saveCatalogResult(c, input.operationId, actor.user.id, fingerprint, result);
+    await audit(c, actor, 'agent.product_price_updated', reason, result, input.branchId);
+    return result;
+  }));
   app.get('/api/agent/v1/recipes', async req => {
     const { query, limit } = await agentRead(pool, req);
     const rows = (await pool.query(`SELECT r.id,r.data FROM recipe_versions r JOIN catalog_products p ON p.id=r.product_id AND p.active_recipe_version=r.version

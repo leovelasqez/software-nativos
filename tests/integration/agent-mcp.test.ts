@@ -109,10 +109,84 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
       const cashierHeaders = { ...admin, cookie: `nativos_session=${login.cookies[0]!.value}` };
       assert.equal((await app.inject({ method: 'GET', url: '/api/agents', headers: cashierHeaders })).statusCode, 403);
       assert.equal((await app.inject({ method: 'POST', url: '/api/agents/read-only', headers: cashierHeaders, payload: { name: 'No permitido', branchIds: ['centro'], reason: 'Prueba' } })).statusCode, 403);
+      const access = { branchIds: ['centro'], actions: ['data.read', 'inventory.manage'], reason: 'Prueba de permisos' };
+      const editAgent = (headers: typeof admin) => app.inject({ method: 'PUT', url: `/api/agents/${agent.id}/access`, headers, payload: access });
+      assert.equal((await editAgent(cashierHeaders)).statusCode, 403);
       await db.pool.query("UPDATE app_users SET branch_ids=ARRAY['milan'] WHERE id=$1", [ownerId]);
       assert.equal((await app.inject({ method: 'GET', url: '/api/agents', headers: admin })).json().items.length, 0);
       assert.equal((await app.inject({ method: 'POST', url: `/api/agents/${agent.id}/rotate`, headers: admin, payload: { reason: 'Fuera de alcance' } })).statusCode, 403);
+      assert.equal((await editAgent(admin)).statusCode, 403);
       await db.pool.query("UPDATE app_users SET branch_ids=ARRAY['centro','milan'] WHERE id=$1", [ownerId]);
+    });
+    await t.test('el dueño concede y retira escritura por MCP con lotes idempotentes y precio versionado', async () => {
+      const writable = await connect(agent.token, MCP_PATH);
+      const call = (name: string, args: Record<string, unknown>) => writable.callTool({ name, arguments: args });
+      const url = `/api/agents/${agent.id}/access`;
+      const updateAccess = (branchIds: string[], actions: string[]) => app.inject({ method: 'PUT', url, headers: admin,
+        payload: { branchIds, actions, reason: 'Cambio sintético de permisos' } });
+      const actions = ['data.read', 'inventory.manage', 'product.create', 'recipe.create', 'product.price.write'];
+      const writeTool = 'nativos_product_price_update';
+      assert.equal((await writable.listTools()).tools.length, 6);
+      assert.equal(parse(await call(writeTool, {})).code, 'forbidden');
+      const tooNarrow = await updateAccess(['centro'], actions);
+      assert.equal(tooNarrow.statusCode, 403);
+      assert.equal(tooNarrow.json().code, 'shared_price_scope');
+      assert.equal((await updateAccess(['centro', 'milan'], [...actions, 'settings.manage'])).statusCode, 400);
+      const granted = await updateAccess(['centro', 'milan'], actions);
+      assert.equal(granted.statusCode, 200, granted.body);
+      assert.doesNotMatch(granted.body, /token|hash|password/i);
+      const { tools } = await writable.listTools();
+      assert.ok(tools.find(tool => tool.name === writeTool)?.inputSchema.properties?.expectedVersion);
+      assert.ok(tools.find(tool => tool.name === 'nativos_inventory_import_confirm')?.inputSchema.required?.includes('previewFingerprint'));
+      assert.equal((await client.listTools()).tools.length, 6);
+      assert.equal(parse(await client.callTool({ name: writeTool, arguments: {} })).code, 'forbidden');
+
+      const inventory = { kind: 'inventory', operationId: randomUUID(), branchId: 'centro', reason: 'Ajuste sintético',
+        rows: [{ row: 2, kind: 'adjustment_out', itemId: 'mcp-a', warehouseId: 'centro-venta', quantity: '2', unit: 'unit', reason: 'Diferencia de conteo' }] };
+      const wrongWarehouse = { ...inventory, rows: [{ ...inventory.rows[0], warehouseId: 'milan-venta' }] };
+      assert.equal(parse(await call('nativos_inventory_import_preview', wrongWarehouse)).errors[0].code, 'branch_denied');
+      const preview = parse(await call('nativos_inventory_import_preview', inventory));
+      assert.equal(preview.valid, true);
+      assert.equal((await db.pool.query('SELECT count(*) FROM agent_inventory_imports')).rows[0].count, '0');
+      assert.equal(parse(await call('nativos_inventory_import_confirm', inventory)).code, 'invalid_arguments');
+      const confirmation = { ...inventory, previewFingerprint: preview.previewFingerprint };
+      const imported = parse(await call('nativos_inventory_import_confirm', confirmation));
+      assert.equal(imported.movements[0].baseQuantity, '-2');
+      assert.deepEqual(parse(await call('nativos_inventory_import_confirm', confirmation)), imported);
+      const stock = parse(await call('nativos_inventory_list', { branchId: 'centro' }));
+      assert.equal(stock.items.find((item: { id: string }) => item.id === 'centro-venta:mcp-a').quantity, '5.000000');
+
+      const catalog = { kind: 'catalog', operationId: randomUUID(), branchId: 'centro', reason: 'Migración de prueba',
+        rows: [{ row: 2, product: { name: 'Bebida MCP', reference: 'mcp-drink', category: 'Bebidas', presentation: 'Vaso', type: 'prepared', price: '3500', tax: null, description: 'Producto sintético' },
+          recipe: { name: 'Receta MCP', instructions: '', lines: [{ id: 'base', itemId: 'mcp-a', quantity: '1', unit: 'unit', conversion: null, kind: 'ingredient' }], options: [] } }] };
+      const catalogPreview = parse(await call('nativos_catalog_import_preview', catalog));
+      assert.equal(catalogPreview.valid, true);
+      const migrated = parse(await call('nativos_catalog_import_confirm', { ...catalog, previewFingerprint: catalogPreview.previewFingerprint }));
+      const productId = migrated.products[0].productId as string;
+      const price = { operationId: randomUUID(), branchId: 'centro', productId, expectedVersion: 1, price: '4200', reason: 'Cambio de precio sintético' };
+      assert.equal(parse(await call(writeTool, { ...price, price: -1 })).code, 'invalid_arguments');
+      const changed = parse(await call(writeTool, price));
+      assert.deepEqual(changed, { operationId: price.operationId, productId, previousPrice: '3500', price: '4200', version: 2 });
+      assert.deepEqual(parse(await call(writeTool, price)), changed);
+      assert.equal(parse(await call(writeTool, { ...price, price: '4300' })).code, 'operation_conflict');
+      assert.equal(parse(await call(writeTool, { ...price, operationId: randomUUID() })).code, 'version_conflict');
+      const product = parse(await call('nativos_products_list', { branchId: 'milan', q: 'mcp-drink' })).items[0];
+      assert.equal(product.price, '4200');
+      assert.equal(product.activeRecipeVersion, 1);
+      assert.equal(product.sellable, true);
+      const versions = await db.pool.query("SELECT version,data->>'price' AS price FROM product_versions WHERE product_id=$1 ORDER BY version", [productId]);
+      assert.deepEqual(versions.rows, [{ version: 1, price: '3500' }, { version: 2, price: '4200' }]);
+      const audited = await db.pool.query("SELECT actor_kind,actor_id,reason,changes FROM audit_events WHERE action='agent.product_price_updated'");
+      assert.deepEqual(audited.rows, [{ actor_kind: 'agent', actor_id: agent.id, reason: price.reason, changes: changed }]);
+
+      await db.pool.query("INSERT INTO branches(id,name) VALUES('mcp-other','Sucursal sintética adicional')");
+      try {
+        const denied = parse(await call(writeTool, { ...price, expectedVersion: 2, operationId: randomUUID() }));
+        assert.equal(denied.code, 'shared_price_scope');
+      } finally { await db.pool.query("DELETE FROM branches WHERE id='mcp-other'"); }
+      assert.equal((await updateAccess(['centro'], ['data.read'])).statusCode, 200);
+      assert.equal((await writable.listTools()).tools.length, 6);
+      assert.equal(parse(await call(writeTool, price)).code, 'forbidden');
     });
     await t.test('AC-010-07: renovación y revocación invalidan clientes ya conectados', async () => {
       const rotated = await app.inject({ method: 'POST', url: `/api/agents/${agent.id}/rotate`, headers: admin, payload: { reason: 'Rotación sintética' } });

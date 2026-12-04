@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { Ajv } from 'ajv';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { Action } from '../contracts.ts';
+import agentContract from '../../contracts/agent-api-v1.json' with { type: 'json' };
+import importSchema from '../../contracts/agent-import-v1.schema.json' with { type: 'json' };
 import { authenticateAgent } from './security.ts';
 
 export const MCP_PATH = '/api/agent/v1/mcp';
@@ -20,6 +22,27 @@ const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotent
 function read(name: string, description: string, path: string, properties: Record<string, object>, required: string[]): Definition {
   return { tool: { name, description, inputSchema: { type: 'object', additionalProperties: false, properties, required }, annotations: readAnnotations }, path, method: 'GET', action: 'data.read' };
 }
+function importTool(kind: 'inventory' | 'catalog', stage: 'preview' | 'confirm'): Definition {
+  const preview = stage === 'preview';
+  const isCatalog = kind === 'catalog';
+  const batch = isCatalog ? importSchema.$defs.catalogPreview : importSchema.$defs.inventoryPreview;
+  const subject = isCatalog ? 'productos nuevos con sus recetas' : 'entradas, saldos iniciales o ajustes de inventario';
+  return {
+    tool: {
+      name: `nativos_${kind}_import_${stage}`,
+      description: preview
+        ? `Valida un lote de ${subject} e indica los errores por fila. Usa los identificadores de Nativos.`
+        : `Aplica un lote de ${subject}. Usa los mismos argumentos de una vista previa válida y añade su previewFingerprint. Reutiliza el operationId al reintentar.`,
+      inputSchema: {
+        ...batch, type: 'object', $defs: importSchema.$defs,
+        required: preview ? batch.required : [...batch.required, 'previewFingerprint']
+      },
+      annotations: { readOnlyHint: preview, destructiveHint: !preview, idempotentHint: true, openWorldHint: false }
+    },
+    path: `/api/agent/v1/imports/${isCatalog ? 'catalog/' : ''}${stage}`, method: 'POST',
+    action: isCatalog ? 'product.create' : 'inventory.manage'
+  };
+}
 const definitions: Definition[] = [
   read('nativos_context_get', 'Descubre sucursales y bodegas autorizadas y su última sincronización. Consúltalo primero. Los datos centrales pueden excluir ventas todavía offline.', '/api/agent/v1/context', {}, []),
   read('nativos_products_list', 'Consulta productos sin costos. Catálogo compartido; branchId es una sucursal autorizada. Recorre nextCursor para completar resultados.', '/api/agent/v1/products', { branchId: id, ...paging, q: { type: 'string', maxLength: 100 } }, ['branchId']),
@@ -31,15 +54,18 @@ const definitions: Definition[] = [
     from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
     productId: id, customerId: id, supplierId: id, sellerId: id, paymentMethod: { type: 'string', maxLength: 30 }
   }, ['branchId', 'kind']),
-  ...(['inventory', 'catalog'] as const).flatMap(kind => (['preview', 'confirm'] as const).map(stage => ({
-    tool: { name: `nativos_${kind}_import_${stage}`, description: `${stage === 'preview' ? 'Valida sin aplicar' : 'Confirma'} un lote de ${kind === 'catalog' ? 'productos y recetas' : 'inventario'}.`,
-      inputSchema: { type: 'object' as const, ...(stage === 'confirm' ? { required: ['previewFingerprint'] } : {}) },
-      annotations: { readOnlyHint: stage === 'preview', destructiveHint: stage === 'confirm', idempotentHint: true, openWorldHint: false } },
-    path: `/api/agent/v1/imports/${kind === 'catalog' ? 'catalog/' : ''}${stage}`, method: 'POST' as const,
-    action: (kind === 'catalog' ? 'product.create' : 'inventory.manage') as Action
-  })))
+  {
+    tool: {
+      name: 'nativos_product_price_update',
+      description: 'Cambia el precio de venta en el catálogo compartido por todas las sucursales. Consulta primero el producto para obtener su versión y precio actuales.',
+      inputSchema: { ...agentContract.components.schemas.ProductPriceChange, type: 'object' },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+    },
+    path: '/api/agent/v1/products/price', method: 'POST', action: 'product.price.write'
+  },
+  ...(['inventory', 'catalog'] as const).flatMap(kind => [importTool(kind, 'preview'), importTool(kind, 'confirm')])
 ];
-const validator = new Ajv({ strict: false, coerceTypes: false, removeAdditional: false });
+const validator = new Ajv2020({ strict: false, coerceTypes: false, removeAdditional: false });
 const validators = new Map(definitions.map(definition => [definition.tool.name, validator.compile(definition.tool.inputSchema)]));
 
 export function registerAgentMcp(app: FastifyInstance, pool: Pool) {
@@ -52,9 +78,11 @@ export function registerAgentMcp(app: FastifyInstance, pool: Pool) {
       const actor = await authenticateAgent(pool, req);
       const available = definitions.filter(definition => actor.user.actions.includes(definition.action)
         && (path !== READ_ONLY_MCP_PATH || definition.method === 'GET'));
+      const writeInstructions = available.some(definition => definition.method === 'POST')
+        ? ' Aplica solo cambios solicitados. Para importar, revisa primero la vista previa y confirma el mismo lote si es válido.' : '';
       // Low-level SDK server preserves the existing versioned JSON Schemas; AJV validates every call.
       const server = new Server({ name: path === READ_ONLY_MCP_PATH ? 'nativos-read-only' : 'nativos-agent-api', version: '1.1.0' }, {
-        capabilities: { tools: {} }, instructions: 'Consulta primero nativos_context_get. Usa sólo sucursales autorizadas y completa nextCursor. Comprueba lastSynchronizedAt antes de presentar los datos como actuales. Moneda COP, zona America/Bogota.'
+        capabilities: { tools: {} }, instructions: 'Consulta primero nativos_context_get si está disponible. Usa sólo sucursales autorizadas y completa nextCursor. Comprueba lastSynchronizedAt antes de presentar los datos como actuales. Moneda COP, zona America/Bogota.' + writeInstructions
       });
       server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: available.map(definition => definition.tool) }));
       server.setRequestHandler(CallToolRequestSchema, async request => {
@@ -63,10 +91,14 @@ export function registerAgentMcp(app: FastifyInstance, pool: Pool) {
         if (!definition || !validators.get(definition.tool.name)!(args)) return {
           content: [{ type: 'text' as const, text: JSON.stringify({ code: definition ? 'invalid_arguments' : 'forbidden', message: definition ? 'Revisa los argumentos de la herramienta.' : 'Herramienta no autorizada para esta conexión.' }) }], isError: true
         };
-        const route = definition.path + (definition.tool.name === 'nativos_report_get' ? '/' + encodeURIComponent(String(args.kind)) : '');
-        const query = new URLSearchParams(Object.entries(args).filter(([key]) => key !== 'kind').map(([key, value]) => [key, String(value)]));
+        let route = definition.path;
+        if (definition.method === 'GET') {
+          if (definition.tool.name === 'nativos_report_get') route += '/' + encodeURIComponent(String(args.kind));
+          const query = new URLSearchParams(Object.entries(args).filter(([key]) => key !== 'kind').map(([key, value]) => [key, String(value)]));
+          if (query.size) route += '?' + query;
+        }
         const headers = { host: req.headers.host!, authorization: req.headers.authorization!, 'x-nativos-request': '1' };
-        const response = await app.inject({ method: definition.method, url: definition.method === 'GET' ? route + '?' + query : route,
+        const response = await app.inject({ method: definition.method, url: route,
           headers, ...(definition.method === 'POST' ? { payload: args } : {}) });
         return { content: [{ type: 'text' as const, text: response.body }], ...(response.statusCode >= 400 ? { isError: true } : {}) };
       });

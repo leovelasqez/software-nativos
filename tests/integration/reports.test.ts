@@ -1,9 +1,11 @@
-import ExcelJS from 'exceljs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { resolve } from 'node:path';
+import fc from 'fast-check';
+import ExcelJS from 'exceljs';
+import { propertyOptions } from '../property-options.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
@@ -22,7 +24,7 @@ function workbookContext(workbook: ExcelJS.Workbook) {
   return fields;
 }
 
-test('AC-008-01/03 — informe pagina 20 y Excel conserva 120 filas autorizadas', { timeout: 120_000 }, async () => {
+test('AC-008-01/03 (propiedad): cambiar el tamaño de página conserva todas las filas de Caja y del Excel', { timeout: 120_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/reports-test-' + randomUUID()), { password: randomBytes(32).toString('hex') }); const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4350' });
   try {
     await migrate(db.pool); const password = randomBytes(24).toString('base64url'); const setup = await app.inject({ method: 'POST', url: '/api/setup', payload: { name: 'Dueño Informes', login: 'owner-reports', password }, headers: { host: '127.0.0.1:4350', 'x-nativos-request': '1' } }); assert.equal(setup.statusCode, 201, setup.body); const cookie = `nativos_session=${setup.cookies[0]!.value}`;
@@ -30,6 +32,21 @@ test('AC-008-01/03 — informe pagina 20 y Excel conserva 120 filas autorizadas'
     for (let index = 0; index < 120; index++) await db.pool.query('INSERT INTO pos_shifts(id,device_id,branch_id,actor_id,opening_cash,opened_at,closed_at,expected,counted,difference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [`shift-${String(index).padStart(3, '0')}`, 'centro-caja', 'centro', actor, '0', now, now, String(index), String(index), '0']);
     const headers = { host: '127.0.0.1:4350', cookie }; const page = await app.inject({ method: 'GET', url: '/api/reports/cash?branchId=centro&limit=20', headers }); assert.equal(page.statusCode, 200, page.body); assert.equal(page.json().items.length, 20); assert.ok(page.json().nextCursor);
     assert.equal(page.json().context.lastSynchronizedAt.centro, null);
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 100 }), async limit => {
+      const remaining = new Set(Array.from({ length: 120 }, (_, index) => `shift-${String(index).padStart(3, '0')}`));
+      let cursor: string | null = null;
+      do {
+        const query = new URLSearchParams({ branchId: 'centro', limit: String(limit) });
+        if (cursor) query.set('after', cursor);
+        const result = await app.inject({ url: '/api/reports/cash?' + query, headers });
+        assert.equal(result.statusCode, 200, result.body);
+        const { items, nextCursor } = result.json() as { items: { id: string }[]; nextCursor: string | null };
+        assert.ok(items.length > 0 && items.length <= limit);
+        for (const item of items) assert.ok(remaining.delete(item.id), `Fila inesperada o repetida: ${item.id}`);
+        cursor = nextCursor;
+      } while (cursor);
+      assert.equal(remaining.size, 0);
+    }), { ...propertyOptions(10), examples: [[1], [20], [100]] });
     await db.pool.query("INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reason,occurred_at,data) VALUES('report-cash-movement','shift-000','centro-caja','centro',$1,'expense','cash','3000','-3000','Gasto sintético',$2,'{}')", [actor, now]);
     const cashWithMovement = await app.inject({ method: 'GET', url: '/api/reports/cash?branchId=centro&limit=100', headers }); assert.equal(cashWithMovement.statusCode, 200, cashWithMovement.body); assert.deepEqual(cashWithMovement.json().items.find((item: { id: string }) => item.id === 'report-cash-movement'), { id: 'report-cash-movement', kind: 'movement', shiftId: 'shift-000', branchId: 'centro', class: 'expense', paymentMethod: 'cash', amount: '3000.000000', cashDelta: '-3000.000000', reason: 'Gasto sintético', actorName: 'Dueño Informes', occurredAt: now.toISOString() });
     await db.pool.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES('report-item','Artículo informe','report-item','raw','unit')");
@@ -39,7 +56,7 @@ test('AC-008-01/03 — informe pagina 20 y Excel conserva 120 filas autorizadas'
   } finally { await app.close(); await db.stop(); }
 });
 
-test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá y devoluciones históricas', { timeout: 120_000 }, async () => {
+test('AC-008-02/04/06 y AC-022-01 (propiedad): ventas y devoluciones conservan su detalle histórico y su fecha local', { timeout: 120_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/reports-filters-test-' + randomUUID()), { password: randomBytes(32).toString('hex') }); const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4351' });
   try {
     await migrate(db.pool); const password = randomBytes(24).toString('base64url'); const setup = await app.inject({ method: 'POST', url: '/api/setup', payload: { name: 'Dueño Informes', login: 'owner-report-filters', password }, headers: { host: '127.0.0.1:4351', 'x-nativos-request': '1' } }); assert.equal(setup.statusCode, 201, setup.body); const cookie = `nativos_session=${setup.cookies[0]!.value}`;
@@ -63,7 +80,6 @@ test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá
     const cashierExport = await app.inject({ method: 'GET', url: '/api/reports/sales/export?branchId=centro&paymentMethod=nequi', headers: cashierHeaders }); assert.equal(cashierExport.statusCode, 200, cashierExport.body); assert.doesNotMatch(Buffer.from(cashierExport.rawPayload).toString('utf8'), /cost|margin/i);
     const salesWorksheet = zipEntry(Buffer.from(cashierExport.rawPayload), 'xl/worksheets/sheet2.xml');
     assert.equal((salesWorksheet.match(/Batido histórico/g) ?? []).length, 2);
-
     const salesBook = await loadWorkbook(cashierExport.rawPayload);
     const salesContext = workbookContext(salesBook);
     assert.equal(salesContext.get('Informe'), 'Ventas');
@@ -74,6 +90,46 @@ test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá
     assert.equal(salesContext.get('Última sincronización (UTC) · Centro'), 'Sin confirmar');
     const salesHeaders = salesBook.getWorksheet('Datos')!.getRow(1).values;
     assert.ok(Array.isArray(salesHeaders) && ['Comprobante', 'Detalle de productos', 'Pagos'].every(label => salesHeaders.includes(label)));
+
+    let trial = 0;
+    await fc.assert(fc.asyncProperty(
+      fc.array(fc.record({ name: fc.constantFrom('Café', 'Batido', 'Piña'), presentation: fc.constantFrom('Vaso', '12 onzas', 'Unidad'),
+        quantity: fc.integer({ min: 2, max: 10 }) }), { minLength: 2, maxLength: 6 }),
+      fc.nat(), fc.integer({ min: 0, max: 1000 }),
+      async (entries, selected, offset) => {
+        const id = `history-trial-${++trial}`;
+        const midnight = Date.UTC(2024, 0, trial, 5);
+        const day = new Date(midnight).toISOString().slice(0, 10);
+        const lines = entries.map(({ name, presentation, quantity }, index) => ({ ...originalLine,
+          id: `${id}-line-${index}`, productId: `${id}-product-${index}`, name: `${name} histórico ${id}-${index}`, presentation,
+          quantity: String(quantity), amount: String(100 * quantity), options: [index % 2 ? 'Sin hielo' : 'Leche de avena'],
+        }));
+        const returned = lines[selected % lines.length]!;
+        const resultLine = { ...returnedLine, lineId: returned.id, amount: '100' };
+        const receipt = `${id}-recibo`;
+        await db.pool.query(`INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required)
+          VALUES($1,$2,'report-shift','centro-caja','centro',$3,$4,$5,0,$6,false)`, [id, `${id}-order`, actor, receipt,
+          { ...sale, id, receiptNumber: receipt, lines }, new Date(midnight - 1)]);
+        const refundId = `${id}-refund`;
+        await db.pool.query("INSERT INTO pos_refunds VALUES($1,$2,'report-shift',$3,0)", [refundId, id,
+          { ...refund, id: refundId, lines: [resultLine], occurredAtMs: midnight + offset }]);
+        const query = new URLSearchParams({ branchId: 'centro', productId: returned.productId, from: day, to: day });
+        const daily = await app.inject({ url: '/api/reports/sales?' + query, headers });
+        assert.equal(daily.statusCode, 200, daily.body);
+        assert.equal(daily.json().items.length, 1);
+        const [row] = daily.json().items;
+        assert.equal(row.id, refundId);
+        assert.equal(row.receiptNumber, receipt);
+        assert.deepEqual(row.lines, [{ ...resultLine, name: returned.name, presentation: returned.presentation, options: returned.options }]);
+        query.delete('from'); query.delete('to');
+        const full = await app.inject({ url: '/api/reports/sales?' + query, headers });
+        assert.equal(full.statusCode, 200, full.body);
+        assert.deepEqual(full.json().items.find((row: { kind: string }) => row.kind === 'sale')?.lines, lines);
+        const excel = await app.inject({ url: '/api/reports/sales/export?' + query, headers });
+        assert.equal(excel.statusCode, 200, excel.body);
+        const sheet = zipEntry(excel.rawPayload, 'xl/worksheets/sheet2.xml');
+        for (const line of lines) assert.equal(sheet.split(line.name).length - 1, line.id === returned.id ? 2 : 1);
+      }), propertyOptions(8));
 
     // AC-022-01: Bogotá's midnight and the previous refund's cumulative rounding.
     const historical = { ...sale, id: 'historic-sale', branchId: 'centro', sellerId: 'historic-seller',

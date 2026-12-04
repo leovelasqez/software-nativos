@@ -1,12 +1,14 @@
-# Conectar consultas de Nativos a Codex y Claude Code
+# Conectar agentes de Nativos a Codex y Claude Code
 
-Alcance del incremento del 15-10-2026: consultas online de catálogo compartido, recetas activas, existencias/movimientos e informes de sucursales autorizadas. La pantalla de dueño crea credenciales con `data.read`; compras requiere el permiso adicional `purchase.read` y no se concede desde esta pantalla. Costos y márgenes no se incorporan a esta conexión. No se requiere una clave de API de OpenAI o Anthropic para que Nativos atienda MCP: el asistente usa su propia sesión.
+Cada conexión tiene un conjunto de permisos y sucursales que el dueño administra desde **Agentes de IA**. El asistente usa su propia sesión para conectarse a Nativos por MCP.
 
 ## 1. Crear la conexión
 
-Una vez publicada esta versión, entrar como dueño en Nativos → **Agentes de IA** → **Nueva conexión**. Dar un nombre por asistente (por ejemplo, Codex consultas), seleccionar sucursales e indicar el motivo. La credencial nueva se muestra una sola vez. Guardarla por un canal privado; no incluirla en documentos, capturas, chats, repositorios ni argumentos visibles de comandos. Se puede renovar o revocar desde esa misma pantalla.
+Entra como dueño en Nativos → **Agentes de IA** → **Nueva conexión**. Dale un nombre por asistente, selecciona las sucursales, marca los permisos e indica el motivo. Guarda en privado la credencial que se muestra al crear la conexión. Puedes renovar o revocar la credencial en esa misma pantalla.
 
-El endpoint de consulta es el origen del sitio seguido de `/api/agent/v1/mcp/read-only`. En Railway: `https://nativos-web-production.up.railway.app/api/agent/v1/mcp/read-only`. En desarrollo sustituir el origen por el que esté atendiendo la base deseada. Una base sintética de pruebas no contiene datos comerciales.
+Usa **Editar acceso** para cambiar los permisos o las sucursales de una conexión activa. El asistente conserva su credencial y Nativos comprueba el acceso en cada solicitud. Abre una sesión nueva del asistente para actualizar la lista de herramientas.
+
+Copia la **Dirección de conexión** que muestra Nativos. La dirección que admite herramientas de escritura termina en `/api/agent/v1/mcp`. La dirección `/api/agent/v1/mcp/read-only` sigue disponible para conexiones dedicadas a consultas.
 
 ## 2. Variable privada en Windows
 
@@ -25,7 +27,7 @@ Combinar con la configuración MCP existente en `~/.codex/config.toml` o la conf
 
 ```toml
 [mcp_servers.nativos]
-url = "https://nativos-web-production.up.railway.app/api/agent/v1/mcp/read-only"
+url = "https://nativos-web-production.up.railway.app/api/agent/v1/mcp"
 bearer_token_env_var = "NATIVOS_AGENT_TOKEN"
 ```
 
@@ -42,7 +44,7 @@ Combinar esta entrada en `.mcp.json` del proyecto. No contiene el token real:
   "mcpServers": {
     "nativos": {
       "type": "http",
-      "url": "https://nativos-web-production.up.railway.app/api/agent/v1/mcp/read-only",
+      "url": "https://nativos-web-production.up.railway.app/api/agent/v1/mcp",
       "headers": { "Authorization": "Bearer ${NATIVOS_AGENT_TOKEN}" }
     }
   }
@@ -53,20 +55,29 @@ Iniciar Claude Code desde el entorno con la variable y verificar con `/mcp`. Est
 
 Fuente: [documentación oficial de Claude Code sobre MCP](https://code.claude.com/docs/en/mcp), consultada el 15-10-2026; admite HTTP, cabecera Authorization y expansión de variables en `headers`.
 
-## 5. Consultas de aceptación
+## 5. Operaciones disponibles
 
-1. «Muéstrame mis sucursales y bodegas autorizadas y la última sincronización». Usa `nativos_context_get`.
-2. «Consulta existencias y mínimos de Centro; recorre todas las páginas».
-3. «Consulta ventas de Centro entre el 1 y el 14 de octubre de 2026». Las fechas son inclusivas y de Colombia. El agente debe pasar `from` y `to` a `nativos_report_get`.
-4. «Compara las ventas de mis sucursales». `branchId:all` sólo abarca las asignadas al agente.
+| Permiso en Nativos | Operaciones |
+| --- | --- |
+| Consultar datos | Sucursales, bodegas, productos, recetas activas, existencias, movimientos e informes. |
+| Consultar compras | Informe de compras con `nativos_report_get` cuando también está habilitado **Consultar datos**. |
+| Actualizar inventario | Saldos iniciales, entradas y ajustes por bodega con `nativos_inventory_import_preview` y `nativos_inventory_import_confirm`. Un lote puede contener un solo movimiento. |
+| Importar productos | Alta por lotes en el catálogo compartido con `nativos_catalog_import_preview` y `nativos_catalog_import_confirm`. Marca **Incluir recetas en las importaciones** para migrar también las recetas de productos preparados. |
+| Cambiar precios | Nuevo precio de venta en COP con `nativos_product_price_update`. El cambio se aplica al catálogo compartido y requiere que la conexión tenga acceso a todas las sucursales. |
 
-El agente debe recorrer `nextCursor` para completar detalles y no volver a sumar los totales globales por cada página. `lastSynchronizedAt:null` significa sin sincronización registrada. Una fecha de sincronización no acredita que todos los equipos estén al día; no afirmar que incluye ventas que sigan offline.
+Para migrar un archivo de inventario o catálogo, convierte sus filas al esquema de la herramienta y usa los identificadores de Nativos para las bodegas y los artículos. Las recetas usan insumos y consumibles ya registrados. Crea un `operationId` por lote, revisa los errores de la vista previa y confirma los mismos datos cuando `valid` sea `true`, añadiendo el `previewFingerprint` recibido. Usa los identificadores de productos devueltos por la confirmación para asociar los saldos iniciales de los productos terminados. En un ajuste de salida, envía una cantidad positiva con `adjustment_out` para restarla del saldo.
+
+Para cambiar un precio, consulta el producto y envía su identificador, versión actual, nuevo precio, sucursal y motivo. Nativos conserva el precio anterior en el historial y devuelve un conflicto si otra operación cambió la versión. En un reintento, usa el mismo identificador de operación con los mismos datos. Las confirmaciones y los cambios de precio se registran en Auditoría.
+
+Para los informes, usa fechas inclusivas de Colombia con `from` y `to`. `branchId: all` abarca las sucursales asignadas. Recorre `nextCursor` para completar los detalles y toma el total global una sola vez. `lastSynchronizedAt: null` indica que aún no hay sincronización registrada. Las ventas pendientes en los equipos siguen fuera de los informes centrales hasta sincronizar.
 
 ## 6. Renovación, revocación y diagnóstico
 
 ### Configuración de este equipo — 15-10-2026
 
 El servidor `nativos` ya quedó configurado en Codex con un `http_headers_helper` local. La credencial **Codex consultas** del dueño tiene sólo `data.read` para Centro y Milán; se guarda con cifrado Windows DPAPI CurrentUser en la configuración privada del usuario, fuera del repositorio. En este equipo no es necesario definir `NATIVOS_AGENT_TOKEN`; las instrucciones de variable de entorno anteriores son una alternativa para otras instalaciones.
+
+Para usar permisos de escritura en esa conexión, edita su acceso en Nativos, actualiza la URL de MCP a la indicada en el paso 1 y abre una sesión nueva. Puedes conservar el mismo helper.
 
 Al renovar la credencial en Nativos, ejecutar en PowerShell el archivo privado `C:\Users\pc\.codex\mcp-secrets\nativos\set-token.ps1` y pegar la nueva credencial en su entrada oculta. El script actualiza el archivo cifrado sin mostrar el token. Después abrir una conversación nueva o reiniciar la conexión de Codex. La configuración se verificó con el SDK MCP y con `mcpServerStatus/list` del cliente real Codex CLI 0.154.0, sin crear chats ni invocar modelos.
 
@@ -82,4 +93,4 @@ Renovar invalida inmediatamente el token anterior. Actualizar la variable privad
 - 405 en GET/DELETE: esperado para este servidor stateless; el transporte usa POST y no requiere un canal SSE continuo.
 - `invalid_arguments`/`invalid_filter`: revisar herramienta, filtros compatibles, fechas y paginación. SQL y herramientas arbitrarias no están disponibles.
 
-La conexión usa Streamable HTTP stateless con respuesta JSON del [SDK oficial MCP](https://ts.sdk.modelcontextprotocol.io/server). No se necesita `X-Nativos-Request` en MCP; esa protección sigue siendo obligatoria para cambios desde la web y rutas REST de importación. El endpoint de consulta sólo expone seis herramientas de lectura; el endpoint histórico mantiene las importaciones según permisos.
+La conexión usa Streamable HTTP stateless con respuesta JSON. Las llamadas MCP se autentican con Bearer y las escrituras REST requieren también la cabecera `X-Nativos-Request: 1`. [SDK oficial MCP](https://ts.sdk.modelcontextprotocol.io/server).

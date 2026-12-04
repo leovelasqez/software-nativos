@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 import contract from '../../contracts/foundation-api-v1.json' with { type: 'json' };
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
@@ -50,7 +52,7 @@ test('Incremento 1 — PostgreSQL real, API y persistencia', { timeout: 180_000 
   };
   try {
     await t.test('AC-001-05/09: migración repetible y configuración inicial concurrente', async () => {
-      await migrate(db.pool); await migrate(db.pool);
+      await migrate(db.pool);
       assert.equal((await db.pool.query('SELECT count(*) FROM branches')).rows[0].count, '2');
       assert.deepEqual((await request('GET', '/api/status', undefined, '')).json(), { setupRequired: true });
       const responses = await Promise.all(['owner-test', 'other-owner-test'].map(login => request('POST', '/api/setup', { name: 'Dueño de prueba', login, password }, '')));
@@ -69,6 +71,18 @@ test('Incremento 1 — PostgreSQL real, API y persistencia', { timeout: 180_000 
       await db.pool.query("UPDATE schema_migrations SET checksum='invalid-test-checksum' WHERE name='001-foundation.sql'");
       try { await assert.rejects(migrate(db.pool), /migration_checksum_mismatch/); }
       finally { await db.pool.query("UPDATE schema_migrations SET checksum=$1 WHERE name='001-foundation.sql'", [checksum]); }
+    });
+    await t.test('AC-001-09 (propiedad): cualquier cantidad de arranques conserva la migración 018 aplicada', async () => {
+      const migrations = async () => (await db.pool.query<{ name: string; checksum: string; applied_at: Date }>(
+        'SELECT name,checksum,applied_at FROM schema_migrations ORDER BY name')).rows;
+      const installed = await migrations();
+      // Checksum recorded by deployments before the migration was briefly edited.
+      assert.equal(installed.find(row => row.name === '018-pos-terminal-profiles.sql')?.checksum,
+        'e322bd33e967accfa915ca187cb66281e30c5c04ce52f95c692df71ede44ee8c');
+      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 6 }), async processes => {
+        await Promise.all(Array.from({ length: processes }, () => migrate(db.pool)));
+        assert.deepEqual(await migrations(), installed);
+      }), propertyOptions(8));
     });
     await t.test('AC-001-06: CSRF, origen, Host, cuerpo cerrado y sesión requerida', async () => {
       const health = await app.inject({ method: 'GET', url: '/health', headers: { host: 'railway-healthcheck.internal' } });

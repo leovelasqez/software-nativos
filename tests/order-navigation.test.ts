@@ -1,8 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { upgradeOrder } from '../src/orders-domain.ts';
 import { orderNumbers, orderTabLabel, selectionAfterUpdate } from '../web/order-navigation.ts';
 const orders=['first','second','third'].map(id=>upgradeOrder({id,revision:1,snapshotId:'snapshot',lines:[]}));
+
+test('AC-016-08 (propiedad): cerrar pedidos en cualquier orden conserva sus números y deja cero pestañas al final', () => {
+  const closeOrder = fc.uniqueArray(fc.integer({ min: 1, max: 24 }), { minLength: 1, maxLength: 24 });
+  fc.assert(fc.property(closeOrder, fc.nat(), (closingSequence, active) => {
+    const ids = closingSequence.toSorted((a, b) => a - b).map(n => `pedido-${n}`);
+    const all = ids.map(id => upgradeOrder({ id, revision: 1, snapshotId: 'snapshot', lines: [] }));
+    const numbers = orderNumbers(all);
+    const open = [...ids];
+    let selected = open[active % open.length];
+    for (const number of closingSequence) {
+      const id = `pedido-${number}`;
+      const index = open.indexOf(id);
+      const expected = selected === id ? open[index + 1] ?? open[index - 1] : selected;
+      const closed = { ...all.find(order => order.id === id)!, closed: true };
+      selected = selectionAfterUpdate(all, selected, closed);
+      assert.equal(selected, expected);
+      open.splice(index, 1);
+      all[ids.indexOf(id)] = closed;
+      assert.deepEqual(orderNumbers(all), numbers);
+    }
+    assert.equal(selected, undefined);
+    const newOrder = upgradeOrder({ id: 'pedido-nuevo', revision: 0, snapshotId: 'snapshot', lines: [] });
+    assert.equal(orderNumbers(all, newOrder)[newOrder.id], ids.length + 1);
+  }), propertyOptions());
+});
 test('AC-016-08: numeración estable después del cierre y nombres de mesa/domicilio',()=>{
   const closed=orders.map((o,i)=>({...o,closed:i===1}));
   assert.deepEqual(orderNumbers(closed),{first:1,second:2,third:3});

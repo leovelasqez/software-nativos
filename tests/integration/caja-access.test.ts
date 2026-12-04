@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
@@ -36,18 +38,20 @@ test('AC-018-01/02/04 — migración, navegadores independientes, permisos y tur
   try{
     // Install the historical schema and register its checksums, as a real upgrade.
     await db.pool.query('CREATE TABLE schema_migrations(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
-    for(const name of (await readdir('migrations')).filter(n=>n.endsWith('.sql')&&n<'021').sort()){
+    for(const name of (await readdir('migrations')).filter(n=>n.endsWith('.sql')&&n<'019').sort()){
       const sql=(await readFile('migrations/'+name,'utf8')).replaceAll('\r\n','\n');await db.pool.query(sql);
       await db.pool.query('INSERT INTO schema_migrations(name,checksum) VALUES($1,$2)',[name,createHash('sha256').update(sql).digest('hex')]);
     }
     const password=randomBytes(24).toString('base64url');
     const setup=await request('/api/setup',{name:'Dueño pruebas',login:'access-owner',password});assert.equal(setup.statusCode,201,setup.body);cookie=`nativos_session=${setup.cookies[0]!.value}`;
     const actor=(await db.pool.query("SELECT id FROM app_users WHERE login='access-owner'")).rows[0].id;
+    await db.pool.query("UPDATE app_users SET actions=array_remove(actions,'cash.movement') WHERE id=$1",[actor]);
     const legacyToken=randomBytes(32).toString('base64url'),legacyInstallation=randomUUID(),legacyOperation=randomUUID(),legacyShift=randomUUID();
     await db.pool.query('INSERT INTO pos_terminals(device_id,installation_id,token_hash,last_sequence,last_operation_id) VALUES($1,$2,$3,1,$4)',['centro-caja',legacyInstallation,tokenHash(legacyToken),legacyOperation]);
     await db.pool.query('INSERT INTO pos_receipts(operation_id,device_id,sequence,fingerprint,response) VALUES($1,$2,1,$3,$4)',[legacyOperation,'centro-caja','legacy-fingerprint',JSON.stringify({legacy:true})]);
     await db.pool.query('INSERT INTO pos_shifts(id,device_id,branch_id,actor_id,opening_cash,opened_at) VALUES($1,$2,$3,$4,12000,now())',[legacyShift,'centro-caja','centro',actor]);
     await migrate(db.pool);await migrate(db.pool);
+    assert.equal((await db.pool.query("SELECT array_positions(actions,'cash.movement') AS positions FROM app_users WHERE id=$1",[actor])).rows[0].positions.length,1);
     const oldReceipt=(await db.pool.query('SELECT * FROM pos_receipts WHERE operation_id=$1',[legacyOperation])).rows[0];
     assert.equal(oldReceipt.installation_id,legacyInstallation);assert.deepEqual(oldReceipt.response,{legacy:true});assert.equal(oldReceipt.fingerprint,'legacy-fingerprint');
     assert.equal((await db.pool.query('SELECT installation_id FROM pos_shifts WHERE id=$1',[legacyShift])).rows[0].installation_id,legacyInstallation);
@@ -101,6 +105,57 @@ test('AC-018-01/02/04 — migración, navegadores independientes, permisos y tur
       assert.equal((await db.pool.query('SELECT count(*) FROM pos_cash_movements WHERE shift_id=$1',[shiftId])).rows[0].count,'2');
       const persisted=(await db.pool.query('SELECT * FROM pos_shifts WHERE id=$1',[shiftId])).rows[0];
       assert.equal(persisted.installation_id,first.installationId);assert.deepEqual(persisted.resumed_installations,[second.installationId]);
+    });
+    await t.test('AC-018-05/06/07 (propiedad): dos instalaciones concilian movimientos tardíos bajo un solo turno', async () => {
+      const amount = fc.integer({ min: 1, max: 25_000 });
+      await fc.assert(fc.asyncProperty(amount, amount, fc.array(amount, { minLength: 1, maxLength: 5 }),
+        async (opening, deferred, online) => {
+          const shiftId = randomUUID();
+          const opened = await send(first, { kind: 'shift.open', shiftId, openingCash: String(opening) });
+          assert.equal(opened.r.statusCode, 200, opened.r.body);
+          try {
+            const motion = (value: number) => ({ kind: 'cash.movement', shiftId, movementId: randomUUID(), class: 'income',
+              method: 'cash', amount: String(value), reason: 'Prueba sintética de continuación', reversesMovementId: null });
+            const queued = envelope(first, motion(deferred));
+            const joined = await request('/api/pos/shift/resume', { deviceId: second.deviceId, shiftId }, second.token);
+            assert.equal(joined.statusCode, 200, joined.body);
+            const movements: string[] = [];
+            for (const value of online) {
+              const event = motion(value);
+              const { r, body } = await send(second, event);
+              assert.equal(r.statusCode, 200, r.body);
+              assert.equal((await request('/api/pos/sync', body, second.token)).statusCode, 200);
+              movements.push(event.movementId);
+            }
+            const acknowledged = await request('/api/pos/sync', queued, first.token);
+            assert.equal(acknowledged.statusCode, 200, acknowledged.body);
+            first.sequence = queued.operation.sequence;
+            first.previous = queued.operation.operationId;
+            assert.equal((await request('/api/pos/sync', queued, first.token)).statusCode, 200);
+            movements.push(JSON.parse(queued.payload).movementId);
+            const expected = String(opening + deferred + online.reduce((sum, value) => sum + value, 0));
+            for (const terminal of [first, second]) {
+              const { sharedShifts, snapshot } = await authorize(terminal);
+              const ledger = sharedShifts.find((item: { shift: { id: string } }) => item.shift.id === shiftId);
+              assert.equal(ledger?.shift.actorId, actor);
+              assert.equal(ledger?.shift.openingCash, String(opening));
+              assert.equal(ledger?.shift.expected, expected);
+              assert.deepEqual(ledger?.cashMovements.map((event: { id: string }) => event.id).sort(), movements.toSorted());
+              assert.equal(snapshot.serverSequence, terminal.sequence);
+              assert.equal(snapshot.serverOperationId, terminal.previous);
+            }
+            const closed = await send(second, { kind: 'shift.close', shiftId, counted: expected });
+            assert.equal(closed.r.statusCode, 200, closed.r.body);
+            assert.equal((await authorize(first)).openShift, null);
+          } finally {
+            const current = await authorize(first);
+            if (current.openShift?.id === shiftId) {
+              first.sequence = current.snapshot.serverSequence;
+              first.previous = current.snapshot.serverOperationId;
+              await send(first, { kind: 'shift.close', shiftId, counted: '0' });
+            }
+          }
+        }), propertyOptions(6));
     });
     await t.test('AC-018-12/13 — cajero entra en navegadores nuevos con sus credenciales y conserva permisos',async()=>{
       const ownShift=randomUUID();assert.equal((await send(first,{kind:'shift.open',shiftId:ownShift,openingCash:'0'})).r.statusCode,200);

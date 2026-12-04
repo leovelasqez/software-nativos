@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { buildShiftReceipt, buildShiftPreview } from '../src/shift-receipt.ts';
 import type { ReceiptSale, ReceiptRefund } from '../src/shift-receipt.ts';
 import type { CashMovement, PaymentMethod } from '../src/pos-domain.ts';
@@ -11,6 +13,38 @@ const refund: ReceiptRefund = { id: 'devolucion-1', saleId: sale.id, occurredAtM
 function manual(id: string, kind: CashMovement['class'], method: PaymentMethod, amount: string, cashDelta: string, reversesMovementId: string | null = null): CashMovement {
   return { id, shiftId: shift.id, class: kind, method, amount, cashDelta, reversesMovementId, actorName: 'Cajero', occurredAtMs: 20, reason: 'Movimiento ' + id };
 }
+
+test('AC-006-07/09/11 (propiedad): cierre y revisión concilian libros largos con reenvíos y cambio', () => {
+  const rows = fc.array(fc.record({
+    method: fc.constantFrom<PaymentMethod>('cash', 'card', 'transfer', 'breb', 'daviplata', 'nequi'),
+    products: fc.integer({ min: 1, max: 50_000 }), tip: fc.nat(2_000), change: fc.nat(5_000), duplicate: fc.boolean(),
+  }), { maxLength: 84 });
+  fc.assert(fc.property(rows, rows => {
+    const sales: ReceiptSale[] = rows.map(({ method, products, tip, change }, index) => {
+      const applied = products + tip;
+      const returnedChange = method === 'cash' ? change : 0;
+      return { ...sale, id: `sale-${index}`, occurredAtMs: 10 + index, total: String(applied), tipPaid: String(tip),
+        shippingPaid: '0', change: String(returnedChange), cashApplied: method === 'cash' ? String(applied) : '0',
+        payments: [{ method, applied: String(applied), received: String(applied + returnedChange) }] };
+    });
+    const ledger = { sales, refunds: [], cashMovements: [] };
+    const replayed = { ...ledger, sales: [...sales.filter((_, index) => rows[index]!.duplicate), ...sales].reverse() };
+    const receipt = buildShiftReceipt(shift, 'centro', 'centro-caja', ledger);
+    assert.deepEqual(buildShiftReceipt(shift, 'centro', 'centro-caja', replayed), receipt);
+    assert.equal(receipt.totals.saleCount, rows.length);
+    assert.equal(receipt.movements.length, rows.length);
+    assert.equal(receipt.totals.products, String(rows.reduce((sum, row) => sum + row.products, 0)));
+    const cash = rows.filter(row => row.method === 'cash');
+    assert.equal(receipt.payments.find(payment => payment.method === 'cash')!.net,
+      String(cash.reduce((sum, row) => sum + row.products + row.tip, 0)));
+    assert.equal(receipt.totals.change, String(cash.reduce((sum, row) => sum + row.change, 0)));
+    const open = { ...shift, closedAtMs: null, counted: null, difference: null };
+    const { shift: reviewed, viewedAtMs, ...report } = buildShiftPreview(open, 'centro', 'centro-caja', replayed, 500);
+    assert.deepEqual(reviewed, open);
+    assert.deepEqual({ ...report, shift: receipt.shift }, receipt);
+    assert.equal(viewedAtMs, 500);
+  }), propertyOptions());
+});
 
 test('AC-006-07/09 — medios combinados, cambio, devoluciones y contrapartida digital sin duplicados', () => {
   const movements = [manual('ingreso', 'income', 'cash', '5000', '5000'), manual('gasto', 'expense', 'cash', '2000', '-2000'), manual('retiro', 'withdrawal', 'cash', '1000', '-1000'), manual('digital', 'expense', 'card', '0.123456', '0'), manual('correccion', 'correction', 'card', '0.123456', '0', 'digital')];

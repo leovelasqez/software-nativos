@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 
 export async function exerciseCajaUi(page: Page) {
   const root = 'test-results/caja-ui';
@@ -78,21 +80,26 @@ export async function exerciseCajaUi(page: Page) {
   await expect(quickQuantity).toHaveText('1');
   await expect(page.getByRole('dialog')).not.toBeVisible();
   // AC-016-10: immediate removal survives offline reload and keeps the other lines.
-  await page.context().setOffline(true);
-  await page.getByRole('button',{name:'Quitar Café de revisión 12',exact:true}).click();
-  await expect(page.locator('.pos-order-line')).toHaveCount(11);
-  await expect(page.getByRole('dialog')).not.toBeVisible();
-  await expect(page.locator('.pos-total')).toContainText('55.000');
-  await page.reload();
-  await expect(page.locator('.pos-order-line')).toHaveCount(11);
-  await expect(page.getByRole('button',{name:'Quitar Café de revisión 12',exact:true})).toHaveCount(0);
-  await page.context().setOffline(false);
-  await page.getByRole('button',{name:'Sincronizar',exact:true}).click();
-  await search.fill('UI-CAFE-12');
-  await page.locator('.pos-product').filter({hasText:'Café de revisión 12'}).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible();
-  await expect(page.locator('.pos-order-line')).toHaveCount(12);
-  await page.getByRole('button',{name:'Limpiar',exact:true}).click();
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 12 }), async index => {
+    const name = `Café de revisión ${String(index).padStart(2, '0')}`;
+    const remove = page.getByRole('button', { name: `Quitar ${name}`, exact: true });
+    await page.context().setOffline(true);
+    try {
+      await remove.click();
+      await expect(page.locator('.pos-order-line')).toHaveCount(11);
+      await expect(page.getByRole('dialog')).not.toBeVisible();
+      await expect(page.locator('.pos-total')).toContainText('55.000');
+      await page.reload();
+      await expect(page.locator('.pos-order-line')).toHaveCount(11);
+      await expect(remove).toHaveCount(0);
+    } finally { await page.context().setOffline(false); }
+    await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
+    await search.fill(`UI-CAFE-${index}`);
+    await page.locator('.pos-product').filter({ has: page.getByText(name, { exact: true }) }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.locator('.pos-order-line')).toHaveCount(12);
+    await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
+  }), { ...propertyOptions(3), examples: [[12]] });
   await page.getByRole('button',{name:'Cantidad de Café de revisión 01',exact:true}).click();
   await expect(page.getByRole('dialog').getByLabel('Cantidad',{exact:true})).toBeFocused();
   await page.keyboard.press('Escape');

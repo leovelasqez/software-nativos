@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-test('AC-018-08/10/11/12/14: login directo en navegador nuevo, perfiles por cuenta y recuperación offline', () => {
+test('AC-018-08/10/11/12/14/16 y AC-007-06 (propiedad): Caja recupera perfiles, reloj y pendientes', () => {
   const script = String.raw`
 import {createRequire} from 'node:module';
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync, randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './tests/property-options.ts';
 globalThis.require=createRequire(import.meta.url);
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{persist:async()=>true}}});
 const {BrowserEngine,blankData}=await import('./web/offline/engine.ts');
@@ -23,6 +25,7 @@ const users={
 };
 const password='synthetic-password-only';
 let proxyFailure=false;
+const syncFailures=[];
 let cookie=users.owner,offline=false,deny=false,hijack=false,legacySource=null,loseEnrollment=false,noDevices=false;
 const requests=[];
 globalThis.fetch=async(url,init)=>{
@@ -43,6 +46,10 @@ globalThis.fetch=async(url,init)=>{
  }
  if(path==='/pos/sync'){
   if(init.headers['X-Pos-Token']!=='token-'+body.operation.deviceId)return json({code:'device_revoked',message:'Equipo no autorizado'},403);
+  const failure=syncFailures.shift();
+  if(failure==='network')throw new Error('Synthetic lost connection');
+  if(failure==='clock')return json({code:'grant_denied',message:'Operación fuera de la autorización.'},403);
+  if(failure)return json({message:'Fallo temporal sintético'},failure);
   return json({kind:'accepted',receipt:body.operation});
  }
  if(path==='/pos/authorize'){
@@ -188,6 +195,66 @@ e.data.lastTerminals['centro-id']='milan-caja';await e.login('centro',password);
 assert.equal(e.data.terminal.deviceId,'centro-caja');
 e.data.users.centro.revoked=true;offline=true;
 await assert.rejects(e.login('centro',password),/Credenciales offline incorrectas/);
+offline=false;
+await fc.assert(fc.asyncProperty(
+  fc.constantFrom('centro','milan'),
+  fc.array(fc.constantFrom(429,502,503,'network'), {minLength:1,maxLength:5}),
+  fc.integer({min:5001,max:120000}),
+  fc.boolean(),
+  async (branch, failures, rollback, legacyClockRejection) => {
+    const engine = new BrowserEngine({}, blankData());
+    engine.save = async () => {};
+    const login = await engine.login(branch,password);
+    assert.equal(login.needsEnrollment,false);
+    const installation = engine.data.installationId;
+    const shift = await engine.shiftCommand(randomUUID(),'shift.open','100');
+    const queued = structuredClone(engine.data.outbox[0]);
+    const requestStart = requests.length;
+    engine.data.high = Date.now() + rollback + 1000;
+    assert.equal((await engine.state()).canReauthorize,true);
+    assert.equal((await engine.reauthorize()).canCharge,true);
+    assert.equal(engine.data.outbox[0].operation.operationId,queued.operation.operationId);
+
+    try {
+      syncFailures.push(...failures);
+      for (const _failure of failures) {
+        await engine.sync(false);
+        const pending = (await engine.state()).pending;
+        assert.equal(pending.length,1);
+        assert.equal(pending[0].state,'retry');
+        assert.equal(pending[0].id,queued.operation.operationId);
+      }
+      if (legacyClockRejection) {
+        syncFailures.push('clock');
+        await engine.sync(false);
+        assert.equal((await engine.state()).canRetryAuthorizationRejection,true);
+        await engine.retryAuthorizationRejection();
+      } else {
+        await engine.sync(false);
+      }
+      assert.deepEqual((await engine.state()).pending,[]);
+      const attempts = requests.slice(requestStart).filter(entry=>entry.path==='/pos/sync');
+      assert.equal(attempts.length,failures.length+(legacyClockRejection?2:1));
+      for (const attempt of attempts) {
+        assert.deepEqual(attempt.body.operation,queued.operation);
+        assert.equal(attempt.body.payload,queued.payload);
+      }
+
+      offline=true;
+      const restored = new BrowserEngine({},structuredClone(engine.data));
+      restored.data.session=null;
+      restored.save=async()=>{};
+      await restored.login(branch,password);
+      const state=await restored.state();
+      assert.equal(state.user.id,users[branch].id);
+      assert.equal(state.branchId,branch);
+      assert.equal(restored.data.installationId,installation);
+      assert.equal(state.shift.id,shift.shift.id);
+    } finally {
+      offline=false;
+      syncFailures.length=0;
+    }
+  }), { ...propertyOptions(8), examples: [['centro', [503, 'network'], 5001, true], ['milan', [429], 6000, false]] });
 console.log('verified');
 `;
   const result = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module'], {

@@ -9,7 +9,7 @@ export type Action = 'data.read' | 'order.write' | 'sale.discount' | 'sale.cance
   | 'sale.charge' | 'shift.open' | 'shift.close' | 'product.create' | 'recipe.create'
   | 'customer.create' | 'loyalty.enroll' | 'loyalty.redeem' | 'purchase.read'
   | 'purchase.write' | 'inventory.manage' | 'sale.refund' | 'cash.movement' | 'cost.read'
-  | 'cost.write' | 'loyalty.adjust' | 'settings.manage';
+  | 'cost.write' | 'loyalty.adjust' | 'settings.manage' | 'product.price.write';
 export type Role = 'owner' | 'manager' | 'cashier';
 export interface Principal {
   version: 1; actorId: string; kind: 'human' | 'agent'; role: Role;

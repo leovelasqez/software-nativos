@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
+import { formatted } from '../src/catalog.ts';
 import { cashMovementDelta, canCorrectCashMovement } from '../src/pos-domain.ts';
 import type { CashMovement } from '../src/pos-domain.ts';
 
 const withdrawal: CashMovement = { id: 'withdrawal', shiftId: 'shift', class: 'withdrawal', method: 'cash', amount: '5000', cashDelta: '-5000', reason: 'Retiro autorizado', reversesMovementId: null, occurredAtMs: 1, actorName: 'Responsable' };
 const correction: CashMovement = { ...withdrawal, id: 'correction', class: 'correction', cashDelta: '5000', reversesMovementId: withdrawal.id };
+
+test('AC-006-06 y AC-019-03 (propiedad): corregir una vez neutraliza el efectivo de cualquier movimiento', () => {
+  fc.assert(fc.property(
+    fc.bigInt({ min: 1n, max: 10_000_000_000n }),
+    fc.constantFrom('cash', 'card', 'transfer', 'breb', 'daviplata', 'nequi'),
+    fc.constantFrom('income', 'expense', 'withdrawal'), (micros, method, kind) => {
+      const entry = { ...withdrawal, class: kind, method, amount: formatted(micros) };
+      const delta = cashMovementDelta('shift', [], entry);
+      assert.equal(delta, method !== 'cash' ? 0n : kind === 'income' ? micros : -micros);
+      const saved = { ...entry, cashDelta: formatted(delta) };
+      const reversal = { ...correction, method, amount: entry.amount, cashDelta: formatted(-delta) };
+      assert.equal(canCorrectCashMovement(saved, [saved]), true);
+      assert.equal(cashMovementDelta('shift', [saved], reversal) + delta, 0n);
+      const ledger = [saved, reversal];
+      assert.equal(canCorrectCashMovement(saved, ledger), false);
+      assert.throws(() => cashMovementDelta('shift', ledger, reversal), /ya tiene una corrección/);
+    }), propertyOptions());
+});
 
 test('AC-019-03: contrapartida exacta, una sola vez, tanto local como descargada', () => {
   assert.equal(cashMovementDelta('shift', [withdrawal], correction), 5_000_000_000n);

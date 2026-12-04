@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { isRetryableClockAuthorizationRejection, isRetryableInventoryRejection, rebaseOperations, transition } from '../src/sync.ts';
 import { isOperation } from '../src/contracts.ts';
 import type { Operation } from '../src/contracts.ts';
@@ -7,6 +9,56 @@ import type { Operation } from '../src/contracts.ts';
 const operation: Operation = { version: 1, operationId: '00000000-0000-4000-8000-000000000001',
   deviceId: 'test-device', branchId: 'test-centro', actorId: 'test-user', sequence: 1,
   previousOperationId: null, payloadHash: 'a'.repeat(64), payloadVersion: 1 };
+
+test('AC-007-02/08 y AC-012-06 (propiedad): una cola reencadenada conserva orden e identidad ante acuses perdidos', () => {
+  const queued = fc.uniqueArray(fc.record({
+    operationId: fc.uuid(), lostResponses: fc.nat(6), payloadVersion: fc.constantFrom(1, 2),
+  }), { selector: entry => entry.operationId, minLength: 1, maxLength: 24 });
+  fc.assert(fc.property(queued, fc.nat(500), (entries, sequence) => {
+    const operations: Operation[] = entries.map((entry, index) => ({
+      ...operation, operationId: entry.operationId, payloadVersion: entry.payloadVersion,
+      sequence: index + 1, previousOperationId: entries[index - 1]?.operationId ?? null,
+    }));
+    const original = structuredClone(operations);
+    const cursor = { sequence, operationId: sequence === 0 ? null : operation.operationId };
+    const result = rebaseOperations(operations, cursor);
+    assert.deepEqual(operations, original);
+    for (const [index, next] of result.entries()) {
+      const previous = result[index - 1];
+      assert.deepEqual(next, {
+        ...original[index], sequence: (previous?.sequence ?? cursor.sequence) + 1,
+        previousOperationId: previous?.operationId ?? cursor.operationId,
+      });
+      let state: 'pending' | 'retry' | 'acknowledged' | 'reconciliation_required' = 'pending';
+      for (let attempt = 0; attempt < entries[index]!.lostResponses; attempt++) {
+        state = transition(state, next, { kind: 'transport_failure' });
+        assert.equal(state, 'retry');
+      }
+      if (previous) assert.equal(transition(state, next, { kind: 'accepted', receipt: previous }), state);
+      state = transition(state, next, { kind: 'accepted', receipt: next });
+      assert.equal(state, 'acknowledged');
+      assert.equal(transition(state, next, { kind: 'transport_failure' }), 'acknowledged');
+    }
+  }), propertyOptions());
+});
+
+test('AC-012-07 y REQ-007-04 (propiedad): los rechazos históricos recuperables se distinguen de otros conflictos', () => {
+  fc.assert(fc.property(
+    fc.constantFrom('sale.charge', 'sale.split', 'order.save', 'shift.open'),
+    fc.constantFrom('reconciliation_required', 'pending', 'retry', 'acknowledged'),
+    fc.constantFrom('insufficient_stock', 'stock_insufficient', 'grant_denied', 'order_conflict', null),
+    fc.option(fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), { nil: undefined }),
+    fc.option(fc.integer({ min: 1, max: 100 }), { nil: undefined }),
+    (kind, state, errorCode, occurredAtMs, affected) => {
+      const payload = JSON.stringify({ kind, occurredAtMs });
+      const error = affected === undefined ? null : `Existencias insuficientes para ${affected} artículos. Registra una compra, traslado o inventario inicial antes de cobrar.`;
+      const issue = { state, errorCode, payload, error };
+      const rejected = state === 'reconciliation_required';
+      const sale = kind === 'sale.charge' || kind === 'sale.split';
+      assert.equal(isRetryableInventoryRejection(issue), rejected && sale && (affected !== undefined || errorCode?.includes('stock') === true));
+      assert.equal(isRetryableClockAuthorizationRejection(issue), rejected && errorCode === 'grant_denied' && occurredAtMs !== undefined);
+    }), propertyOptions());
+});
 test('AC-007-02 parcial: respuesta perdida conserva pendiente; acuse repetido es terminal', () => {
   let state = transition('pending', operation, { kind: 'transport_failure' });
   assert.equal(state, 'retry');

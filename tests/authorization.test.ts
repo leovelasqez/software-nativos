@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { authorize, defaultActions, isWithinGrantClock, MAX_CLOCK_SKEW_MS, publicProduct } from '../src/authorization.ts';
 import { isGrant, isPrincipal, WEEK_MS } from '../src/contracts.ts';
 import type { Action, OfflineGrant, Principal, Role } from '../src/contracts.ts';
@@ -19,6 +21,30 @@ function request(action: Action = 'sale.charge') {
   return { principal: principal(), action, branchId: 'test-centro', deviceId: 'test-device',
     mode: 'offline' as const, verifiedGrant: grant(), nowMs: start + 1, lastObservedAtMs: start };
 }
+
+test('AC-007-03/06, AC-019-07 (propiedad): la deriva admitida y el vencimiento preservan la recuperación', () => {
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const offset = fc.oneof(
+    fc.integer({ min: -10_000, max: 10_000 }),
+    fc.integer({ min: week - 10_000, max: week + 10_000 }),
+    fc.integer({ min: 0, max: 2 * week }),
+  );
+  fc.assert(fc.property(offset, fc.integer({ min: 0, max: 10_000 }),
+    fc.constantFrom('sale.charge', 'shift.open', 'sale.cancel', 'sale.discount'), (elapsed, clockRollback, action) => {
+      const nowMs = start + elapsed;
+      const lastObservedAtMs = Math.max(start, nowMs + clockRollback);
+      const input = { ...request(action), nowMs, lastObservedAtMs };
+      const trusted = elapsed >= -5000 && clockRollback <= 5000;
+      assert.equal(authorize(input).allowed, trusted && elapsed < week);
+      assert.equal(isWithinGrantClock(nowMs, start), elapsed >= -5000);
+      for (const recovery of ['data.read', 'order.write', 'shift.close'] as const) {
+        assert.equal(authorize({ ...input, action: recovery }).allowed, true);
+      }
+    }), { ...propertyOptions(), examples: [
+    [-5001, 0, 'sale.charge'], [-5000, 0, 'shift.open'], [0, 5000, 'sale.cancel'],
+    [0, 5001, 'sale.discount'], [week - 1, 0, 'sale.charge'], [week, 0, 'shift.open'],
+  ] });
+});
 test('AC-001-01 parcial: alcance explícito para todos los roles, incluso dueño', () => {
   for (const role of ['owner', 'manager', 'cashier'] as const) {
     assert.deepEqual(authorize({ ...request(), principal: principal(role), mode: 'online',

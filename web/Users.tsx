@@ -12,6 +12,7 @@ const labels: Record<Action, string> = {
   'loyalty.enroll': 'Inscribir a fidelización', 'loyalty.redeem': 'Canjear puntos', 'purchase.read': 'Consultar compras',
   'purchase.write': 'Registrar compras', 'inventory.manage': 'Administrar inventario', 'sale.refund': 'Autorizar devoluciones',
   'cost.read': 'Consultar costos y márgenes', 'cost.write': 'Editar costos', 'loyalty.adjust': 'Ajustar puntos y reglas', 'settings.manage': 'Administrar configuración',
+  'product.price.write': 'Cambiar precios',
 };
 export function Users({ me, onSessionRefresh }: { me: Me; onSessionRefresh: () => Promise<void> }) {
   const [users, setUsers] = useState<User[]>([]); const [error, setError] = useState('');

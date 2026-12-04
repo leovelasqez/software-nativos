@@ -7,14 +7,14 @@ import { startLocalPostgres, freePort } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
 
-test('AC-010-07 — dueño administra conexiones, temas/móvil y cajero sin acceso', async ({ page, browser }) => {
+test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y cajero sin acceso', async ({ page, browser }, testInfo) => {
   test.setTimeout(180_000);
   const db = await startLocalPostgres(resolve('.local/agents-browser-' + randomUUID()), { password: randomBytes(32).toString('hex') });
   const port = await freePort(); const origin = `http://127.0.0.1:${port}`;
   const app = await createApp({ pool: db.pool, origin, staticRoot: resolve('dist') });
   const password = randomBytes(24).toString('base64url');
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  const output = 'docs/evidence/agent-connections-2026-10-15';
+  const output = testInfo.outputPath('agents');
   try {
     await migrate(db.pool); await app.listen({ port, host: '127.0.0.1' });
     await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto(origin);
@@ -34,11 +34,26 @@ test('AC-010-07 — dueño administra conexiones, temas/móvil y cajero sin acce
     const storage = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
     expect(storage.includes(original)).toBe(false);
     expect((await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${original}` } })).status()).toBe(200);
-    // AC-017-08: both actions fit in the mobile record before it is revoked.
+    await expect(page.getByLabel('Dirección de conexión')).toHaveValue(origin + '/api/agent/v1/mcp');
+    // AC-017-08: the connection actions fit in the mobile record.
     await page.setViewportSize({ width: 390, height: 844 });
     const connections = page.getByRole('region', { name: 'Conexiones de agentes' });
     expect(await connections.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(page.getByRole('button', { name: 'Revocar Codex consulta sintética' }).locator('svg')).toBeVisible();
+    await page.getByRole('button', { name: 'Editar acceso de Codex consulta sintética' }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Centro', { exact: true })).toBeChecked();
+    await expect(dialog.getByLabel('Consultar datos', { exact: true })).toBeChecked();
+    await expect(dialog.getByLabel('Cambiar precios', { exact: true })).not.toBeChecked();
+    await dialog.getByLabel('Milán', { exact: true }).check();
+    await dialog.getByLabel('Actualizar inventario', { exact: true }).check();
+    await dialog.getByLabel('Cambiar precios', { exact: true }).check();
+    await dialog.getByLabel('Motivo del cambio').fill('Autorizar cambios sintéticos');
+    await dialog.getByRole('button', { name: 'Guardar acceso', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios', exact: true })).toBeVisible();
+    const updated = await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${original}` } });
+    expect(updated.status()).toBe(200);
+    expect((await updated.json()).actions).toEqual(['data.read', 'inventory.manage', 'product.price.write']);
     await page.getByRole('button', { name: 'Renovar Codex consulta sintética', exact: true }).click();
     dialog = page.getByRole('dialog'); await dialog.getByLabel('Motivo del cambio').fill('Renovación sintética'); await dialog.getByRole('button', { name: 'Confirmar renovación' }).click();
     await expect(page.getByRole('heading', { name: 'Guarda tu credencial' })).toBeVisible();
@@ -75,5 +90,12 @@ test('AC-010-07 — dueño administra conexiones, temas/móvil y cajero sin acce
       expect((await cashierPage.request.get(origin + '/api/agents')).status()).toBe(403);
     } finally { await cashierContext.close(); }
     expect(errors).toEqual([]);
-  } finally { await app.close(); await db.stop(); }
+  } finally {
+    // Release the browser's connections before closing the server owned by this test.
+    try { await page.close(); }
+    finally {
+      try { await app.close(); }
+      finally { await db.stop(); }
+    }
+  }
 });

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
-import { catalogReplay, saveCatalogResult } from './catalog-operations.ts';
+import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
 import type { Actor } from './db.ts';
 import { authenticate, requireAccess, ApiError, notFound } from './security.ts';
 import { routeSchema } from './api-contract.ts';
@@ -92,9 +92,11 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
         type: old?.kind ?? body.type, presentation: body.presentation.trim(), price: body.price, tax: body.tax,
         description: body.description, version: old ? old.current_version + 1 : 1, activeRecipeVersion: old?.active_recipe_version ?? null,
         sellable: (old?.kind ?? body.type) === 'finished' || old?.active_recipe_version != null };
-      if (edit) await c.query('UPDATE catalog_products SET reference=$2,current_version=$3 WHERE id=$1', [id, value.reference, value.version]);
-      else await c.query('INSERT INTO catalog_products(id,reference,kind,current_version) VALUES($1,$2,$3,1)', [id, value.reference, value.type]);
-      await c.query('INSERT INTO product_versions(product_id,version,data) VALUES($1,$2,$3)', [id, value.version, JSON.stringify(value)]);
+      if (edit) await updateProductVersion(c, value, value.reference);
+      else {
+        await c.query('INSERT INTO catalog_products(id,reference,kind,current_version) VALUES($1,$2,$3,1)', [id, value.reference, value.type]);
+        await c.query('INSERT INTO product_versions(product_id,version,data) VALUES($1,$2,$3)', [id, value.version, JSON.stringify(value)]);
+      }
       if (value.type === 'finished') {
         if (edit) await c.query('UPDATE inventory_items SET name=$2,reference=$3 WHERE id=$1', [id, value.name, value.reference]);
         else await c.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES($1,$2,$3,'finished','unit')", [id, value.name, value.reference]);

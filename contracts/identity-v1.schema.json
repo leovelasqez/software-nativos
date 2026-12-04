@@ -69,7 +69,8 @@
           "cost.read",
           "cost.write",
           "loyalty.adjust",
-          "settings.manage"
+          "settings.manage",
+          "product.price.write"
         ]
       }
     }

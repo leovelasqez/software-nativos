@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
+import { formatted } from '../../src/catalog.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
@@ -58,7 +61,7 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
         assert.equal(login.json().actorId, ownerId);
       } finally { await local.close(); }
     });
-    await t.test('AC-019-04/05: agente bien auditado, cursor compuesto y reversión de inicial importado', async () => {
+    await t.test('AC-019-04/05 (propiedad): los agentes conservan autoría, inventario operativo y cursores', async () => {
       const created = await request('POST', '/api/agents', { name: 'Agente auditoría', branchIds: ['centro'], actions: ['data.read', 'inventory.manage', 'product.create', 'recipe.create'], reason: 'Agente sintético para pruebas' });
       assert.equal(created.statusCode, 201);
       const agent = created.json() as { id: string; token: string };
@@ -88,16 +91,51 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
       assert.equal((await request('GET', '/api/agent/v1/products?branchId=centro', undefined, headers)).json().items.length, 0);
       assert.equal((await request('GET', '/api/agent/v1/recipes?branchId=centro', undefined, headers)).json().items.length, 0);
       assert.equal((await request('GET', '/api/agent/v1/inventory?branchId=centro', undefined, headers)).json().items.length, 1);
+      const active = ['audit-item-a'];
+      for (let index = 0; index < 8; index++) {
+        const id = `audit-generated-${index}`;
+        const archived = index % 3 === 0;
+        await db.pool.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit,archived_at) VALUES($1,$1,$1,'raw','unit',$2)",
+          [id, archived ? new Date() : null]);
+        if (!archived) active.push(id);
+      }
+      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 8 }), async limit => {
+        const remaining = new Set(active);
+        let after: string | null = null;
+        do {
+          const query = new URLSearchParams({ branchId: 'centro', limit: String(limit) });
+          if (after) query.set('after', after);
+          const result = await request('GET', '/api/agent/v1/inventory?' + query, undefined, headers);
+          assert.equal(result.statusCode, 200, result.body);
+          const data = result.json() as { items: { itemId: string }[]; nextCursor: string | null };
+          assert.ok(data.items.length > 0 && data.items.length <= limit);
+          for (const row of data.items) assert.ok(remaining.delete(row.itemId), `Artículo inesperado: ${row.itemId}`);
+          after = data.nextCursor;
+        } while (after);
+        assert.equal(remaining.size, 0);
+      }), { ...propertyOptions(12), examples: [[1], [2], [8]] });
     });
-    await t.test('AC-019-05: notificaciones recorren UUID y consultas inválidas devuelven 400', async () => {
-      for (let i = 1; i <= 3; i++) await db.pool.query("INSERT INTO notification_intents(id,dedupe_key,type,branch_id,causal_id,recipient_role,state,data) VALUES($1,$1,'shift_closed','centro',$1,'owner','failed_terminal','{}')", [`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`]);
-      let after: string | null = null; const seen: string[] = [];
-      do {
-        const page = await request('GET', '/api/notifications?branchId=centro&state=failed_terminal&limit=1' + (after ? '&after=' + encodeURIComponent(after) : ''));
-        assert.equal(page.statusCode, 200); seen.push(...page.json().items.map((item: { id: string }) => item.id)); after = page.json().nextCursor as string | null;
-        assert.ok(seen.length <= 3, 'No repetir la primera página');
-      } while (after);
-      assert.equal(new Set(seen).size, 3);
+    await t.test('AC-019-05 (propiedad): UUID de notificaciones recorren todas las filas y reportes validan fechas y límites', async () => {
+      const ids: string[] = Array.from({ length: 9 }, () => randomUUID());
+      for (const id of ids) await db.pool.query("INSERT INTO notification_intents(id,dedupe_key,type,branch_id,causal_id,recipient_role,state,data) VALUES($1,$1,'shift_closed','centro',$1,'owner','failed_terminal','{}')", [id]);
+      await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 9 }), fc.integer({ min: 1, max: 999 }),
+        fc.integer({ min: 1, max: 12 }), async (limit, invalidFraction, month) => {
+          const remaining = new Set(ids);
+          let after: string | null = null;
+          do {
+            const params = new URLSearchParams({ branchId: 'centro', state: 'failed_terminal', limit: String(limit) });
+            if (after) params.set('after', after);
+            const page = await request('GET', '/api/notifications?' + params);
+            assert.equal(page.statusCode, 200, page.body);
+            const data = page.json() as { items: { id: string }[]; nextCursor: string | null };
+            assert.ok(data.items.length > 0 && data.items.length <= limit);
+            for (const row of data.items) assert.ok(remaining.delete(row.id), `Notificación inesperada: ${row.id}`);
+            after = data.nextCursor;
+          } while (after);
+          assert.equal(remaining.size, 0);
+          const filters = [`limit=${limit}.${invalidFraction}`, `from=2026-${String(month).padStart(2, '0')}-32`];
+          for (const filter of filters) assert.equal((await request('GET', `/api/reports/sales?branchId=centro&${filter}`)).statusCode, 400);
+        }), { ...propertyOptions(10), examples: [[1, 5, 2]] });
       for (const suffix of ['limit=abc', 'limit=1.5', 'limit=0', 'limit=101', 'from=2026-02-30', 'from=0000-01-01', 'after=bad/cursor'])
         assert.equal((await request('GET', '/api/reports/sales?branchId=centro&' + suffix)).statusCode, 400, suffix);
       assert.equal((await request('GET', '/api/notifications?branchId=centro&after=bad/cursor')).statusCode, 400);
@@ -120,6 +158,22 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
       for (const [method, count] of [['cash', 2], ['efectivo', 2], ['card', 1], ['transfer', 1], ['other', 1]] as const) {
         const result = await request('GET', '/api/reports/purchases?branchId=centro&paymentMethod=' + method); assert.equal(result.statusCode, 200); assert.equal(result.json().items.length, count);
       }
+      await fc.assert(fc.asyncProperty(fc.constantFrom<readonly [string, string]>(
+        ['cash', 'efectivo'], ['card', 'tarjeta'], ['transfer', 'transferencia'], ['other', 'otro']),
+        fc.integer({ min: 1, max: 5 }), async ([current, historical], limit) => {
+          const list = async (paymentMethod: string) => {
+            const query = new URLSearchParams({ branchId: 'centro', paymentMethod, limit: String(limit) });
+            const response = await request('GET', '/api/reports/purchases?' + query);
+            assert.equal(response.statusCode, 200, response.body);
+            return response.json();
+          };
+          const result = await list(current);
+          assert.ok(result.items.length > 0);
+          const equivalent = await list(historical);
+          assert.deepEqual(equivalent.items, result.items);
+          assert.deepEqual(equivalent.totals, result.totals);
+          assert.equal(equivalent.nextCursor, result.nextCursor);
+        }), { ...propertyOptions(6), examples: [[['card', 'tarjeta'], 1], [['other', 'otro'], 5]] });
       await db.pool.query("INSERT INTO customers(id,document_key,data) VALUES('audit-customer','audit','{\"id\":\"audit-customer\",\"name\":\"Cliente sintético\",\"document\":\"AUDIT\",\"phone\":\"3000000000\",\"email\":\"\",\"address\":\"\"}')");
       await db.pool.query("INSERT INTO loyalty_members(customer_id,enrolled_at_ms,balance) VALUES('audit-customer',$1,30)", [Date.UTC(2019, 0, 1)]);
       for (const [id, branchId, saleId, kind] of [['audit-adjustment', 'centro', null, 'adjustment'], ['audit-points-refund', 'centro', 'audit-report-sale', 'refund'], ['audit-other-branch', 'milan', null, 'adjustment']] as const)
@@ -127,8 +181,50 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
       const loyalty = await request('GET', '/api/reports/loyalty?branchId=centro&from=2020-01-02&to=2020-01-02'); assert.equal(loyalty.statusCode, 200);
       assert.deepEqual(loyalty.json().items.map((item: { id: string }) => item.id).sort(), ['audit-adjustment', 'audit-points-refund']);
       const exported = await request('GET', '/api/reports/loyalty/export?branchId=centro&from=2020-01-02&to=2020-01-02'); assert.equal(exported.statusCode, 200); assert.match(String(exported.headers['content-type']), /spreadsheetml/);
+      await fc.assert(fc.asyncProperty(fc.constantFrom('centro', 'milan', 'all'), fc.integer({ min: 1, max: 3 }),
+        async (branchId, day) => {
+          const date = `2020-01-0${day}`;
+          const params = new URLSearchParams({ branchId, from: date, to: date });
+          const report = await request('GET', `/api/reports/loyalty?${params}`);
+          assert.equal(report.statusCode, 200, report.body);
+          const expected: string[] = [];
+          if (day === 2 && branchId !== 'milan') expected.push('audit-adjustment', 'audit-points-refund');
+          if (day === 2 && branchId !== 'centro') expected.push('audit-other-branch');
+          assert.deepEqual(report.json().items.map((entry: { id: string }) => entry.id).sort(), expected.sort());
+        }), { ...propertyOptions(10), examples: [['centro', 1], ['all', 2], ['milan', 2]] });
     });
-    await t.test('AC-019-07: catálogo nuevo admite cuatro segundos de desfase; cinco segundos son el límite', async () => {
+    await t.test('AC-019-05 (propiedad): importes históricos exactos y orden estable de IDs con mayúsculas', async () => {
+      let run = 0;
+      await fc.assert(fc.asyncProperty(fc.bigInt({ min: 1_000_000_000_000_001n, max: 9_999_999_999_999_999_999_999n }),
+        fc.constantFrom('card', 'transfer', 'nequi'), fc.integer({ min: 1, max: 2 }), async (micros, method, pageSize) => {
+          const prefix = `audit-${++run}`;
+          const day = new Date(Date.UTC(2021, 0, run, 12)).toISOString();
+          const ids = [`A-${prefix}`, `a-${prefix}`];
+          const amounts = [formatted(micros), formatted(micros + 5182n)];
+          for (const [index, id] of ids.entries()) {
+            const amount = amounts[index]!;
+            const historical = { id, subtotal: amount, total: amount, change: '0', cashApplied: '0',
+              payment: { method, received: amount }, lines: [] };
+            await db.pool.query(`INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required)
+              VALUES($1,$2,'audit-report-shift','centro-caja','centro',$3,$4,$5,0,$6,false)`, [id, `${id}-order`, ownerId, `${id}-recibo`, historical, day]);
+          }
+          const query = new URLSearchParams({ branchId: 'centro', paymentMethod: method, from: day.slice(0, 10), to: day.slice(0, 10), limit: String(pageSize) });
+          const all = await request('GET', '/api/reports/sales?' + query);
+          assert.equal(all.statusCode, 200, all.body);
+          assert.equal(all.json().totals.products, formatted(2n * micros + 5182n));
+          assert.equal(all.json().totals.digital, formatted(2n * micros + 5182n));
+          const seen: string[] = all.json().items.map((item: { id: string }) => item.id);
+          if (all.json().nextCursor) {
+            query.set('after', all.json().nextCursor);
+            const next = await request('GET', '/api/reports/sales?' + query);
+            assert.equal(next.statusCode, 200, next.body);
+            assert.equal(next.json().nextCursor, null);
+            seen.push(...next.json().items.map((item: { id: string }) => item.id));
+          }
+          assert.deepEqual(seen, ids);
+        }), { ...propertyOptions(8), examples: [[1_000_000_000_123_456n, 'card', 1]] });
+    });
+    await t.test('AC-019-07 (propiedad): un pedido conserva su catálogo dentro de los cinco segundos de desfase', async () => {
       const product = await request('POST', '/api/products', { ...common(), type: 'finished', reference: 'AUDIT-TIME', name: 'Producto reloj', category: 'Prueba', presentation: 'Unidad', unit: 'unit', price: '100', tax: null, description: '' }); assert.equal(product.statusCode, 200);
       const installationId = randomUUID();
       const enrolled = await request('POST', '/api/pos/enroll', { deviceId: 'centro-caja', installationId }); assert.equal(enrolled.statusCode, 200);
@@ -150,6 +246,30 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
       const other = await request('POST', '/api/pos/authorize', { deviceId: 'centro-caja', previous: null }, { ...terminal, cookie: `nativos_session=${login.cookies[0]!.value}` }); assert.equal(other.statusCode, 200);
       assert.deepEqual(other.json().closedShiftIds, ['audit-closed-linked']);
       assert.deepEqual(other.json().sharedShifts, [], 'Otro usuario recibe solo los IDs de cierre, sin el libro del responsable');
+
+      let sequence = 1;
+      let previousOperationId = operation.operationId;
+      const allowedSkew = fc.integer({ min: 0, max: 5000 });
+      const excessiveSkew = fc.integer({ min: 5001, max: 15_000 });
+      await fc.assert(fc.asyncProperty(allowedSkew, excessiveSkew, async (within, outside) => {
+        const skew = (ms: number, allowed: boolean) => (allowed ? Math.max : Math.min)(snapshot.createdAtMs, a.grant.validatedAtMs) - ms;
+        for (const [allowed, occurredAtMs] of [[true, skew(within, true)], [false, skew(outside, false)]] as const) {
+          const orderId = randomUUID();
+          const data = JSON.stringify({ kind: 'order.save', order: { ...order, id: orderId }, shiftId: null, occurredAtMs });
+          const proposed = { ...operation, operationId: randomUUID(), sequence: sequence + 1, previousOperationId, payloadHash: payloadHash(data) };
+          const result = await request('POST', '/api/pos/sync', { operation: proposed, payload: data, signed }, terminal);
+          assert.equal(result.statusCode, allowed ? 200 : 403, result.body);
+          if (allowed) {
+            assert.deepEqual(result.json().receipt, proposed);
+            sequence = proposed.sequence;
+            previousOperationId = proposed.operationId;
+          }
+        }
+        const cursor = await request('POST', '/api/pos/authorize', { deviceId: 'centro-caja', previous: null }, terminal);
+        assert.equal(cursor.statusCode, 200, cursor.body);
+        assert.equal(cursor.json().snapshot.serverSequence, sequence);
+        assert.equal(cursor.json().snapshot.serverOperationId, previousOperationId);
+      }), { ...propertyOptions(8), examples: [[5000, 5001]] });
     });
   } finally { await app.close(); await db.stop(); }
 });

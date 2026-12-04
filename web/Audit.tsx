@@ -4,7 +4,9 @@ import type { Audit as AuditEntry, Me } from './api.ts';
 import { Heading, Notice } from './components.tsx';
 const actions: Record<string, string> = { 'setup.completed': 'Configuración inicial', 'session.login': 'Inicio de sesión', 'session.logout': 'Cierre de sesión',
   'user.created': 'Usuario creado', 'user.updated': 'Usuario actualizado', 'branch.created': 'Sucursal creada', 'branch.updated': 'Sucursal actualizada',
-  'warehouses.created': 'Bodega creada', 'warehouses.updated': 'Bodega actualizada', 'devices.created': 'Equipo creado', 'devices.updated': 'Equipo actualizado' };
+  'warehouses.created': 'Bodega creada', 'warehouses.updated': 'Bodega actualizada', 'devices.created': 'Equipo creado', 'devices.updated': 'Equipo actualizado',
+  'agent.access_updated': 'Acceso de agente actualizado', 'agent.product_price_updated': 'Precio de catálogo actualizado por un agente',
+  'agent.inventory_imported': 'Inventario actualizado por un agente', 'agent.catalog_imported': 'Catálogo importado por un agente' };
 export function Audit({ me }: { me: Me }) {
   const [items, setItems] = useState<AuditEntry[]>([]); const [cursor, setCursor] = useState<string | null>(null);
   const [filter, setFilter] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);

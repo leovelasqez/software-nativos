@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { aggregateDashboard, dashboardDates } from '../src/dashboard.ts';
 import type { DashboardSale } from '../src/dashboard.ts';
 
@@ -11,6 +13,17 @@ const sale = (day: string, paid = '1000', quantity = '1', productId = 'p1'): Das
 test('AC-017-02: día y mes de Colombia antes/después de medianoche', () => {
   assert.deepEqual(dashboardDates(new Date('2026-10-01T04:59:59Z')), {today:'2026-09-30',monthStart:'2026-09-01'});
   assert.deepEqual(dashboardDates(new Date('2026-10-01T05:00:00Z')), {today:'2026-10-01',monthStart:'2026-10-01'});
+});
+
+test('AC-017-02 y REQ-001-05 (propiedad): la fecha local de compra cambia a medianoche de Bogotá', () => {
+  fc.assert(fc.property(fc.integer({ min: 2020, max: 2026 }), fc.integer({ min: 0, max: 11 }),
+    fc.integer({ min: 1, max: 86_400_000 }), (year, month, ms) => {
+      const midnight = Date.UTC(year, month, 1, 5);
+      const previousDay = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+      const firstDay = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+      assert.deepEqual(dashboardDates(new Date(midnight - ms)), { today: previousDay, monthStart: previousDay.slice(0, 8) + '01' });
+      assert.deepEqual(dashboardDates(new Date(midnight + ms - 1)), { today: firstDay, monthStart: firstDay });
+    }), propertyOptions());
 });
 
 test('AC-017-02: importes históricos pagados, devoluciones, cantidades fraccionarias y ticket al peso', () => {

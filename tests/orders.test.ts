@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 import { upgradeOrder, emptyLine, checkout, cancelLines, validateSave, applyOrderEvent, refund, paymentTotals } from '../src/orders-domain.ts';
 import type { OrderContext, SaleV2 } from '../src/orders-domain.ts';
 import type { Snapshot } from '../src/pos-domain.ts';
 const snapshot:Snapshot={id:'snapshot',createdAtMs:1,deviceId:'device',branchId:'centro',warehouseId:'warehouse',serverSequence:0,stock:[],recipes:[],products:[{id:'product',name:'Sintético',reference:'TEST',type:'finished',category:'Pruebas',presentation:'Unidad',unit:'unit',price:'10000',tax:null,description:'',version:1,activeRecipeVersion:null,sellable:true}]};
 const make=()=>({...upgradeOrder({id:'order',revision:1,snapshotId:'snapshot',lines:[]}),lines:[{...emptyLine({id:'line',productId:'product',snapshotId:'snapshot',quantity:'3',optionIds:[]}),discount:{kind:'percent' as const,value:'10'}}]});
+
+test('AC-004-03/08 y AC-016-10 (propiedad): retirar unidades solo descuenta la parte preparada', () => {
+  fc.assert(fc.property(fc.nat(24), fc.nat(24), fc.integer({ min: 1, max: 25 }), fc.nat(24),
+    (prepared, unprepared, wanted, keep) => {
+      const total = prepared + unprepared + 1;
+      const removed = Math.min(wanted, total);
+      const waste = Math.min(keep, removed, prepared);
+      const order = { ...make(), lines: [{ ...make().lines[0]!, quantity: String(total), sentQuantity: String(prepared) }] };
+      const cancel = { kind: 'order.cancel' as const, orderId: order.id, revision: order.revision,
+        lines: [{ lineId: 'line', quantity: String(removed), preparedQuantity: String(waste) }], reason: 'Retiro sintético' };
+      const original = structuredClone(order);
+      const result = cancelLines(order, cancel, [snapshot]);
+      assert.deepEqual(order, original);
+      assert.equal(result.order.closed, removed === total);
+      assert.equal(Number(result.order.lines[0]?.quantity ?? 0) + removed, total);
+      assert.deepEqual(result.consumption, waste === 0 ? [] : [{ itemId: 'product', quantity: String(waste) }]);
+    }), { ...propertyOptions(), examples: [[0, 0, 1, 0], [12, 8, 5, 0], [12, 8, 15, 4]] });
+});
 test('AC-016-08: cerrar vacío conserva revisión, motivo y auditoría sin consumo ni cobro',()=>{
   const order={...make(),lines:[]};
   const context:OrderContext={id:'close-empty',receiptNumber:'unused',actorId:'actor',actorName:'Prueba',branchId:'centro',deviceId:'device',order,snapshots:[snapshot],customer:null,originalSale:null,refunds:[]};

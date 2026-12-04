@@ -4,11 +4,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
 
-test('AC-011-04/06 — dueño crea y verifica respaldo lógico; artefacto alterado se rechaza', { timeout: 120_000 }, async () => {
+test('AC-011-04/06 (propiedad): un respaldo íntegro restaura datos y dependencias en cualquier orden de tablas', { timeout: 120_000 }, async () => {
   const base = resolve('.local/backup-test-' + randomUUID()); const directory = resolve(base, 'backups');
   const db = await startLocalPostgres(base, { password: randomBytes(32).toString('hex') });
   const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4360', backupDirectory: directory, backupRestoreDatabase: 'restore_check', backupRestoreConnection: db.connection });
@@ -56,6 +58,33 @@ test('AC-011-04/06 — dueño crea y verifica respaldo lógico; artefacto altera
     const restored = await app.inject({ method: 'POST', url: `/api/backups/${manifest.id}/restore-check`, payload: { confirm: `RESTORE ${manifest.id}` }, headers }); assert.equal(restored.statusCode, 200, restored.body); assert.equal(restored.json().reconciled, true); assert.ok(restored.json().tables.every((row: { sourceRows: number; restoredRows: number }) => row.sourceRows === row.restoredRows));
     assert.ok(restored.json().tables.every((row: { contentMatches: boolean })=>row.contentMatches));
     const secondRestore = await app.inject({ method: 'POST', url: `/api/backups/${manifest.id}/restore-check`, payload: { confirm: `RESTORE ${manifest.id}` }, headers }); assert.equal(secondRestore.statusCode, 409, secondRestore.body); assert.equal(secondRestore.json().code, 'restore_destination_exists');
+    const backupPath = resolve(directory, `backup-${manifest.id}.json`);
+    const manifestPath = resolve(directory, `backup-${manifest.id}.manifest.json`);
+    const originalBackup = await readFile(backupPath);
+    const originalManifest = await readFile(manifestPath);
+    let trial = 0;
+    try {
+      await fc.assert(fc.asyncProperty(fc.shuffledSubarray(databaseTables, {
+        minLength: databaseTables.length, maxLength: databaseTables.length,
+      }), async tables => {
+        const rows = Object.fromEntries(tables.map(table => [table, snapshot.rows[table]]));
+        const bytes = Buffer.from(JSON.stringify({ ...snapshot, rows }));
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        await writeFile(backupPath, bytes);
+        await writeFile(manifestPath, JSON.stringify({ ...manifest, bytes: bytes.length, sha256 }));
+        const destination = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4360',
+          backupDirectory: directory, backupRestoreDatabase: `restore_property_${++trial}`, backupRestoreConnection: db.connection });
+        try {
+          const result = await destination.inject({ method: 'POST', url: `/api/backups/${manifest.id}/restore-check`,
+            payload: { confirm: `RESTORE ${manifest.id}` }, headers });
+          assert.equal(result.statusCode, 200, result.body);
+          assert.deepEqual(result.json().tables, restored.json().tables);
+        } finally { await destination.close(); }
+      }), propertyOptions(5));
+    } finally {
+      await writeFile(backupPath, originalBackup);
+      await writeFile(manifestPath, originalManifest);
+    }
     const failedApp = await createApp({pool:db.pool,origin:'http://127.0.0.1:4360',backupDirectory:directory,backupRestoreDatabase:'restore_failed',backupRestoreConnection:db.connection});
     try {
       const brokenManifest=(await app.inject({method:'POST',url:'/api/backups',headers})).json();

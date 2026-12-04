@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import fc from 'fast-check';
+import { propertyOptions } from '../property-options.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
 import { isSnapshot } from '../../src/pos-contract.ts';
 import { excelFixture } from '../excel-fixture.ts';
 
-test('AC-002-08: Excel confirms atomically and preserves the full imported catalog in Caja', { timeout: 180_000 }, async () => {
+test('AC-002-08 (propiedad): Caja conserva textos largos y decimales de catálogos importados', { timeout: 180_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/excel-import-test-' + randomUUID()), { password: randomBytes(32).toString('hex') });
   const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4381' });
   try {
@@ -16,7 +18,9 @@ test('AC-002-08: Excel confirms atomically and preserves the full imported catal
     const setup = await app.inject({ method: 'POST', url: '/api/setup', headers: { host: '127.0.0.1:4381', 'x-nativos-request': '1' }, payload: { name: 'Dueño Excel', login: 'excel-owner', password: randomBytes(24).toString('hex') } });
     assert.equal(setup.statusCode, 201, setup.body);
     const headers = { host: '127.0.0.1:4381', 'x-nativos-request': '1', cookie: `nativos_session=${setup.cookies[0]!.value}` };
-    const post = (url: string, payload: object) => app.inject({ method: 'POST', url: '/api/catalog/imports/' + url, payload, headers });
+    let address = 0;
+    const post = (url: string, payload: object) => app.inject({ method: 'POST', url: '/api/catalog/imports/' + url, payload,
+      headers, remoteAddress: `127.0.1.${++address}` });
     const count = async (table: string) => Number((await db.pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
     const longText = 'Dato largo de prueba '.repeat(8).slice(0, 159) + 'X';
     const wideDecimal = '1000000000.000001';
@@ -75,6 +79,48 @@ test('AC-002-08: Excel confirms atomically and preserves the full imported catal
     assert.equal(snapshot.recipes[0]!.lines[1]!.conversion!.source, longText);
     assert.equal(snapshot.recipes[0]!.options[1]!.name, longText);
     assert.equal(snapshot.recipes[0]!.options[1]!.line.conversion!.source, longText);
+    await fc.assert(fc.asyncProperty(
+      fc.integer({ min: 81, max: 160 }),
+      fc.integer({ min: 1_000_000_000, max: 9_000_000_000 }),
+      fc.integer({ min: 1, max: 999_999 }),
+      async (length, pesos, micros) => {
+        const suffix = randomUUID().slice(0, 8).toUpperCase();
+        const text = 'Nombre con ñ y café '.repeat(9).slice(0, length - 1) + 'X';
+        const price = `${pesos}.${String(micros).padStart(6, '0').replace(/0+$/, '')}`;
+        const file = await excelFixture(w => {
+          for (const [sheet, columns] of [['Insumos nuevos', [1]], ['Productos', [1]], ['Recetas', [1]],
+            ['Ingredientes', [1, 3]], ['Opciones', [1, 6]]] as const) {
+            w.getWorksheet(sheet)!.eachRow((row, index) => {
+              if (index > 1) for (const column of columns) {
+                const cell = row.getCell(column);
+                cell.value = `${String(cell.value)}-${suffix}`;
+              }
+            });
+          }
+          const products = w.getWorksheet('Productos')!;
+          products.getCell('B3').value = text;
+          products.getCell('E3').value = text;
+          products.getCell('F3').value = price;
+          w.getWorksheet('Recetas')!.getCell('B2').value = text;
+          w.getWorksheet('Opciones')!.getCell('L3').value = text;
+        });
+        const estimate = await post('preview', { ...payload, content: file.toString('base64') });
+        assert.equal(estimate.statusCode, 200, estimate.body);
+        assert.equal(estimate.json().valid, true, estimate.body);
+        const imported = await post('confirm', { previewId: estimate.json().previewId });
+        assert.equal(imported.statusCode, 200, imported.body);
+        const download = await app.inject({ method: 'POST', url: '/api/pos/authorize',
+          payload: { deviceId: 'centro-caja', previous: null, sellerSupport: true },
+          headers: { ...headers, 'x-pos-installation': randomUUID() } });
+        assert.equal(download.statusCode, 200, download.body);
+        const downloaded: unknown = download.json().snapshot;
+        assert.ok(isSnapshot(downloaded), JSON.stringify(isSnapshot.errors));
+        const bottle = downloaded.products.find(product => product.reference === `BOT-TEST-${suffix}`);
+        const prepared = downloaded.products.find(product => product.reference === `JUG-TEST-${suffix}`);
+        const recipe = downloaded.recipes.find(recipe => recipe.productId === prepared?.id);
+        assert.deepEqual([bottle?.name, bottle?.presentation, bottle?.price, recipe?.name,
+          recipe?.options[1]?.line.conversion?.source], [text, text, price, text, text]);
+      }), propertyOptions(6));
     const duplicate = await post('preview', payload); assert.equal(duplicate.json().valid, false); assert.ok(duplicate.json().issues.length >= 3);
     const onlyItem = await excelFixture(w => {
       for (const name of ['Productos', 'Recetas', 'Ingredientes', 'Opciones', 'Insumos nuevos']) w.getWorksheet(name)!.eachRow((r, n) => { if (n > 1) r.values = []; });
