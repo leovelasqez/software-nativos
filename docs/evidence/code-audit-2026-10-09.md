@@ -1,6 +1,6 @@
 # Revisión integral del código — 09-10-2026
 
-Estado: revisión y correcciones completadas, verificadas localmente. Autorización: solicitud del usuario para revisar vulnerabilidades, código obsoleto y refactorizar cuando fuera necesario. Trazabilidad: [019](../../specs/019-code-audit/spec.md), [plan](../../specs/019-code-audit/plan.md) y [tareas](../../specs/019-code-audit/tasks.md).
+Estado: revisión y correcciones completadas, verificadas localmente. Autorización: solicitud del usuario para revisar vulnerabilidades, código obsoleto y refactorizar cuando fuera necesario. Trazabilidad: [019](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/019-code-audit/spec.md), [plan](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/019-code-audit/plan.md) y [tareas](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/019-code-audit/tasks.md).
 
 ## Alcance y método
 

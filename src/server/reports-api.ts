@@ -2,16 +2,17 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { authenticate, authenticateAgent, requireAccess, ApiError } from './security.ts';
 import { decimal, formatted } from '../catalog.ts';
-import { xlsx } from './xlsx.ts';
+import { reportWorkbook } from './report-workbook.ts';
+import type { ReportContext } from './report-workbook.ts';
+import { reportNames } from '../report-labels.ts';
+import type { ReportKind } from '../report-labels.ts';
 import { legacySale } from '../orders-domain.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
 import type { SaleV2, RefundV2 } from '../orders-domain.ts';
 
-type Kind = 'sellers' | 'sales' | 'cash' | 'inventory' | 'purchases' | 'waste' | 'loyalty';
 type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string };
-const kinds = new Set<Kind>(['sellers', 'sales', 'cash', 'inventory', 'purchases', 'waste', 'loyalty']);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const cursorPattern = /^[a-zA-Z0-9][a-zA-Z0-9_:-]{0,256}$/;
@@ -69,15 +70,17 @@ function page<T extends { id: string }>(items: T[], q: Query) {
 }
 export function registerReports(app: FastifyInstance, pool: Pool) {
   async function report(req: FastifyRequest, db: Pool | PoolClient, agent = false) {
-    const kind = (req.params as { kind: string }).kind as Kind; if (!kinds.has(kind)) throw new ApiError(404, 'not_found', 'Informe no disponible.');
+    const kind = (req.params as { kind: string }).kind as ReportKind; if (!Object.hasOwn(reportNames, kind)) throw new ApiError(404, 'not_found', 'Informe no disponible.');
     const q = req.query as Query; const actor = agent ? await authenticateAgent(db, req) : await authenticate(db, req); const permitted = new Set(['branchId', 'from', 'to', 'after', 'limit', ...((kind === 'sales' || kind === 'sellers') ? ['productId', 'customerId', 'paymentMethod', 'sellerId'] : kind === 'purchases' ? ['supplierId', 'paymentMethod'] : kind === 'waste' ? ['productId'] : kind === 'loyalty' ? ['customerId'] : [])]);
     if (Object.keys(q).some(key => !permitted.has(key)) || (q.from !== undefined && (typeof q.from !== 'string' || !validDate(q.from))) || (q.to !== undefined && (typeof q.to !== 'string' || !validDate(q.to))) || (q.from && q.to && q.from > q.to) || [q.productId, q.customerId, q.supplierId, q.sellerId].some(value => value !== undefined && !idPattern.test(value)) || (q.paymentMethod && !paymentMethods.has(q.paymentMethod) && !(kind === 'purchases' && Object.hasOwn(purchaseMethods, q.paymentMethod))) || (q.limit !== undefined && (typeof q.limit !== 'string' || !/^\d+$/.test(q.limit) || !Number.isInteger(Number(q.limit)) || Number(q.limit) < 1 || Number(q.limit) > 100)) || (q.after !== undefined && (typeof q.after !== 'string' || !cursorPattern.test(q.after)))) throw new ApiError(400, 'invalid_filter', 'Revisa los filtros del informe.');
     const branches = q.branchId === 'all' ? actor.user.branch_ids : q.branchId ? [q.branchId] : [];
     if (!branches.length) throw new ApiError(400, 'branch_required', 'Selecciona una sucursal.'); for (const branchId of branches) requireAccess(actor, branchId, kind === 'purchases' ? 'purchase.read' : 'data.read');
-    const synchronization = new Map<string, string | null>((await db.query('SELECT id FROM branches WHERE id=ANY($1::text[])', [branches])).rows.map(row => [row.id, null]));
+    const branchRows = (await db.query<{ id: string; name: string }>('SELECT id,name FROM branches WHERE id=ANY($1::text[])', [branches])).rows;
+    const branchNames = new Map(branchRows.map(row => [row.id, row.name]));
+    const synchronization = new Map<string, string | null>(branchRows.map(row => [row.id, null]));
     for (const row of (await db.query(`SELECT d.branch_id,max(t.last_sync_at) AS synchronized FROM pos_terminals t JOIN devices d ON d.id=t.device_id WHERE d.branch_id=ANY($1::text[]) GROUP BY d.branch_id`, [branches])).rows)
       synchronization.set(row.branch_id, row.synchronized instanceof Date ? row.synchronized.toISOString() : row.synchronized ?? null);
-    const context = { kind, branchIds: branches, from: q.from ?? null, to: q.to ?? null, filters: { productId: q.productId ?? null, customerId: q.customerId ?? null, supplierId: q.supplierId ?? null, paymentMethod: q.paymentMethod ?? null, sellerId: q.sellerId ?? null }, timeZone: 'America/Bogota', lastSynchronizedAt: Object.fromEntries(synchronization) };
+    const context: ReportContext = { kind, branchIds: branches, from: q.from ?? null, to: q.to ?? null, filters: { productId: q.productId ?? null, customerId: q.customerId ?? null, supplierId: q.supplierId ?? null, paymentMethod: q.paymentMethod ?? null, sellerId: q.sellerId ?? null }, timeZone: 'America/Bogota', lastSynchronizedAt: Object.fromEntries(synchronization) };
     const amount = zero(); let items: { id: string; [key: string]: unknown }[] = [];
     let sellerTotals: Record<string, string> | null = null;
     if (kind === 'sales' || kind === 'sellers') {
@@ -153,18 +156,19 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     } else {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT l.id,l.customer_id,l.sale_id,l.data FROM loyalty_ledger l WHERE (l.data->>'branchId')=ANY($1::text[])${localRange("to_timestamp((l.data->>'occurredAtMs')::double precision / 1000)", q, params)}${q.customerId ? ` AND l.customer_id=$${params.push(q.customerId)}` : ''} ORDER BY l.id`, params)).rows; items = rows.map(row => ({ id: row.id, customerId: row.customer_id, saleId: row.sale_id, ...row.data }));
     }
-    return { context, ...page(items, q), totals: sellerTotals ?? totals(amount), allItems: items };
+    return { context, ...page(items, q), totals: sellerTotals ?? totals(amount), allItems: items, branchNames };
   }
   async function snapshot(req: FastifyRequest, agent = false) {
     const db = await pool.connect();
     try { await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'); const value = await report(req, db, agent); await db.query('COMMIT'); return value; }
     catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
   }
-  app.get('/api/reports/:kind', async req => { const value = await snapshot(req); const { allItems, ...response } = value; return response; });
-  app.get('/api/agent/v1/reports/:kind', async req => { const value = await snapshot(req, true); const { allItems, ...response } = value; return response; });
+  app.get('/api/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req); return { context, items, totals, nextCursor }; });
+  app.get('/api/agent/v1/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req, true); return { context, items, totals, nextCursor }; });
   app.get('/api/reports/:kind/export', async (req, reply) => {
-    const value = await snapshot(req); const columns = [...new Set(value.allItems.flatMap(item => Object.keys(item)))]; const name = `nativos-${value.context.kind}-${value.context.from ?? 'todo'}-${value.context.to ?? 'actual'}.xlsx`;
-    const file = xlsx([{ name: 'Contexto', rows: [['Campo', 'Valor'], ...Object.entries(value.context).map(([key, item]) => [key, typeof item === 'object' ? JSON.stringify(item) : item])]}, { name: 'Datos', rows: [columns, ...value.allItems.map(item => columns.map(column => typeof item[column] === 'object' ? JSON.stringify(item[column]) : item[column] ?? ''))]}, { name: 'Totales', rows: [['Concepto', 'Importe'], ...Object.entries(value.totals)] }]);
+    const { context, branchNames, allItems, totals } = await snapshot(req);
+    const name = `nativos-${context.kind}-${context.from ?? 'todo'}-${context.to ?? 'actual'}.xlsx`;
+    const file = reportWorkbook(context, branchNames, allItems, totals);
     return reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').header('Content-Disposition', `attachment; filename="${name}"`).send(file);
   });
 }

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Heading, Notice } from './components.tsx';
 import { allPages, api, date } from './api.ts';
 import { isNumericReportColumn, reportColumns, reportLabel, reportValue } from './report-format.ts';
+import { reportNames } from '../src/report-labels.ts';
 import { methods as paymentLabels } from './pos-ui.ts';
 import { SalesReport } from './SalesReport.tsx';
 import type { SalesReportItem } from './SalesReport.tsx';
 
-const kinds = [{ id: 'sales', name: 'Ventas' }, { id: 'sellers', name: 'Ventas por vendedor' }, { id: 'cash', name: 'Caja' }, { id: 'inventory', name: 'Inventario' }, { id: 'purchases', name: 'Compras' }, { id: 'waste', name: 'Desperdicio y consumo' }, { id: 'loyalty', name: 'Fidelización' }];
+const kinds = Object.entries(reportNames).map(([id, name]) => ({ id, name }));
 type Report = { context: { lastSynchronizedAt: Record<string, string | null> }; items: Record<string, unknown>[]; totals: Record<string, string>; nextCursor: string | null };
 type Choice = { id: string; name: string };
 const methods = Object.entries(paymentLabels).map(([id, name]) => ({ id, name }));

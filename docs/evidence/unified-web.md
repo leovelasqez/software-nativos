@@ -66,7 +66,7 @@ Revisadas [venta recuperada offline](unified-web/offline-restart-receipt.png), [
 - AC-012-02/03/04: `tests/e2e/browser-flow.ts`; IndexedDB real, aborto, pestañas, cierre de navegador, acceso offline, siete días y recuperación de canje.
 - AC-012-05: `tests/integration/loyalty.test.ts` y `tests/e2e/browser-flow.ts`; origen preservado, outbox exacto, retiro, destino único, respuesta interrumpida, reintento UI y reingreso offline del dueño.
 - AC-012-06: `tests/sync.test.ts`, `tests/integration/pos.test.ts` y `tests/e2e/browser-flow.ts`; cursor causal central, prevención en perfiles vacíos, rechazo tipado, recuperación explícita con IndexedDB real y acuse antes de retirar pendientes.
-- REQ-012-05: plan funcional, agents.md, arquitectura, DEC-021, specs/012, contratos browser-pos-v1, roadmap y README actualizados. [Revisión por área](../web-transition.md).
+- REQ-012-05: plan funcional, agents.md, arquitectura, DEC-021, specs/012, contratos browser-pos-v1, roadmap y README actualizados. [Revisión por área](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/docs/web-transition.md).
 
 ## Alcance de la transición de datos
 

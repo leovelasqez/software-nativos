@@ -151,6 +151,7 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   expect((await exported).status()).toBe(200);
   expect((await download).suggestedFilename()).toMatch(/nativos-sales.*\.xlsx/);
   await exerciseLoyalty(page);
-  await exerciseBrowser(password);
+  await test.step('AC-007-01 y AC-012-02/03/04 — persistencia del cobro y recuperación en Caja web',
+    () => exerciseBrowser(password));
   expect(consoleErrors).toEqual([]);
 });

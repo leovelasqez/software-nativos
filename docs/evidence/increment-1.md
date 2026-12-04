@@ -36,7 +36,7 @@ El último `check` completo pasó. Después se comprobó también el cierre expl
 | REQ-001-05; AC-001-04/10 | web/, tests/e2e/foundation.spec.ts | Flujo real desde formulario, claro/oscuro persistente al recargar, teclado con foco visible, móvil sin desbordamiento horizontal |
 | Contrato de API | contracts/foundation-api-v1.json | Cada respuesta de pruebas de integración validada contra OpenAPI; solicitudes con campos ajenos rechazadas; sin contraseña/hash/token en cuerpos públicos |
 
-Pruebas: [integración](../../tests/integration/foundation.test.ts), [E2E](../../tests/e2e/foundation.spec.ts), [dominio](../../tests/authorization.test.ts). Diseño/tareas: [plan](../../specs/001-foundation/plan.md), [tasks](../../specs/001-foundation/tasks.md), [contrato](../../specs/001-foundation/contracts/foundation-v1.md).
+Pruebas: [integración](../../tests/integration/foundation.test.ts), [E2E](../../tests/e2e/foundation.spec.ts), [dominio](../../tests/authorization.test.ts). Diseño/tareas: [plan](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/001-foundation/plan.md), [tasks](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/001-foundation/tasks.md), [contrato](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/001-foundation/contracts/foundation-v1.md).
 
 ## Revisión visual y accesibilidad
 

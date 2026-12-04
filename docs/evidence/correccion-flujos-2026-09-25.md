@@ -8,7 +8,7 @@ Los tres defectos NAT-UAT-01/02/03 del [informe inicial](validacion-navegador-20
 - Edge real automatizado con Playwright, aplicación compilada y PostgreSQL local nuevo. Caja utiliza IndexedDB y su sincronización real. No se usó una maqueta ni se sustituyeron respuestas del servidor para aprobar estos casos.
 - Cuentas, catálogo, recetas y existencias iniciales sintéticas. Las API y algunas inserciones de volumen preparan las precondiciones; los recorridos, formularios, filtros, descargas y restauración se ejecutan desde el navegador. Los saldos se contrastan con el servidor/base aislada.
 - Ejecución final de los 18 casos: `2026-09-25T15-04-50-429Z`. [Resultados completos](correccion-flujos-2026-09-25/results.json).
-- No se desplegaron estos cambios en Railway ni se hicieron transacciones de prueba sobre los datos reales. La autorización de implementación local y sus límites se mantienen en [agents.md](../../agents.md).
+- No se desplegaron estos cambios en Railway ni se hicieron transacciones de prueba sobre los datos reales. La autorización de implementación local y sus límites se mantienen en [agents.md](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/agents.md).
 
 ## Defectos cerrados
 

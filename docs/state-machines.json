@@ -2295,6 +2295,7 @@
       "persistence": "Blob/URL efímeros en navegador; comprobantes durables se consultan sin otro cobro.",
       "sources": [
         "src/server/xlsx.ts",
+        "src/server/report-workbook.ts",
         "src/server/reports-api.ts",
         "web/Reports.tsx",
         "web/Notifications.tsx",

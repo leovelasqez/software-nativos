@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -8,6 +9,18 @@ import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
 
 function zipEntry(file: Buffer, target: string) { let offset = 0; while (file.readUInt32LE(offset) === 0x04034b50) { const size = file.readUInt32LE(offset + 18); const nameSize = file.readUInt16LE(offset + 26); const extraSize = file.readUInt16LE(offset + 28); const name = file.subarray(offset + 30, offset + 30 + nameSize).toString(); const start = offset + 30 + nameSize + extraSize; if (name === target) return inflateRawSync(file.subarray(start, start + size)).toString(); offset = start + size; } throw new Error('Entrada XLSX no encontrada.'); }
+
+async function loadWorkbook(payload: Buffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Uint8Array.from(payload).buffer);
+  return workbook;
+}
+
+function workbookContext(workbook: ExcelJS.Workbook) {
+  const fields = new Map<string, string>();
+  workbook.getWorksheet('Contexto')!.eachRow(row => fields.set(row.getCell(1).text, row.getCell(2).text));
+  return fields;
+}
 
 test('AC-008-01/03 — informe pagina 20 y Excel conserva 120 filas autorizadas', { timeout: 120_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/reports-test-' + randomUUID()), { password: randomBytes(32).toString('hex') }); const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4350' });
@@ -51,6 +64,17 @@ test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá
     const salesWorksheet = zipEntry(Buffer.from(cashierExport.rawPayload), 'xl/worksheets/sheet2.xml');
     assert.equal((salesWorksheet.match(/Batido histórico/g) ?? []).length, 2);
 
+    const salesBook = await loadWorkbook(cashierExport.rawPayload);
+    const salesContext = workbookContext(salesBook);
+    assert.equal(salesContext.get('Informe'), 'Ventas');
+    assert.equal(salesContext.get('Cobertura'), 'Operaciones sincronizadas');
+    assert.equal(salesContext.get('Zona horaria del informe'), 'America/Bogota');
+    assert.equal(salesContext.get('Moneda'), 'COP');
+    assert.equal(salesContext.get('Filtro: Medio de pago'), 'nequi');
+    assert.equal(salesContext.get('Última sincronización (UTC) · Centro'), 'Sin confirmar');
+    const salesHeaders = salesBook.getWorksheet('Datos')!.getRow(1).values;
+    assert.ok(Array.isArray(salesHeaders) && ['Comprobante', 'Detalle de productos', 'Pagos'].every(label => salesHeaders.includes(label)));
+
     // AC-022-01: Bogotá's midnight and the previous refund's cumulative rounding.
     const historical = { ...sale, id: 'historic-sale', branchId: 'centro', sellerId: 'historic-seller',
       lines: [{ ...originalLine, quantity: '3', amount: '1000.000001' }] };
@@ -78,5 +102,23 @@ test('AC-008-02/04/06 y AC-022-01 — ventas conserva filtros, fechas de Bogotá
     assert.equal(sellers.statusCode, 200, sellers.body);
     assert.equal(sellers.json().items[0].refundCount, 2);
     assert.equal(sellers.json().totals.products, '-333.333333');
+    const sync = '2025-02-13T18:00:00.000Z';
+    await db.pool.query(
+      "INSERT INTO pos_terminals(device_id,installation_id,token_hash,last_sync_at) VALUES('milan-caja','synthetic-report','synthetic',$1)",
+      [sync],
+    );
+    const sellersExcel = await app.inject({ url: '/api/reports/sellers/export' + range.replace('branchId=centro', 'branchId=all'), headers });
+    assert.equal(sellersExcel.statusCode, 200, sellersExcel.body);
+    const sellersBook = await loadWorkbook(sellersExcel.rawPayload);
+    const sellersContext = workbookContext(sellersBook);
+    assert.equal(sellersContext.get('Informe'), 'Ventas por vendedor');
+    assert.equal(sellersContext.get('Última sincronización (UTC) · Centro'), 'Sin confirmar');
+    assert.equal(sellersContext.get('Última sincronización (UTC) · Milán'), sync);
+    const sellerData = sellersBook.getWorksheet('Datos')!;
+    const columns = new Map<string, number>();
+    sellerData.getRow(1).eachCell((cell, index) => columns.set(cell.text, index));
+    assert.ok(columns.has('Número de devoluciones') && columns.has('Productos'));
+    assert.equal(sellerData.getRow(2).getCell(columns.get('Número de devoluciones')!).text, '2');
+    assert.equal(sellerData.getRow(2).getCell(columns.get('Productos')!).text, '-333.333333');
   } finally { await app.close(); await db.stop(); }
 });

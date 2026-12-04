@@ -2,6 +2,8 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import identity from '../contracts/identity-v1.schema.json' with { type: 'json' };
 import grant from '../contracts/offline-grant-v1.schema.json' with { type: 'json' };
 import operation from '../contracts/sync-v1.schema.json' with { type: 'json' };
+import { WEEK_MS } from './authorization-clock.ts';
+export { WEEK_MS };
 
 export type Action = 'data.read' | 'order.write' | 'sale.discount' | 'sale.cancel'
   | 'sale.charge' | 'shift.open' | 'shift.close' | 'product.create' | 'recipe.create'
@@ -26,7 +28,6 @@ const ajv = new Ajv2020({ strict: true, allErrors: true });
 export const isPrincipal = ajv.compile<Principal>(identity);
 const grantShape = ajv.compile<OfflineGrant>(grant);
 const operationShape = ajv.compile<Operation>(operation);
-export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export function isGrant(value: unknown): value is OfflineGrant {
   return grantShape(value) && value.expiresAtMs > value.validatedAtMs
     && value.expiresAtMs - value.validatedAtMs <= WEEK_MS;

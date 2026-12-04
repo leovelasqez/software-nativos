@@ -4,7 +4,7 @@ Alcance: spec 021, árbol `software-nativos` sobre `131a5b6` más el diff local 
 
 ## Entregables
 
-- [Mapa legible](../state-machines.md) y [JSON](../state-machines.json): 42 familias, 75 archivos fuente y 46 archivos de pruebas referenciados. Las familias agrupan instancias y regiones; una referencia a pruebas no equivale a cobertura completa del grafo.
+- [Mapa legible](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/docs/state-machines.md) y [JSON](../state-machines.json): 42 familias, 75 archivos fuente y 46 archivos de pruebas referenciados. Las familias agrupan instancias y regiones; una referencia a pruebas no equivale a cobertura completa del grafo.
 - Controlador de operación única en memoria con bloqueo antes de yield y estado discriminado, consumido por `SaveForm` y la importación. No sustituye `operationId`/fingerprint ni cambia persistencia.
 - Unión de estados de importación: editar/preview/completado; refresco fallido conserva lote/ID y sólo reintenta consulta. El padre propaga el error de consulta al diálogo.
 - Dominio puro de notificaciones compartido por adaptación HTTP/webhook, API y etiquetas UI. Un callback de fallo definitivo impide que un HTTP tardío vuelva a poner el intento en cola de reintento.

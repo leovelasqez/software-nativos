@@ -11,7 +11,7 @@ Desde el proyecto ejecutar `npm.cmd run start:pilot`. El sitio queda en `http://
 1. Crear usuarios y asignar Milán/Centro sin compartir contraseñas por chat o repositorio.
 2. Cargar progresivamente catálogo, recetas, cantidades y costos revisados por Nativos. GO-02 ya fue validada con una prueba representativa; no es necesario completar todo el inventario antes de operar el piloto.
 3. Los impuestos pueden permanecer vacíos; vacío no significa 0 % ni exento y no bloquea la venta.
-4. No importar historia de Alegra hasta recibir una extracción que cumpla `contracts/alegra-history-extract-v1.md`.
+4. No importar historia de Alegra hasta recibir una extracción que cumpla [formato de extracción archivado](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/contracts/alegra-history-extract-v1.md).
 5. No registrar ventas reales hasta completar las cinco puertas activas de [habilitación de ventas reales](./real-sales-readiness.md): dueño del piloto, conteos/costos, PITR, hardware y autorización expresa de puesta en marcha. GO-03 fue descartada y no aplica.
 
 ## Separación y recuperación

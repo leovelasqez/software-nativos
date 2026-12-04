@@ -3,7 +3,10 @@ useDefault = true
 
 [[allowlists]]
 description = "Manifiestos SHA-256 reproducibles de la evidencia"
+condition = "AND"
+regexTarget = "secret"
 paths = [
   '''^docs/evidence/increment-[1-5]/source-(sha256|hashes)\.json$''',
-  '''^docs/evidence/unified-web/source-hashes\.json$'''
+  '''^docs/evidence/(agent-connections-2026-10-15|unified-web)/source-hashes\.json$'''
 ]
+regexes = ['''^[a-f0-9]{64}$''']
