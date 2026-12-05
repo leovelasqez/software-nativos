@@ -8,7 +8,11 @@ import type { Item } from '../src/catalog.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 
 type Supplier = { id: string; name: string; document: string | null; contact: string | null };
-type Purchase = { id: string; supplierId: string; supplierName: string; warehouseId: string; purchasedOn: string; paymentMethod: string; paidAmount: string; lines: { itemId: string; quantity: string; unit: string; baseQuantity: string; unitPrice: string; lineTotal: string }[] };
+type Purchase = {
+  id: string; supplierId: string; supplierName: string; warehouseId: string; purchasedOn: string; paymentMethod: string; paidAmount: string;
+  lines: { itemId: string; quantity: string; unit: string; baseQuantity: string; unitPrice: string; lineTotal: string }[];
+  expenseLines?: { concept: string; category: string; lineTotal: string }[];
+};
 type Line = { id: string; itemId: string; quantity: string; unit: string; unitPrice: string };
 const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: '', unit: '', unitPrice: '' });
 
@@ -38,7 +42,17 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   </div>}>Compras pagadas de esta sucursal y sus entradas de inventario.</Heading>
     {error && <Notice error>{error} <button className="text-button" onClick={() => void refresh()}>Reintentar consulta</button></Notice>}<section className="panel"><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{purchases.length} {purchases.length === 1 ? 'compra' : 'compras'}</span></header>
       {!purchases.length && <p className="empty">Aún no hay compras registradas en esta sucursal.</p>}
-      {[...purchases].reverse().map(p => <article className="catalog-row operation-value-row" key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}</span><h2>{p.supplierName}</h2><p>{date(p.purchasedOn + 'T12:00:00-05:00')} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p><details><summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}</summary>{p.lines.map(l => <p key={l.itemId}>{items.find(i => i.id === l.itemId)?.name ?? 'Artículo'}: {l.quantity} {l.unit} · entrada {l.baseQuantity} base · {money(l.lineTotal, 2)}</p>)}</details></div><strong className="operation-value">{money(p.paidAmount, 2)}</strong></article>)}
+      {[...purchases].reverse().map(p => {
+        const expenses = p.expenseLines ?? [];
+        return <article className="catalog-row operation-value-row" key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}</span><h2>{p.supplierName}</h2>
+          <p>{date(p.purchasedOn + 'T12:00:00-05:00')} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p>
+          <details>
+            <summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}{expenses.length > 0 && ` · ${expenses.length} ${expenses.length === 1 ? 'gasto' : 'gastos'}`}</summary>
+            {p.lines.map(l => <p key={l.itemId}>{items.find(i => i.id === l.itemId)?.name ?? 'Artículo'}: {l.quantity} {l.unit} · entrada {l.baseQuantity} base · {money(l.lineTotal, 2)}</p>)}
+            {expenses.map((expense, index) => <p key={index}>{expense.concept} · {expense.category} · {money(expense.lineTotal, 2)}</p>)}
+          </details></div><strong className="operation-value">{money(p.paidAmount, 2)}</strong>
+        </article>;
+      })}
     </section>{dialog === 'supplier' && <SupplierForm branchId={branchId} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm branchId={branchId} suppliers={suppliers} items={items} warehouses={warehouses} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}</>;
 }
 function SupplierForm({ branchId, close, saved }: { branchId: string; close: () => void; saved: () => Promise<void> }) {

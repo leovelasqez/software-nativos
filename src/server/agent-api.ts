@@ -6,22 +6,26 @@ import type { Pool, PoolClient } from 'pg';
 import type { Action } from '../contracts.ts';
 import agentContract from '../../contracts/agent-api-v1.json' with { type: 'json' };
 import importSchema from '../../contracts/agent-import-v1.schema.json' with { type: 'json' };
-import { decimal, formatted, freezeRecipe, toBase } from '../catalog.ts';
+import { CatalogError, decimal, formatted, freezeRecipe, toBase } from '../catalog.ts';
 import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../catalog.ts';
 import { audit, publicUser, transaction } from './db.ts';
 import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
+import { checkInvoicePurchase, createSupplier, insertPurchase } from './purchase-operations.ts';
+import type { InvoicePurchase } from './purchase-operations.ts';
 import type { Actor, UserRow } from './db.ts';
 import { ApiError, authenticate, authenticateAgent, hashPassword, notFound, requireAccess, requireAdmin, tokenHash } from './security.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import { canonicalJson } from './canonical-json.ts';
-import { registerAgentMcp } from './agent-mcp.ts';
+import { purchaseConfirmSchema, purchasePreviewSchema, registerAgentMcp } from './agent-mcp.ts';
 
 const permittedActions = new Set<Action>(['data.read', 'product.create', 'recipe.create', 'purchase.read', 'purchase.write', 'inventory.manage', 'product.price.write']);
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
-const { AgentAccess: accessSchema, ProductPriceChange: priceChangeSchema } = agentContract.components.schemas;
+const purchaseBodyLimit = 256 * 1024;
+const { AgentAccess: accessSchema, ProductPriceChange: priceChangeSchema, SupplierCreate: supplierCreateSchema } = agentContract.components.schemas;
 type AgentAccess = { branchIds: string[]; actions: Action[]; reason: string };
 type AgentInput = AgentAccess & { name: string };
 type PriceChange = { branchId: string; operationId: string; productId: string; expectedVersion: number; price: string; reason: string };
+type AgentSupplier = { branchId: string; operationId: string; name: string; nit: string; phone?: string };
 type Query = { branchId?: string; after?: string; limit?: string; q?: string };
 type ImportRow = { row: number; kind: 'initial' | 'entry' | 'adjustment_in' | 'adjustment_out'; itemId: string; warehouseId: string; quantity: string; unit: string; reason: string };
 type InventoryImport = { kind: 'inventory'; operationId: string; branchId: string; reason: string; previewFingerprint?: string; rows: ImportRow[] };
@@ -31,12 +35,16 @@ const importValidator = new Ajv2020({ strict: true, allErrors: true }).compile(i
 
 function queryLimit(value: string | undefined) { const limit = Number(value ?? '50'); return Number.isInteger(limit) && limit >= 1 && limit <= 100 ? limit : null; }
 function importFingerprint(value: { previewFingerprint?: string }) { const { previewFingerprint: _previewFingerprint, ...body } = value; return payloadHash(canonicalJson(body)); }
-async function agentRead(pool: Pool, request: Parameters<typeof authenticateAgent>[1], compositeCursor = false) {
+function purchaseFingerprint(actor: Actor, input: InvoicePurchase) {
+  return payloadHash('agent.purchase:' + actor.user.id + ':' + canonicalJson(input));
+}
+async function agentRead(pool: Pool, request: Parameters<typeof authenticateAgent>[1],
+  { compositeCursor = false, action = 'data.read' }: { compositeCursor?: boolean; action?: Action } = {}) {
   const query = request.query as Query; const limit = queryLimit(query.limit);
   const cursorParts = typeof query.after === 'string' ? query.after.split(':') : [];
   const validCursor = query.after === undefined || (cursorParts.length === (compositeCursor ? 2 : 1) && cursorParts.every(part => idPattern.test(part)));
   if (!limit || !query.branchId || !idPattern.test(query.branchId) || !validCursor || (query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 100))) throw new ApiError(400, 'invalid_query', 'Revisa sucursal, cursor y límite.');
-  const actor = await authenticateAgent(pool, request); requireAccess(actor, query.branchId);
+  const actor = await authenticateAgent(pool, request); requireAccess(actor, query.branchId, action);
   return { actor, query, limit };
 }
 
@@ -242,7 +250,7 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   });
   app.get('/api/agent/v1/inventory', async req => {
-    const { query, limit } = await agentRead(pool, req, true);
+    const { query, limit } = await agentRead(pool, req, { compositeCursor: true });
     const rows = (await pool.query(`SELECT w.id AS "warehouseId",w.name AS warehouse,i.id AS "itemId",i.name,i.reference,i.base_unit AS "baseUnit",coalesce(sum(m.quantity),0)::numeric(30,6)::text AS quantity,minimums.minimum::text AS minimum
       FROM inventory_items i CROSS JOIN (SELECT id,name FROM warehouses WHERE branch_id=$1) w LEFT JOIN inventory_movements m ON m.item_id=i.id AND m.warehouse_id=w.id LEFT JOIN inventory_minimums minimums ON minimums.warehouse_id=w.id AND minimums.item_id=i.id
       WHERE i.archived_at IS NULL AND (w.id || ':' || i.id)>$2 GROUP BY w.id,w.name,i.id,i.name,i.reference,i.base_unit,minimums.minimum ORDER BY (w.id || ':' || i.id) LIMIT $3`, [query.branchId, query.after ?? '', limit + 1])).rows;
@@ -256,6 +264,74 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
     const items = rows.slice(0, limit).map(row => ({ ...row, createdAt: row.createdAt.toISOString() }));
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   });
+  app.get('/api/agent/v1/suppliers', async req => {
+    const { query, limit } = await agentRead(pool, req, { action: 'purchase.read' });
+    const search = query.q?.trim() ?? '';
+    const nitDigits = /^[\d.\s-]+$/.test(search) ? search.replace(/\D/g, '') : '';
+    const { rows } = await pool.query<{ id: string; name: string; nit: string | null; phone: string | null }>(`SELECT id,
+      data->>'name' AS name,data->>'document' AS nit,data->>'contact' AS phone FROM suppliers
+      WHERE branch_id=$1 AND id>$2 AND ($3='' OR strpos(lower(data->>'name'),lower($3))>0
+        OR strpos(lower(data->>'document'),lower($3))>0
+        OR ($4<>'' AND strpos(regexp_replace(data->>'document','[^0-9]','','g'),$4)>0))
+      ORDER BY id LIMIT $5`, [query.branchId, query.after ?? '', search, nitDigits, limit + 1]);
+    const items = rows.slice(0, limit);
+    return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
+  });
+  app.post('/api/agent/v1/suppliers', { schema: { body: supplierCreateSchema } }, async req => mutate(async c => {
+    const actor = await authenticateAgent(c, req);
+    const input = req.body as AgentSupplier;
+    requireAccess(actor, input.branchId, 'purchase.write');
+    const document = input.nit.trim();
+    if (!document) throw new ApiError(400, 'invalid_nit', 'Indica el NIT del proveedor.');
+    const fingerprint = payloadHash('agent.supplier.create:' + canonicalJson(input));
+    const prior = await catalogReplay(c, input.operationId, actor.user.id, fingerprint);
+    if (prior) return prior.response;
+    try {
+      const supplier = await createSupplier(c, { branchId: input.branchId, name: input.name, document, contact: input.phone ?? '' });
+      const result = { id: supplier.id, name: supplier.name, nit: supplier.document, phone: supplier.contact, operationId: input.operationId };
+      await saveCatalogResult(c, input.operationId, actor.user.id, fingerprint, result);
+      await audit(c, actor, 'agent.supplier_created', 'Registro de proveedor', {
+        agentName: actor.user.name, supplierId: supplier.id, operationId: input.operationId
+      }, input.branchId, [input.branchId]);
+      return result;
+    } catch (error) {
+      if (error instanceof CatalogError) throw new ApiError(400, 'invalid_input', error.message);
+      throw error;
+    }
+  }));
+  app.post('/api/agent/v1/purchases/preview', { bodyLimit: purchaseBodyLimit, schema: { body: purchasePreviewSchema } }, async req => {
+    const actor = await authenticateAgent(pool, req);
+    const input = req.body as InvoicePurchase;
+    requireAccess(actor, input.branchId, 'purchase.write');
+    const checked = await checkInvoicePurchase(pool, input);
+    return {
+      valid: checked.invoice !== null, errors: checked.errors, totals: checked.totals, lines: checked.lines,
+      ...(checked.expenseLines ? { expenseLines: checked.expenseLines } : {}),
+      previewFingerprint: checked.invoice ? purchaseFingerprint(actor, input) : null
+    };
+  });
+  app.post('/api/agent/v1/purchases', { bodyLimit: purchaseBodyLimit, schema: { body: purchaseConfirmSchema } }, async req => mutate(async c => {
+    const actor = await authenticateAgent(c, req);
+    const { previewFingerprint, ...input } = req.body as InvoicePurchase & { previewFingerprint: string };
+    requireAccess(actor, input.branchId, 'purchase.write');
+    const fingerprint = purchaseFingerprint(actor, input);
+    if (previewFingerprint !== fingerprint) throw new ApiError(409, 'preview_mismatch', 'La confirmación no coincide con la vista previa actual.');
+    const prior = await catalogReplay(c, input.operationId, actor.user.id, fingerprint);
+    if (prior) return prior.response;
+    const { invoice, lines, errors } = await checkInvoicePurchase(c, input);
+    if (!invoice) throw new ApiError(422, errors[0]!.code, errors[0]!.message);
+    const reason = 'Registro de factura de proveedor';
+    const paidAmount = invoice.paymentStatus === 'paid' ? invoice.declaredTotal : '0';
+    const purchase = await insertPurchase(c, actor.user.id, input, lines, paidAmount, reason, invoice);
+    const result = { ...purchase, operationId: input.operationId, branchId: input.branchId };
+    await saveCatalogResult(c, input.operationId, actor.user.id, fingerprint, result);
+    await audit(c, actor, 'agent.purchase_registered', reason, {
+      agentName: actor.user.name, purchaseId: purchase.id, operationId: input.operationId,
+      invoiceNumber: invoice.invoiceNumber, paymentStatus: invoice.paymentStatus,
+      ...(invoice.expenseLines ? { expenseLineCount: invoice.expenseLines.length } : {})
+    }, input.branchId, [input.branchId]);
+    return result;
+  }));
   app.post('/api/agent/v1/imports/preview', { bodyLimit: 1_100_000 }, async req => {
     const actor = await authenticateAgent(pool, req); const checked = await validateInventoryImport(pool, actor, req.body);
     if (!checked.input) return { valid: false, errors: checked.errors };

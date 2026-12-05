@@ -33,7 +33,17 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     await expect(page.getByRole('cell', { name: 'Solo lectura', exact: true })).toBeVisible();
     const storage = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
     expect(storage.includes(original)).toBe(false);
-    expect((await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${original}` } })).status()).toBe(200);
+    const agentHeaders = { Authorization: `Bearer ${original}` };
+    expect((await page.request.get(origin + '/api/agent/v1/me', { headers: agentHeaders })).status()).toBe(200);
+    const listTools = async () => {
+      const response = await page.request.post(origin + '/api/agent/v1/mcp', {
+        headers: { ...agentHeaders, Accept: 'application/json, text/event-stream' },
+        data: { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+      });
+      expect(response.status()).toBe(200);
+      return (await response.json()).result.tools.map((tool: { name: string }) => tool.name) as string[];
+    };
+    expect(await listTools()).not.toContain('nativos_purchase_confirm');
     await expect(page.getByLabel('Dirección de conexión')).toHaveValue(origin + '/api/agent/v1/mcp');
     // AC-017-08: the connection actions fit in the mobile record.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -45,15 +55,25 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     await expect(dialog.getByLabel('Centro', { exact: true })).toBeChecked();
     await expect(dialog.getByLabel('Consultar datos', { exact: true })).toBeChecked();
     await expect(dialog.getByLabel('Cambiar precios', { exact: true })).not.toBeChecked();
+    await expect(dialog.getByLabel('Registrar compras', { exact: true })).not.toBeChecked();
     await dialog.getByLabel('Milán', { exact: true }).check();
     await dialog.getByLabel('Actualizar inventario', { exact: true }).check();
     await dialog.getByLabel('Cambiar precios', { exact: true }).check();
+    await dialog.getByLabel('Registrar compras', { exact: true }).check();
     await dialog.getByLabel('Motivo del cambio').fill('Autorizar cambios sintéticos');
     await dialog.getByRole('button', { name: 'Guardar acceso', exact: true }).click();
-    await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios', exact: true })).toBeVisible();
-    const updated = await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${original}` } });
+    await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios, Registrar compras', exact: true })).toBeVisible();
+    const updated = await page.request.get(origin + '/api/agent/v1/me', { headers: agentHeaders });
     expect(updated.status()).toBe(200);
-    expect((await updated.json()).actions).toEqual(['data.read', 'inventory.manage', 'product.price.write']);
+    expect((await updated.json()).actions).toEqual(['data.read', 'inventory.manage', 'product.price.write', 'purchase.write']);
+    expect(await listTools()).toContain('nativos_purchase_confirm');
+    await page.getByRole('button', { name: 'Editar acceso de Codex consulta sintética' }).click();
+    dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Registrar compras', { exact: true }).uncheck();
+    await dialog.getByLabel('Motivo del cambio').fill('Retirar registro de compras');
+    await dialog.getByRole('button', { name: 'Guardar acceso', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios', exact: true })).toBeVisible();
+    expect(await listTools()).not.toContain('nativos_purchase_confirm');
     await page.getByRole('button', { name: 'Renovar Codex consulta sintética', exact: true }).click();
     dialog = page.getByRole('dialog'); await dialog.getByLabel('Motivo del cambio').fill('Renovación sintética'); await dialog.getByRole('button', { name: 'Confirmar renovación' }).click();
     await expect(page.getByRole('heading', { name: 'Guarda tu credencial' })).toBeVisible();
@@ -91,8 +111,8 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     } finally { await cashierContext.close(); }
     expect(errors).toEqual([]);
   } finally {
-    // Release the browser's connections before closing the server owned by this test.
-    try { await page.close(); }
+    // Closing the context also releases the API request connections to this server.
+    try { await page.context().close(); }
     finally {
       try { await app.close(); }
       finally { await db.stop(); }

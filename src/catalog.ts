@@ -17,10 +17,10 @@ export function formatted(value: bigint): string {
   const fraction = (value % SCALE).toString().padStart(6, '0').replace(/0+$/, '');
   return `${value / SCALE}${fraction ? '.' + fraction : ''}`;
 }
-export function multiply(a: string, b: string): string {
+export function multiply(a: string, b: string, round = false): string {
   const n = decimal(a) * decimal(b);
-  if (n % SCALE) throw new CatalogError('La conversión requiere más de seis decimales. Revisa la cantidad.');
-  const result = formatted(n / SCALE);
+  if (!round && n % SCALE) throw new CatalogError('La conversión requiere más de seis decimales. Revisa la cantidad.');
+  const result = formatted((n + (round ? SCALE / 2n : 0n)) / SCALE);
   if (result.split('.')[0]!.length > 24) throw new CatalogError('Cantidad fuera del rango permitido.');
   return result;
 }

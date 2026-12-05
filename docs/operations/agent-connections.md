@@ -60,16 +60,88 @@ Fuente: [documentación oficial de Claude Code sobre MCP](https://code.claude.co
 | Permiso en Nativos | Operaciones |
 | --- | --- |
 | Consultar datos | Sucursales, bodegas, productos, recetas activas, existencias, movimientos e informes. |
-| Consultar compras | Informe de compras con `nativos_report_get` cuando también está habilitado **Consultar datos**. |
+| Consultar compras | Búsqueda de proveedores con `nativos_suppliers_list` en el MCP completo. Informe de compras con `nativos_report_get` cuando también está habilitado **Consultar datos**. |
 | Actualizar inventario | Saldos iniciales, entradas y ajustes por bodega con `nativos_inventory_import_preview` y `nativos_inventory_import_confirm`. Un lote puede contener un solo movimiento. |
 | Importar productos | Alta por lotes en el catálogo compartido con `nativos_catalog_import_preview` y `nativos_catalog_import_confirm`. Marca **Incluir recetas en las importaciones** para migrar también las recetas de productos preparados. |
 | Cambiar precios | Nuevo precio de venta en COP con `nativos_product_price_update`. El cambio se aplica al catálogo compartido y requiere que la conexión tenga acceso a todas las sucursales. |
+| Registrar compras | Alta de proveedores con `nativos_supplier_create` y registro de facturas de compra, de gasto o mixtas con `nativos_purchase_preview` y `nativos_purchase_confirm`. |
 
 Para migrar un archivo de inventario o catálogo, convierte sus filas al esquema de la herramienta y usa los identificadores de Nativos para las bodegas y los artículos. Las recetas usan insumos y consumibles ya registrados. Crea un `operationId` por lote, revisa los errores de la vista previa y confirma los mismos datos cuando `valid` sea `true`, añadiendo el `previewFingerprint` recibido. Usa los identificadores de productos devueltos por la confirmación para asociar los saldos iniciales de los productos terminados. En un ajuste de salida, envía una cantidad positiva con `adjustment_out` para restarla del saldo.
 
 Para cambiar un precio, consulta el producto y envía su identificador, versión actual, nuevo precio, sucursal y motivo. Nativos conserva el precio anterior en el historial y devuelve un conflicto si otra operación cambió la versión. En un reintento, usa el mismo identificador de operación con los mismos datos. Las confirmaciones y los cambios de precio se registran en Auditoría.
 
 Para los informes, usa fechas inclusivas de Colombia con `from` y `to`. `branchId: all` abarca las sucursales asignadas. Recorre `nextCursor` para completar los detalles y toma el total global una sola vez. `lastSynchronizedAt: null` indica que aún no hay sincronización registrada. Las ventas pendientes en los equipos siguen fuera de los informes centrales hasta sincronizar.
+
+### Registrar una factura de proveedor
+
+Las cuatro herramientas de este flujo están disponibles en `/api/agent/v1/mcp`. Para completar el flujo en una sucursal, habilita **Consultar datos**, **Consultar compras** (`purchase.read`) y **Registrar compras** (`purchase.write`). Desde **Editar acceso** puedes cambiar estos permisos con la credencial vigente.
+
+| Herramienta | Ruta REST | Argumentos |
+| --- | --- | --- |
+| `nativos_suppliers_list` | `GET /api/agent/v1/suppliers` | `branchId` y, opcionalmente, `q` por nombre o NIT, `limit` de 1 a 100 y `after` con el `nextCursor` anterior. |
+| `nativos_supplier_create` | `POST /api/agent/v1/suppliers` | `branchId`, `operationId`, `name`, `nit` y `phone` opcional. |
+| `nativos_purchase_preview` | `POST /api/agent/v1/purchases/preview` | `branchId`, `operationId`, `supplierId`, `invoiceNumber`, `purchasedOn`, `paymentMethod`, `paymentStatus`, `currency`, `total` y una o ambas listas `lines` y `expenseLines`. `warehouseId` se exige si hay artículos. `notes` es opcional. |
+| `nativos_purchase_confirm` | `POST /api/agent/v1/purchases` | Los mismos argumentos de la vista previa válida y el `previewFingerprint` devuelto. |
+
+1. Consulta `nativos_context_get` para obtener la sucursal y la bodega de entrada.
+2. Busca al proveedor con `nativos_suppliers_list`, por ejemplo con `{"branchId":"centro","q":"900.123.456-7"}`. Si no existe en esa sucursal, llama a `nativos_supplier_create` con `{"branchId":"centro","operationId":"11111111-2222-4333-8444-555555555555","name":"Proveedor de ejemplo","nit":"900.123.456-7"}`. Usa el `id` devuelto como `supplierId`.
+3. Consulta `nativos_inventory_list` para obtener los `itemId` y `baseUnit` de los artículos. Completa las páginas con `nextCursor` y usa las unidades base `g`, `ml` o `unit`. Si la factura indica 2 kg de un insumo con base g, registra 2000 g y calcula el costo por gramo.
+4. Llama a `nativos_purchase_preview` con los datos de la factura. Sustituye los identificadores del ejemplo por los de Nativos y genera un UUID nuevo para la compra.
+
+```json
+{
+  "branchId": "centro",
+  "operationId": "66666666-7777-4888-8999-000000000000",
+  "warehouseId": "centro-venta",
+  "supplierId": "proveedor-id",
+  "invoiceNumber": "FV-00123",
+  "purchasedOn": "2026-10-15",
+  "paymentMethod": "transferencia",
+  "paymentStatus": "paid",
+  "currency": "COP",
+  "total": "8500",
+  "notes": "Entrega recibida en Centro",
+  "lines": [
+    { "itemId": "insumo-id", "quantity": "2000", "unitPrice": "4.25", "lineTotal": "8500" }
+  ]
+}
+```
+
+5. Comprueba que `valid` sea `true` y revisa `lines` y `totals`. Si hay errores, `errors[].line` identifica la línea desde 1 y el valor 0 corresponde a la factura. Corrige los datos y solicita otra vista previa.
+6. En `nativos_purchase_confirm`, vuelve a enviar ese mismo objeto con el campo adicional `previewFingerprint` obtenido en el paso anterior. La respuesta incluye el `id` de la compra y sus importes. Para reintentar, reenvía la misma confirmación, incluido el UUID y el fingerprint. Nativos devuelve el resultado guardado y registra una sola entrada por línea.
+
+Envía la fecha local de la factura en formato `YYYY-MM-DD` (America/Bogota). Los medios son `efectivo`, `transferencia`, `tarjeta` y `otro`. Usa `paid` para una factura pagada y `pending` para una factura por pagar. El estado de pago se aplica a toda la factura. Una factura pendiente conserva su total y registra un importe pagado de cero.
+
+Envía de 1 a 100 líneas en total. En `lines`, incluye cada artículo una sola vez y usa cadenas decimales positivas con punto para cantidades, costos unitarios y totales. Nativos calcula el costo de la línea de artículo a partir de la cantidad por el costo unitario, con hasta seis decimales. Admite hasta 0,01 COP de diferencia por línea y entre el total declarado y las sumas de los importes calculados y declarados. La factura conserva ambos importes y usa el total declarado como importe pagado cuando corresponde.
+
+El código `duplicate_invoice` indica que ya existe ese número para el mismo `supplierId`. Nativos compara el número sin espacios en los extremos y sin distinguir mayúsculas de minúsculas. Las compras históricas sin número de factura quedan fuera de esa comparación. `preview_mismatch` indica que los argumentos de confirmación difieren de la vista previa. `operation_conflict` indica que el UUID ya se usó para otros datos u otra operación.
+
+El alta del proveedor y la confirmación quedan en **Auditoría** con el nombre de la conexión. Cada artículo genera una entrada y conserva su costo unitario. La valoración de inventario se gestiona mediante conciliación de costos.
+
+#### Gastos y facturas mixtas
+
+Para un gasto, omite `warehouseId` y usa `expenseLines`. Cada línea lleva `concept`, `category` de texto libre y `lineTotal` positivo en COP. Este ejemplo usa el mismo flujo de vista previa y confirmación.
+
+```json
+{
+  "branchId": "centro",
+  "operationId": "22222222-3333-4444-8555-666666666666",
+  "supplierId": "proveedor-id",
+  "invoiceNumber": "ARR-010",
+  "purchasedOn": "2026-10-15",
+  "paymentMethod": "transferencia",
+  "paymentStatus": "pending",
+  "currency": "COP",
+  "total": "500000",
+  "expenseLines": [
+    { "concept": "Arrendamiento de octubre", "category": "Arriendo", "lineTotal": "500000" }
+  ]
+}
+```
+
+Para una factura mixta, incluye las dos listas y la bodega de entrada. El campo `total` incluye artículos y gastos. En la vista previa, `totals.inventoryTotal` y `totals.expenseTotal` muestran el desglose. Los números en `errors[].line` recorren primero `lines` y después `expenseLines`. La confirmación registra una sola factura y genera entradas por sus artículos.
+
+En la web, **Informes → Gastos de proveedor** agrupa por sucursal y categoría para el rango de fechas. Agrupa diferencias de mayúsculas y espacios al inicio o final, y muestra los importes de líneas pagadas y por pagar. **Compras y proveedores** muestra el detalle de gastos de las facturas mixtas pagadas.
 
 ## 6. Renovación, revocación y diagnóstico
 

@@ -3,10 +3,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
 import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
+import { createCatalogPurchase, createSupplier } from './purchase-operations.ts';
+import type { CatalogPurchase, SupplierInput } from './purchase-operations.ts';
 import type { Actor } from './db.ts';
 import { authenticate, requireAccess, ApiError, notFound } from './security.ts';
 import { routeSchema } from './api-contract.ts';
-import { CatalogError, decimal, formatted, freezeRecipe, multiply, toBase, recipeCost } from '../catalog.ts';
+import { CatalogError, decimal, formatted, freezeRecipe, toBase, recipeCost } from '../catalog.ts';
 import type { Item, Product, Recipe } from '../catalog.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import { signedDecimal } from '../pos-domain.ts';
@@ -197,52 +199,18 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
       .map(r => ({ id: r.id, ...r.data, createdAt: r.createdAt }));
     return page(rows, limit, r => r.id);
   });
-  app.post('/api/suppliers', async req => mutate(req, 'purchase.write', async c => {
-    const b = req.body as Common & { name: string; document?: string; contact?: string };
-    if (typeof b.name !== 'string' || b.name.trim().length < 2 || b.name.trim().length > 100) throw new CatalogError('Completa el nombre del proveedor.');
-    for (const key of ['document', 'contact'] as const) if (b[key] !== undefined && (typeof b[key] !== 'string' || b[key]!.trim().length > 160)) throw new CatalogError('Revisa los datos del proveedor.');
-    const id = randomUUID(); const data = { name: b.name.trim(), document: b.document?.trim() || null, contact: b.contact?.trim() || null };
-    await c.query('INSERT INTO suppliers(id,branch_id,data) VALUES($1,$2,$3)', [id, b.branchId, JSON.stringify(data)]);
-    return { id, ...data };
-  }));
+  app.post('/api/suppliers', async req => mutate(req, 'purchase.write', c => createSupplier(c, req.body as SupplierInput)));
   app.get('/api/purchases', async req => {
     const { q, limit, after } = await read(req, 'purchase.read');
     const rows = (await pool.query(`SELECT p.id,p.warehouse_id AS "warehouseId",p.supplier_id AS "supplierId",s.data->>'name' AS "supplierName",
       p.paid_amount::text AS "paidAmount",p.payment_method AS "paymentMethod",p.purchased_on::text AS "purchasedOn",p.created_at AS "createdAt",p.data
-      FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=$1 AND p.id>$2 ORDER BY p.id LIMIT $3`, [q.branchId, after, limit + 1])).rows
+      FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
+      WHERE p.branch_id=$1 AND p.id>$2 AND p.warehouse_id IS NOT NULL
+        AND p.data->>'paymentStatus' IS DISTINCT FROM 'pending' ORDER BY p.id LIMIT $3`, [q.branchId, after, limit + 1])).rows
       .map(r => ({ ...r, ...r.data }));
     return page(rows, limit, r => r.id);
   });
-  app.post('/api/purchases', async req => mutate(req, 'purchase.write', async (c, actor) => {
-    const b = req.body as Common & { supplierId: string; warehouseId: string; purchasedOn: string; paymentMethod: string; paidAmount: string;
-      lines: { itemId: string; quantity: string; unit: string; conversion: { factor: string; source: string } | null; unitPrice: string }[] };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.purchasedOn ?? '') || typeof b.paymentMethod !== 'string' || b.paymentMethod.trim().length < 2 || b.paymentMethod.length > 50) throw new CatalogError('Revisa fecha y medio de pago.');
-    if (!Array.isArray(b.lines) || b.lines.length < 1 || b.lines.length > 100 || new Set(b.lines.map(l => l.itemId)).size !== b.lines.length) throw new CatalogError('Incluye líneas de artículos distintas para la compra.');
-    await warehouse(c, b.warehouseId, b.branchId);
-    if (!(await c.query('SELECT 1 FROM suppliers WHERE id=$1 AND branch_id=$2', [b.supplierId, b.branchId])).rowCount) throw notFound();
-    const items = new Map((await c.query<Item>(itemSelect + ' WHERE id=ANY($1::text[])', [b.lines.map(l => l.itemId)])).rows.map(i => [i.id, i]));
-    let total = 0n;
-    const lines = b.lines.map(line => {
-      const item = items.get(line.itemId); if (!item) throw notFound();
-      if (!line || typeof line.unit !== 'string') throw new CatalogError('Selecciona un artículo y su unidad.');
-      const baseQuantity = toBase(line.quantity, line.unit, item.baseUnit, line.conversion);
-      if (decimal(line.quantity) <= 0n || decimal(line.unitPrice) < 0n) throw new CatalogError('Cantidad y precio inválidos.');
-      const lineTotal = multiply(line.quantity, line.unitPrice); total += decimal(lineTotal);
-      return { ...line, baseQuantity, lineTotal };
-    });
-    if (decimal(b.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con las líneas.');
-    const id = randomUUID();
-    await c.query(`INSERT INTO purchases(id,branch_id,warehouse_id,supplier_id,actor_id,paid_amount,payment_method,purchased_on,data)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, b.branchId, b.warehouseId, b.supplierId, actor.user.id, formatted(total), b.paymentMethod.trim(), b.purchasedOn, JSON.stringify({ lines: lines.map(({ itemId, quantity, unit, conversion, unitPrice, baseQuantity, lineTotal }) => ({ itemId, quantity, unit, conversion, unitPrice, baseQuantity, lineTotal })) })]);
-    for (const line of lines) {
-      const lineId = randomUUID(); const movementId = randomUUID();
-      await c.query(`INSERT INTO purchase_lines(id,purchase_id,item_id,quantity,base_quantity,unit,conversion,unit_price,line_total)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [lineId, id, line.itemId, line.quantity, line.baseQuantity, line.unit, JSON.stringify(line.conversion), line.unitPrice, line.lineTotal]);
-      await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,purchase_id,reason,entry)
-        VALUES($1,$2,$3,'purchase',$4,$5,$6,$7)`, [movementId, line.itemId, b.warehouseId, line.baseQuantity, id, b.reason, JSON.stringify({ purchaseId: id, lineId, quantity: line.quantity, unit: line.unit, conversion: line.conversion })]);
-    }
-    return { id, supplierId: b.supplierId, warehouseId: b.warehouseId, purchasedOn: b.purchasedOn, paymentMethod: b.paymentMethod.trim(), paidAmount: formatted(total), lines: lines.map(({ itemId, quantity, unit, baseQuantity, unitPrice, lineTotal }) => ({ itemId, quantity, unit, baseQuantity, unitPrice, lineTotal })) };
-  }));
+  app.post('/api/purchases', async req => mutate(req, 'purchase.write', (c, actor) => createCatalogPurchase(c, actor.user.id, req.body as CatalogPurchase)));
   app.get('/api/transfers', async req => {
     const { q, limit, after } = await read(req, 'inventory.manage');
     const rows = (await pool.query(`SELECT t.id,t.source_warehouse_id AS "sourceWarehouseId",t.target_warehouse_id AS "targetWarehouseId",t.data,t.created_at AS "createdAt",

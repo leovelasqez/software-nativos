@@ -1,5 +1,5 @@
 export { reportLabel } from '../src/report-labels.ts';
-const moneyFields = new Set(['commissionAmount','commissionKnown','unitAmount','products','discounts','discount','redemption','redeemedAmount','tips','tip','shipping','refunds','cash','digital','total','subtotal','rounding','gross','amount','paidAmount','received','applied','cashApplied','cashDelta','change','tipPaid','shippingPaid','openingCash','expected','counted','difference']);
+const moneyFields = new Set(['commissionAmount','commissionKnown','unitAmount','products','discounts','discount','redemption','redeemedAmount','tips','tip','shipping','refunds','cash','digital','total','subtotal','rounding','gross','amount','paidAmount','pendingAmount','received','applied','cashApplied','cashDelta','change','tipPaid','shippingPaid','openingCash','expected','counted','difference']);
 const dateFields = new Set(['occurredAt','occurredAtMs','openedAt','closedAt','createdAt']);
 export const isNumericReportColumn = (key: string) => moneyFields.has(key) || ['quantity', 'minimum', 'earned', 'redeemed', 'earnedReversed', 'redeemedRestored'].includes(key);
 const values: Record<string,string> = { sale:'Venta', refund:'Devolución', shift:'Turno', movement:'Movimiento', waste:'Desperdicio', internal_consumption:'Consumo interno', income:'Ingreso', expense:'Egreso', cash:'Efectivo',card:'Tarjeta',transfer:'Transferencia',breb:'Bre-B',daviplata:'Daviplata',nequi:'Nequi',centro:'Centro',milan:'Milán' };
@@ -18,6 +18,7 @@ export const reportColumns: Record<string,string[]> = {
   cash:['kind','openedAt','occurredAt','openingCash','expected','counted','difference','amount'],
   inventory:['name','reference','warehouse','quantity','minimum'],
   purchases:['purchasedOn','supplier','paymentMethod','paidAmount'],
+  expenses:['branchId','category','amount','paidAmount','pendingAmount'],
   waste:['occurredAt','item','kind','quantity','reason'],
   loyalty:['customerId','saleId','earned','redeemed','earnedReversed','redeemedRestored'],
 };

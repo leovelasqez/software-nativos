@@ -13,7 +13,8 @@ const permissions = [
   ['product.price.write', 'Cambiar precios'],
   ['product.create', 'Importar productos'],
   ['recipe.create', 'Incluir recetas en las importaciones'],
-  ['purchase.read', 'Consultar compras']
+  ['purchase.read', 'Consultar compras'],
+  ['purchase.write', 'Registrar compras']
 ] as const satisfies readonly (readonly [Action, string])[];
 const permissionLabels = new Map<Action, string>(permissions);
 

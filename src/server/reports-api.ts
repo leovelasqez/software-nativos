@@ -7,6 +7,7 @@ import type { ReportContext } from './report-workbook.ts';
 import { reportNames } from '../report-labels.ts';
 import type { ReportKind } from '../report-labels.ts';
 import { legacySale } from '../orders-domain.ts';
+import { payloadHash } from '../pos-crypto.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
@@ -63,6 +64,40 @@ function refundRange(q: Query, parameters: unknown[]) {
   if (q.to) clauses.push(`${column} < (extract(epoch FROM ${bogotaMidnight(parameters.push(q.to), true)}) * 1000)::bigint`);
   return clauses.length ? ` AND ((${clauses.join(' AND ')}) OR ${column} IS NULL)` : '';
 }
+function purchaseDateRange(q: Query, parameters: unknown[]) {
+  return (q.from ? ` AND p.purchased_on >= $${parameters.push(q.from)}::date` : '')
+    + (q.to ? ` AND p.purchased_on <= $${parameters.push(q.to)}::date` : '');
+}
+async function summarizeSupplierExpenses(db: Pool | PoolClient, branches: string[], query: Query) {
+  const params: unknown[] = [branches];
+  const { rows } = await db.query<{ branchId: string; category: string; lineTotal: string; paymentStatus: 'paid' | 'pending' }>(`
+    SELECT p.branch_id AS "branchId",e.line->>'category' AS category,
+      e.line->>'lineTotal' AS "lineTotal",p.data->>'paymentStatus' AS "paymentStatus"
+    FROM purchases p
+    CROSS JOIN LATERAL jsonb_array_elements(p.data->'expenseLines') WITH ORDINALITY AS e(line, position)
+    WHERE p.branch_id=ANY($1::text[])${purchaseDateRange(query, params)}
+    ORDER BY p.purchased_on,p.id,e.position`, params);
+  const zero = { paidAmount: 0n, pendingAmount: 0n };
+  const total = { ...zero };
+  const groups = new Map<string, { id: string; branchId: string; category: string } & typeof zero>();
+  for (const row of rows) {
+    const categoryKey = row.category.normalize('NFC').toLocaleLowerCase('es-CO');
+    const id = payloadHash(JSON.stringify([row.branchId, categoryKey]));
+    const group = groups.get(id) ?? { id, branchId: row.branchId, category: row.category, ...zero };
+    const status = row.paymentStatus === 'pending' ? 'pendingAmount' : 'paidAmount';
+    const amount = decimal(row.lineTotal);
+    group[status] += amount;
+    total[status] += amount;
+    groups.set(id, group);
+  }
+  const amounts = ({ paidAmount, pendingAmount }: typeof zero) => ({
+    amount: formatted(paidAmount + pendingAmount), paidAmount: formatted(paidAmount), pendingAmount: formatted(pendingAmount)
+  });
+  return {
+    items: Array.from(groups.values(), group => ({ id: group.id, branchId: group.branchId, category: group.category, ...amounts(group) })),
+    totals: amounts(total)
+  };
+}
 function page<T extends { id: string }>(items: T[], q: Query) {
   const limit = Number(q.limit ?? 20); const after = q.after ?? '';
   const matching = items.filter(item => item.id > after).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -70,11 +105,13 @@ function page<T extends { id: string }>(items: T[], q: Query) {
 }
 export function registerReports(app: FastifyInstance, pool: Pool) {
   async function report(req: FastifyRequest, db: Pool | PoolClient, agent = false) {
-    const kind = (req.params as { kind: string }).kind as ReportKind; if (!Object.hasOwn(reportNames, kind)) throw new ApiError(404, 'not_found', 'Informe no disponible.');
+    const kind = (req.params as { kind: string }).kind as ReportKind;
+    if (!Object.hasOwn(reportNames, kind) || (agent && kind === 'expenses')) throw new ApiError(404, 'not_found', 'Informe no disponible.');
     const q = req.query as Query; const actor = agent ? await authenticateAgent(db, req) : await authenticate(db, req); const permitted = new Set(['branchId', 'from', 'to', 'after', 'limit', ...((kind === 'sales' || kind === 'sellers') ? ['productId', 'customerId', 'paymentMethod', 'sellerId'] : kind === 'purchases' ? ['supplierId', 'paymentMethod'] : kind === 'waste' ? ['productId'] : kind === 'loyalty' ? ['customerId'] : [])]);
     if (Object.keys(q).some(key => !permitted.has(key)) || (q.from !== undefined && (typeof q.from !== 'string' || !validDate(q.from))) || (q.to !== undefined && (typeof q.to !== 'string' || !validDate(q.to))) || (q.from && q.to && q.from > q.to) || [q.productId, q.customerId, q.supplierId, q.sellerId].some(value => value !== undefined && !idPattern.test(value)) || (q.paymentMethod && !paymentMethods.has(q.paymentMethod) && !(kind === 'purchases' && Object.hasOwn(purchaseMethods, q.paymentMethod))) || (q.limit !== undefined && (typeof q.limit !== 'string' || !/^\d+$/.test(q.limit) || !Number.isInteger(Number(q.limit)) || Number(q.limit) < 1 || Number(q.limit) > 100)) || (q.after !== undefined && (typeof q.after !== 'string' || !cursorPattern.test(q.after)))) throw new ApiError(400, 'invalid_filter', 'Revisa los filtros del informe.');
     const branches = q.branchId === 'all' ? actor.user.branch_ids : q.branchId ? [q.branchId] : [];
-    if (!branches.length) throw new ApiError(400, 'branch_required', 'Selecciona una sucursal.'); for (const branchId of branches) requireAccess(actor, branchId, kind === 'purchases' ? 'purchase.read' : 'data.read');
+    if (!branches.length) throw new ApiError(400, 'branch_required', 'Selecciona una sucursal.');
+    for (const branchId of branches) requireAccess(actor, branchId, kind === 'purchases' || kind === 'expenses' ? 'purchase.read' : 'data.read');
     const branchRows = (await db.query<{ id: string; name: string }>('SELECT id,name FROM branches WHERE id=ANY($1::text[])', [branches])).rows;
     const branchNames = new Map(branchRows.map(row => [row.id, row.name]));
     const synchronization = new Map<string, string | null>(branchRows.map(row => [row.id, null]));
@@ -82,7 +119,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       synchronization.set(row.branch_id, row.synchronized instanceof Date ? row.synchronized.toISOString() : row.synchronized ?? null);
     const context: ReportContext = { kind, branchIds: branches, from: q.from ?? null, to: q.to ?? null, filters: { productId: q.productId ?? null, customerId: q.customerId ?? null, supplierId: q.supplierId ?? null, paymentMethod: q.paymentMethod ?? null, sellerId: q.sellerId ?? null }, timeZone: 'America/Bogota', lastSynchronizedAt: Object.fromEntries(synchronization) };
     const amount = zero(); let items: { id: string; [key: string]: unknown }[] = [];
-    let sellerTotals: Record<string, string> | null = null;
+    let customTotals: Record<string, string> | null = null;
     if (kind === 'sales' || kind === 'sellers') {
       const sellerMovements: SellerReportMovement[] = [];
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT id,branch_id,data,occurred_at FROM pos_sales WHERE branch_id=ANY($1::text[])${localRange('occurred_at', q, params)} ORDER BY id`, params)).rows.map(row => ({ ...row, data: saleData(row.data as Record<string, unknown>) }));
@@ -136,7 +173,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       if (kind === 'sellers') {
         const summary = summarizeSellers(sellerMovements); items = summary;
         const sum = (key: 'products' | 'tips' | 'shipping' | 'commissionKnown') => formatted(summary.reduce((total, row) => total + signed(row[key]), 0n));
-        sellerTotals = { products: sum('products'), tips: sum('tips'), shipping: sum('shipping'), commissionKnown: sum('commissionKnown'),
+        customTotals = { products: sum('products'), tips: sum('tips'), shipping: sum('shipping'), commissionKnown: sum('commissionKnown'),
           commissionPending: String(summary.reduce((count, row) => count + row.commissionPending, 0)) };
       }
       items.sort((a, b) => a.id.localeCompare(b.id));
@@ -150,13 +187,17 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     } else if (kind === 'inventory') {
       const rows = (await db.query(`SELECT w.id AS warehouse_id,w.name AS warehouse_name,i.id AS item_id,i.name,i.reference,coalesce(sum(m.quantity),0)::numeric(30,6)::text AS quantity,minimums.minimum::text AS minimum FROM inventory_items i CROSS JOIN (SELECT id,name FROM warehouses WHERE branch_id=ANY($1::text[])) w LEFT JOIN inventory_movements m ON m.item_id=i.id AND m.warehouse_id=w.id LEFT JOIN inventory_minimums minimums ON minimums.warehouse_id=w.id AND minimums.item_id=i.id GROUP BY w.id,w.name,i.id,i.name,i.reference,minimums.minimum ORDER BY w.id,i.id`, [branches])).rows; items = rows.map(row => ({ id: `${row.warehouse_id}:${row.item_id}`, warehouseId: row.warehouse_id, warehouse: row.warehouse_name, itemId: row.item_id, name: row.name, reference: row.reference, quantity: row.quantity, minimum: row.minimum }));
     } else if (kind === 'purchases') {
-      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[])${q.from ? ` AND p.purchased_on >= $${params.push(q.from)}::date` : ''}${q.to ? ` AND p.purchased_on <= $${params.push(q.to)}::date` : ''}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount }));
+      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[]) AND p.warehouse_id IS NOT NULL${purchaseDateRange(q, params)}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount }));
+    } else if (kind === 'expenses') {
+      const summary = await summarizeSupplierExpenses(db, branches, q);
+      items = summary.items;
+      customTotals = summary.totals;
     } else if (kind === 'waste') {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT m.id,m.item_id,w.branch_id,i.name,m.kind,m.quantity::text,m.reason,m.created_at FROM inventory_movements m JOIN warehouses w ON w.id=m.warehouse_id JOIN inventory_items i ON i.id=m.item_id WHERE w.branch_id=ANY($1::text[]) AND m.kind IN ('waste','internal_consumption')${localRange('m.created_at', q, params)}${q.productId ? ` AND m.item_id=$${params.push(q.productId)}` : ''} ORDER BY m.id`, params)).rows; items = rows.map(row => ({ id: row.id, itemId: row.item_id, branchId: row.branch_id, item: row.name, kind: row.kind, quantity: row.quantity, reason: row.reason, occurredAt: row.created_at.toISOString() }));
     } else {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT l.id,l.customer_id,l.sale_id,l.data FROM loyalty_ledger l WHERE (l.data->>'branchId')=ANY($1::text[])${localRange("to_timestamp((l.data->>'occurredAtMs')::double precision / 1000)", q, params)}${q.customerId ? ` AND l.customer_id=$${params.push(q.customerId)}` : ''} ORDER BY l.id`, params)).rows; items = rows.map(row => ({ id: row.id, customerId: row.customer_id, saleId: row.sale_id, ...row.data }));
     }
-    return { context, ...page(items, q), totals: sellerTotals ?? totals(amount), allItems: items, branchNames };
+    return { context, ...page(items, q), totals: customTotals ?? totals(amount), allItems: items, branchNames };
   }
   async function snapshot(req: FastifyRequest, agent = false) {
     const db = await pool.connect();

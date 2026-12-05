@@ -17,7 +17,11 @@ const paging = {
   after: { type: 'string', maxLength: 257 },
   limit: { anyOf: [{ type: 'integer', minimum: 1, maximum: 100 }, { type: 'string', pattern: '^(0*[1-9][0-9]?|0*100)$' }] }
 };
-type Definition = { tool: Tool; path: string; method: 'GET' | 'POST'; action: Action };
+type Definition = { tool: Tool; path: string; method: 'GET' | 'POST'; action: Action; fullOnly?: boolean };
+const { AgentPurchase, SupplierCreate } = agentContract.components.schemas;
+const { previewFingerprint: _previewFingerprint, ...purchaseProperties } = AgentPurchase.properties;
+export const purchasePreviewSchema = { ...AgentPurchase, type: 'object' as const, properties: purchaseProperties };
+export const purchaseConfirmSchema = { ...AgentPurchase, type: 'object' as const, required: [...AgentPurchase.required, 'previewFingerprint'] };
 const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 function read(name: string, description: string, path: string, properties: Record<string, object>, required: string[]): Definition {
   return { tool: { name, description, inputSchema: { type: 'object', additionalProperties: false, properties, required }, annotations: readAnnotations }, path, method: 'GET', action: 'data.read' };
@@ -55,6 +59,37 @@ const definitions: Definition[] = [
     productId: id, customerId: id, supplierId: id, sellerId: id, paymentMethod: { type: 'string', maxLength: 30 }
   }, ['branchId', 'kind']),
   {
+    ...read('nativos_suppliers_list', 'Busca proveedores de una sucursal por nombre o NIT. Recorre nextCursor.', '/api/agent/v1/suppliers',
+      { branchId: id, ...paging, after: id, q: { type: 'string', maxLength: 100 } }, ['branchId']),
+    action: 'purchase.read', fullOnly: true
+  },
+  {
+    tool: {
+      name: 'nativos_supplier_create',
+      description: 'Crea un proveedor en una sucursal autorizada con nombre, NIT y teléfono opcional. Busca primero si ya existe y reutiliza el operationId al reintentar.',
+      inputSchema: { ...SupplierCreate, type: 'object' },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    },
+    path: '/api/agent/v1/suppliers', method: 'POST', action: 'purchase.write'
+  },
+  {
+    tool: {
+      name: 'nativos_purchase_preview',
+      description: 'Valida una factura de proveedor en COP con artículos, gastos o ambos. Para artículos, usa los itemId y las unidades base de nativos_inventory_list. Devuelve errores por línea y totales.',
+      inputSchema: purchasePreviewSchema, annotations: readAnnotations
+    },
+    path: '/api/agent/v1/purchases/preview', method: 'POST', action: 'purchase.write'
+  },
+  {
+    tool: {
+      name: 'nativos_purchase_confirm',
+      description: 'Registra la factura y genera una entrada de inventario por artículo. Envía los mismos argumentos de una vista previa válida, incluido el operationId, junto con el previewFingerprint devuelto.',
+      inputSchema: purchaseConfirmSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+    },
+    path: '/api/agent/v1/purchases', method: 'POST', action: 'purchase.write'
+  },
+  {
     tool: {
       name: 'nativos_product_price_update',
       description: 'Cambia el precio de venta en el catálogo compartido por todas las sucursales. Consulta primero el producto para obtener su versión y precio actuales.',
@@ -77,7 +112,7 @@ export function registerAgentMcp(app: FastifyInstance, pool: Pool) {
     app.post(path, { bodyLimit: 1_100_000 }, async (req, reply) => {
       const actor = await authenticateAgent(pool, req);
       const available = definitions.filter(definition => actor.user.actions.includes(definition.action)
-        && (path !== READ_ONLY_MCP_PATH || definition.method === 'GET'));
+        && (path !== READ_ONLY_MCP_PATH || (definition.method === 'GET' && !definition.fullOnly)));
       const writeInstructions = available.some(definition => definition.method === 'POST')
         ? ' Aplica solo cambios solicitados. Para importar, revisa primero la vista previa y confirma el mismo lote si es válido.' : '';
       // Low-level SDK server preserves the existing versioned JSON Schemas; AJV validates every call.

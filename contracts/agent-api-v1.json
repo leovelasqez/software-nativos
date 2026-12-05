@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Nativos — API de agentes", "version": "1.0.0", "description": "Frontera online revocable para agentes. No expone SQL, costos ni secretos." },
+  "info": { "title": "Nativos — API de agentes", "version": "1.0.0", "description": "Frontera online revocable para agentes. Los costos por línea de factura solo están disponibles en las operaciones con purchase.write." },
   "security": [{ "agentBearer": [] }],
   "components": {
     "securitySchemes": { "agentBearer": { "type": "http", "scheme": "bearer", "bearerFormat": "opaque-agent-token" }, "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "nativos_session" } },
@@ -28,6 +28,68 @@
           "expectedVersion": { "type": "integer", "minimum": 1, "description": "Versión actual obtenida de la consulta de productos." },
           "price": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$", "description": "Nuevo precio de venta en COP. Usa punto para decimales, sin separador de miles." },
           "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+        }
+      },
+      "SupplierCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["branchId", "operationId", "name", "nit"],
+        "properties": {
+          "branchId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" },
+          "operationId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "UUID nuevo. Reutilízalo con los mismos datos al reintentar." },
+          "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+          "nit": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "phone": { "type": "string", "maxLength": 160 }
+        }
+      },
+      "AgentPurchase": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Factura de proveedor con al menos una línea en lines o expenseLines.",
+        "required": ["branchId", "operationId", "supplierId", "invoiceNumber", "purchasedOn", "paymentMethod", "paymentStatus", "currency", "total"],
+        "properties": {
+          "branchId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" },
+          "operationId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "UUID nuevo por compra. Usa el mismo en la vista previa, confirmación y reintentos." },
+          "warehouseId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$", "description": "Bodega de entrada obligatoria para una factura con artículos. Omítela para una factura de gastos." },
+          "supplierId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" },
+          "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Número de factura del proveedor. Conserva prefijos y ceros." },
+          "purchasedOn": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Fecha local de la factura en Colombia (America/Bogota)." },
+          "paymentMethod": { "type": "string", "enum": ["efectivo", "transferencia", "tarjeta", "otro"] },
+          "paymentStatus": { "type": "string", "enum": ["paid", "pending"], "description": "paid para pagada y pending para por pagar." },
+          "currency": { "type": "string", "const": "COP" },
+          "notes": { "type": "string", "maxLength": 500 },
+          "total": { "type": "string", "maxLength": 32, "description": "Total declarado de la factura en COP. Usa punto decimal, hasta seis decimales y sin separador de miles." },
+          "lines": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["itemId", "quantity", "unitPrice", "lineTotal"],
+              "properties": {
+                "itemId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" },
+                "quantity": { "type": "string", "maxLength": 32, "description": "Cantidad positiva en la unidad base del artículo. Usa punto decimal y hasta seis decimales." },
+                "unitPrice": { "type": "string", "maxLength": 32, "description": "Costo positivo en COP por unidad base. Usa punto decimal y hasta seis decimales." },
+                "lineTotal": { "type": "string", "maxLength": 32, "description": "Total de la línea declarado en la factura en COP." }
+              }
+            }
+          },
+          "expenseLines": {
+            "type": "array",
+            "description": "Gastos de la factura, con o sin líneas de artículos. Envía de 1 a 100 líneas en total entre ambas listas.",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["concept", "category", "lineTotal"],
+              "properties": {
+                "concept": { "type": "string", "minLength": 1, "maxLength": 240 },
+                "category": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Categoría de texto libre para el informe de gastos." },
+                "lineTotal": { "type": "string", "maxLength": 32, "description": "Importe positivo del gasto en COP." }
+              }
+            }
+          },
+          "previewFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Fingerprint devuelto por una vista previa válida de los mismos datos." }
         }
       },
       "Page": { "type": "object", "additionalProperties": false, "properties": { "items": { "type": "array", "items": { "type": "object" } }, "nextCursor": { "type": ["string", "null"] } }, "required": ["items", "nextCursor"] },
@@ -73,6 +135,69 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "description": "Producto activo inexistente" },
           "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/api/agent/v1/suppliers": {
+      "get": {
+        "operationId": "agentListSuppliers",
+        "description": "Busca por nombre o NIT dentro de una sucursal. Requiere purchase.read.",
+        "parameters": [
+          { "name": "branchId", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Id" } },
+          { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Id" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Página de proveedores", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Page" } } } },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "agentCreateSupplier",
+        "description": "Crea un proveedor en la sucursal autorizada. Requiere purchase.write.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierCreate" } } } },
+        "responses": {
+          "200": { "description": "Proveedor creado o resultado del reintento" },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/api/agent/v1/purchases/preview": {
+      "post": {
+        "operationId": "agentPreviewPurchase",
+        "description": "Valida una factura COP de compras, gastos o ambos sin guardarla. Requiere purchase.write.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "allOf": [{ "$ref": "#/components/schemas/AgentPurchase" }, { "not": { "required": ["previewFingerprint"] } }]
+        } } } },
+        "responses": {
+          "200": { "description": "Validación de líneas y totales. Incluye previewFingerprint si la factura es válida." },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "Factura duplicada (duplicate_invoice)" }
+        }
+      }
+    },
+    "/api/agent/v1/purchases": {
+      "post": {
+        "operationId": "agentConfirmPurchase",
+        "description": "Registra la factura y genera entradas de inventario por sus artículos. Requiere purchase.write.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "allOf": [{ "$ref": "#/components/schemas/AgentPurchase" }, { "required": ["previewFingerprint"] }]
+        } } } },
+        "responses": {
+          "200": { "description": "Compra registrada o resultado del reintento" },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "Factura duplicada, operación en conflicto o vista previa incompatible" },
+          "422": { "$ref": "#/components/responses/Invalid" }
         }
       }
     },
