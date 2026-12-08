@@ -1,6 +1,6 @@
 # Pruebas de propiedades para correcciones históricas
 
-Se revisaron los 75 commits alcanzables desde las referencias Git del repositorio hasta `713ce5c`, incluidos 31 commits con prefijo `fix`, y los registros de aceptación y auditoría enlazados abajo. Las correcciones sucesivas de una misma regla comparten pruebas cuando corresponden al contrato vigente.
+Se revisaron los 75 commits alcanzables desde las referencias Git del repositorio hasta `713ce5c`, incluidos 31 commits con prefijo `fix`, y los registros de aceptación y auditoría enlazados abajo. El 8-12-2026 se revisaron además los commits posteriores hasta `429f72e`; `6885613` y `429f72e` son reducciones sin corrección de errores. Las correcciones sucesivas de una misma regla comparten pruebas cuando corresponden al contrato vigente.
 
 Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edge ejercitan las funciones compartidas, la API real con una base aislada y la interfaz web con IndexedDB. Se conservan los ejemplos de aceptación que comprueban detalles concretos de una incidencia.
 
@@ -27,6 +27,11 @@ Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edg
 | `e0699e2` | AC-008-02/04/06 · Informes y Excel muestran el detalle histórico de venta y la línea devuelta, con su presentación, cantidad y opciones originales. | [Informes](../tests/integration/reports.test.ts) |
 | `713ce5c` | AC-002-08 y AC-004-13 · Caja descarga intactos los textos e importes importados. Rechaza un resto nuevo imposible de valorar y permite quitar por completo un resto histórico. | [Importación Excel](../tests/integration/excel-import.test.ts), [motor de Caja](../tests/browser-engine-audit.test.ts) |
 | `6711f18` · rendimiento | AC-022-01/03 · Un informe acotado a un día de Bogotá conserva las devoluciones de ventas anteriores. La precarga mantiene los recursos de Caja. | [Informes](../tests/integration/reports.test.ts), [service worker](../tests/service-worker.test.ts) |
+| `98fdc7c` | Herramientas MCP de importación · Todo lote al que le falte un campo obligatorio o que traiga uno desconocido recibe `invalid_arguments` sin registrar importaciones ni movimientos. Antes se publicaban con un esquema vacío. | [MCP](../tests/integration/agent-mcp.test.ts) |
+| `4bdc5ea` | Excel de informes · Encabezados legibles y únicos, sucursales por nombre, contexto sin claves técnicas y filas intactas. La propiedad encontró además que un valor `null` se exportaba como el texto "null" (por ejemplo, el mínimo vacío del informe de inventario); ahora es una celda vacía. | [Excel de informes](../tests/report-workbook.test.ts) |
+| `ad9b46c` · errores 500 | Para cualquier fallo de la base de datos en cualquier ruta, el cliente recibe la respuesta genérica y el log recibe una sola línea `http.internal_error` con el patrón de la ruta, sin la consulta. | [Logs de errores](../tests/error-log.test.ts) |
+| `ad9b46c` · ingreso E2E | `/api/login` acepta 10 intentos por IP y minuto, rechaza los siguientes con `Retry-After` entre 1 y 60 s sin afectar otra IP, y la espera del recorrido de Caja sin internet nunca es menor que la que pide el servidor. | [Límite de ingreso](../tests/login-limit.test.ts) |
+| `cd495a0` · rendimiento | El saldo derivado `inventory_balances` coincide con la suma de movimientos y el historial reciente no omite ni repite filas. | [Saldos de inventario](../tests/integration/inventory-balances.test.ts) |
 
 ## Hallazgos de la revisión integral
 
@@ -61,3 +66,4 @@ Remove-Item Env:NATIVOS_PROPERTY_SEED, Env:NATIVOS_PROPERTY_PATH
 - La reproducción por semilla y ruta ejecutó el caso aislado del comprobante de turno.
 - En una copia temporal, seis propiedades fallaron al reintroducir la comparación estricta de reloj, el remanente histórico imposible de retirar, la reapertura de la última pestaña, la segunda contrapartida, el cómputo de ventas repetidas y el manifiesto sin orden estable.
 - `npm audit` informó los mismos nueve hallazgos al comparar el lockfile de `713ce5c` y el de estas pruebas.
+- 8-12-2026 (Linux, Node 24, PostgreSQL embebido): 102 pruebas de dominio y 77 de 80 de integración pasaron; las tres restantes (incrementos 3 a 5) requieren Windows DPAPI y las ejecuta Verify. Cada propiedad nueva falló al reintroducir su error en una copia local: sin la línea de log, con encabezados técnicos y con el esquema MCP vacío.

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { readFile,writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { loginRetryDelayMs } from './login-limit.ts';
 
 // This regression performs many legitimate logins from one IP; honor the server's limit.
 async function honorLoginLimit(page: Page, submit: () => Promise<void>) {
@@ -8,8 +9,7 @@ async function honorLoginLimit(page: Page, submit: () => Promise<void>) {
   await submit();
   const result=await response;
   if(result.status()!==429){ expect(result.status()).toBe(200); return; }
-  const delay=Math.min(60,Math.max(1,Number(result.headers()['retry-after'])||60))*1000;
-  await page.waitForTimeout(delay);
+  await page.waitForTimeout(loginRetryDelayMs(result.headers()['retry-after']));
   const retry=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/login');
   await submit();
   expect((await retry).status()).toBe(200);

@@ -18,7 +18,8 @@ const workbookLabels: Record<string, string> = {
   lines: 'Detalle de productos', saleCount: 'Número de ventas', refundCount: 'Número de devoluciones',
 };
 const columnLabel = (key: string) => Object.hasOwn(workbookLabels, key) ? workbookLabels[key]! : reportLabel(key);
-const cell = (value: unknown) => typeof value === 'object' ? JSON.stringify(value) : value ?? '';
+// null is an empty cell (e.g. an item without a minimum), not the text "null".
+const cell = (value: unknown) => value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : value;
 
 export function reportWorkbook(context: ReportContext, branches: Map<string, string>,
   items: Record<string, unknown>[], totals: Record<string, string>) {

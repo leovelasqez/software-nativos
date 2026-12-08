@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import fc from 'fast-check';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { startLocalPostgres, freePort } from '../../scripts/local-postgres.ts';
 import { createApp } from '../../src/server/app.ts';
 import { migrate } from '../../src/server/db.ts';
 import { READ_ONLY_MCP_PATH, MCP_PATH } from '../../src/server/agent-mcp.ts';
+import { propertyOptions } from '../property-options.ts';
 
 // SDK 1.32.1's client .d.ts redeclares sessionId with explicit undefined, conflicting
 // with exactOptionalPropertyTypes. Load its real runtime with the minimal transport
@@ -85,6 +87,30 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
       assert.equal((await wide.callTool({ name: 'nativos_inventory_import_confirm', arguments: { previewFingerprint: 'x' } })).isError, true);
       const legacy = await connect(privileged.json().token, MCP_PATH);
       assert.ok((await legacy.listTools()).tools.some(tool => tool.name === 'nativos_inventory_import_confirm'));
+      // Regresión 98fdc7c: las herramientas de importación se publicaban con un esquema vacío y cualquier
+      // argumento llegaba a la API. Para todo lote al que le falte un campo obligatorio o que traiga uno
+      // desconocido, MCP responde invalid_arguments sin registrar nada.
+      const template = { kind: 'inventory', operationId: randomUUID(), branchId: 'centro', reason: 'Ajuste sintético',
+        rows: [{ row: 2, kind: 'entry', itemId: 'mcp-a', warehouseId: 'centro-venta', quantity: '1', unit: 'unit', reason: 'Entrada sintética' }],
+        previewFingerprint: 'a'.repeat(64) };
+      const imports = async () => (await db.pool.query('SELECT count(*) FROM agent_inventory_imports')).rows[0].count;
+      const importsBefore = await imports();
+      await fc.assert(fc.asyncProperty(
+        fc.constantFrom('nativos_inventory_import_preview', 'nativos_inventory_import_confirm'),
+        fc.subarray(['kind', 'operationId', 'branchId', 'reason', 'rows', 'previewFingerprint'] as const),
+        fc.option(fc.tuple(fc.stringMatching(/^[a-zA-Z]{1,12}$/).filter(key => !Object.hasOwn(template, key)), fc.jsonValue()), { nil: null }),
+        async (name, removed, extra) => {
+          const args: Record<string, unknown> = { ...template };
+          if (name.endsWith('preview')) delete args.previewFingerprint;
+          for (const key of removed) delete args[key];
+          if (extra) args[extra[0]] = extra[1];
+          const lacksRequired = removed.some(key => key !== 'previewFingerprint' || name.endsWith('confirm'));
+          fc.pre(lacksRequired || extra !== null);
+          const result = await legacy.callTool({ name, arguments: args });
+          assert.equal(result.isError, true);
+          assert.equal(parse(result).code, 'invalid_arguments');
+        }), propertyOptions(40));
+      assert.equal(await imports(), importsBefore);
       assert.equal((await db.pool.query('SELECT count(*) FROM inventory_movements')).rows[0].count, before);
     });
     await t.test('AC-010-05/07: Bearer obligatorio, origen/host/CSRF protegidos y secretos ausentes', async () => {
