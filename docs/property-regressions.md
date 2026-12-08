@@ -32,6 +32,7 @@ Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edg
 | `ad9b46c` · errores 500 | Para cualquier fallo de la base de datos en cualquier ruta, el cliente recibe la respuesta genérica y el log recibe una sola línea `http.internal_error` con el patrón de la ruta, sin la consulta. | [Logs de errores](../tests/error-log.test.ts) |
 | `ad9b46c` · ingreso E2E | `/api/login` acepta 10 intentos por IP y minuto, rechaza los siguientes con `Retry-After` entre 1 y 60 s sin afectar otra IP, y la espera del recorrido de Caja sin internet nunca es menor que la que pide el servidor. | [Límite de ingreso](../tests/login-limit.test.ts) |
 | `cd495a0` · rendimiento | El saldo derivado `inventory_balances` coincide con la suma de movimientos y el historial reciente no omite ni repite filas. | [Saldos de inventario](../tests/integration/inventory-balances.test.ts) |
+| Revisión de invariantes (8-12) | INV-20 y INV-21 · Ningún cambio de usuarios deja una sucursal sin dueño administrador y ningún pedido v2 se cobra también por la vía v1. El modelo de estados verifica las 21 reglas de [invariantes](invariants.md) tras secuencias aleatorias. | [Contraejemplos](../tests/integration/invariant-counterexamples.test.ts), [modelo de estados](../tests/integration/invariants.test.ts), [dominio](../tests/invariants.test.ts) |
 
 ## Hallazgos de la revisión integral
 

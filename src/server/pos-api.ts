@@ -181,7 +181,8 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
         if (!snap || snap.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, snap.createdAtMs)) throw new ApiError(422, 'snapshot_missing', 'Versión de catálogo desconocida.');
         const history = (await c.query('SELECT data FROM pos_snapshots WHERE id=ANY($1::text[]) AND device_id=$2', [[...new Set(payload.lines.map(l => l.snapshotId))], o.deviceId])).rows.map(r => r.data as Snapshot);
         if (history.some(s => s.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))) throw new ApiError(422, 'snapshot_invalid', 'Versión de línea inválida.');
-        if ((await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1', [payload.orderId])).rowCount) throw new ApiError(409, 'order_already_charged', 'Este pedido ya tiene un cobro confirmado.');
+        // INV-21: a v2 order id is charged only through its own order lines.
+        if ((await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1 UNION ALL SELECT 1 FROM pos_orders_v2 WHERE id=$1', [payload.orderId])).rowCount) throw new ApiError(409, 'order_already_charged', 'Este pedido ya tiene un cobro confirmado.');
         const sale = calculateSale(snap, payload.lines, payload.payment, history);
         const receiptNumber = `${o.branchId}-${o.deviceId}-${device.installation_id}-${o.sequence}`;
         const data = { id: o.operationId, receiptNumber, occurredAtMs: payload.occurredAtMs, actorName: authorization.actorName, branchId: o.branchId, deviceId: o.deviceId, payment: payload.payment, ...sale };

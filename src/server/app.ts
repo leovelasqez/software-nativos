@@ -93,6 +93,10 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
       return run(c, actor);
     });
   }
+  async function branchesWithoutAdmin(c: PoolClient) {
+    return (await c.query<{ id: string }>(`SELECT b.id FROM branches b WHERE NOT EXISTS (SELECT 1 FROM app_users u
+      WHERE u.kind='human' AND u.active AND u.role='owner' AND 'settings.manage'=ANY(u.actions) AND b.id=ANY(u.branch_ids))`)).rows.map(r => r.id);
+  }
   async function validateUser(c: PoolClient, actor: Actor, input: { role: Role; branchIds: string[]; actions: Action[] }) {
     if (input.branchIds.some(id => !actor.user.branch_ids.includes(id))) throw new ApiError(403, 'branch_denied', 'No puedes asignar otra sucursal.');
     const valid = await c.query('SELECT id FROM branches WHERE id=ANY($1::text[])', [input.branchIds]);
@@ -185,11 +189,15 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
       const actions = body.actions ?? (role !== old.role ? defaultActions(role) : old.actions);
       const branchIds = body.branchIds ?? old.branch_ids;
       await validateUser(c, actor, { role, branchIds, actions });
+      const orphanedBefore = new Set(await branchesWithoutAdmin(c));
       const user = (await c.query<UserRow>(`UPDATE app_users SET name=$2,login=$3,password_hash=$4,role=$5,active=$6,branch_ids=$7,actions=$8
         WHERE id=$1 RETURNING *`, [old.id, body.name?.trim() ?? old.name, body.login?.toLowerCase() ?? old.login,
         body.password ? await hashPassword(body.password) : old.password_hash, role, body.active ?? old.active, branchIds, actions])).rows[0]!;
       if (!(await c.query("SELECT 1 FROM app_users WHERE active AND kind='human' AND role='owner' AND 'settings.manage'=ANY(actions)")).rowCount)
         throw new ApiError(409, 'last_admin', 'Debe quedar al menos un dueño activo con administración.');
+      // INV-20: a branch is only visible to the owners listed on it; losing its last one leaves it unmanageable.
+      if ((await branchesWithoutAdmin(c)).some(id => !orphanedBefore.has(id)))
+        throw new ApiError(409, 'branch_without_admin', 'Cada sucursal debe conservar al menos un dueño activo con administración.');
       await c.query('DELETE FROM sessions WHERE user_id=$1', [user.id]);
       await audit(c, actor, 'user.updated', body.reason, { before: publicUser(old), after: publicUser(user), passwordChanged: Boolean(body.password) },
         null, [...new Set([...old.branch_ids, ...user.branch_ids])]);

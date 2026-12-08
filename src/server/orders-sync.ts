@@ -20,6 +20,8 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
   const orderId=payload.kind==='order.save'?payload.order.id:'orderId'in payload?payload.orderId:null;
   const row=orderId?(await c.query('SELECT * FROM pos_orders_v2 WHERE id=$1',[orderId])).rows[0]:null;
   if(row&&(row.device_id!==o.deviceId||row.actor_id!==o.actorId))throw new ApiError(403,'scope_denied','El pedido pertenece a otro equipo o usuario.');
+  // INV-21: a new v2 order cannot reuse the id of an order already charged by a v1 operation.
+  if(!row&&payload.kind==='order.save'&&(await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1',[orderId])).rowCount)throw new ApiError(409,'order_already_charged','Este pedido ya tiene un cobro confirmado.');
   const order=row?.data as OrderV2|null;
   if(['sale.split','sale.refund'].includes(payload.kind)){
     const shift=(await c.query('SELECT * FROM pos_shifts WHERE id=$1 AND device_id=$2 AND actor_id=$3 AND (installation_id=$4 OR $4=ANY(resumed_installations)) AND closed_at IS NULL',[payload.shiftId,o.deviceId,o.actorId,installationId])).rows[0];
