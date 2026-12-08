@@ -26,6 +26,7 @@ import type { Actor, UserRow } from './db.ts';
 import { ApiError, authenticate, requireAccess, requireAdmin, notFound,
   hashPassword, verifyPassword, matchesSetupToken, newSession, SESSION_MS } from './security.ts';
 import { routeSchema } from './api-contract.ts';
+import { internalErrorLog } from './error-log.ts';
 
 interface UserInput { name: string; login: string; password: string; role: Role; branchIds: string[]; actions?: Action[]; active?: boolean; reason: string }
 interface ResourceInput { name: string; reason: string; active: boolean; isDefault: boolean; printerModel: string | null }
@@ -74,6 +75,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
     if (e.code === '23503' || e.code === '23514') return reply.code(400).send({ code: 'invalid_reference', message: 'Revisa las referencias y los permisos.' });
     if (e.statusCode === 429) return reply.code(429).send({ code: 'rate_limited', message: 'Demasiados intentos. Espera un minuto.' });
     if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ code: 'invalid_request', message: 'Solicitud inválida.' });
+    console.error(internalErrorLog(error, _req));
     return reply.code(500).send({ code: 'internal_error', message: 'No se pudo completar la operación. Intenta de nuevo.' });
   });
   function sessionCookie(reply: FastifyReply, token: string) {
