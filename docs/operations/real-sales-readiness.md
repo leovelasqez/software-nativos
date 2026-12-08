@@ -50,8 +50,8 @@ Después de comprobar GO-01, GO-02, GO-04 y GO-05, el dueño debe autorizar expr
 | Puerta | Fecha/hora America/Bogota | Evidencia o referencia | Validó | Resultado / observaciones |
 | --- | --- | --- | --- | --- |
 | GO-01 |  |  |  |  |
-| GO-02 | 18-09-2026 | `docs/evidence/go-02-pilot-validation-2026-09-18.md` | Dueño | Completada: prueba correcta con un producto y un insumo. La carga completa queda como trabajo progresivo, no como puerta. La plantilla del 17-09 continúa disponible como referencia. |
+| GO-02 | 18-09-2026 | [go-02-pilot-validation-2026-09-18.md](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/go-02-pilot-validation-2026-09-18.md) | Dueño | Completada: prueba correcta con un producto y un insumo. La carga completa queda como trabajo progresivo, no como puerta. La plantilla del 17-09 continúa disponible como referencia. |
 | GO-03 | 18-09-2026 | Instrucción expresa del dueño | Dueño | Descartada; no es puerta operativa ni de lanzamiento. |
-| GO-04 | 18-09-2026 | `docs/evidence/railway-deployment-2026-09-18.md` | Verificación técnica | Parcial: web/PostgreSQL saludables y PITR habilitado; restauración, parámetros y responsable pendientes. |
+| GO-04 | 18-09-2026 | [railway-deployment-2026-09-18.md](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/railway-deployment-2026-09-18.md) | Verificación técnica | Parcial: web/PostgreSQL saludables y PITR habilitado; restauración, parámetros y responsable pendientes. |
 | GO-05 |  |  |  |  |
 | GO-06 |  |  |  |  |

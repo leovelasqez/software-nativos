@@ -6,6 +6,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import fc from 'fast-check';
 import { propertyOptions } from '../property-options.ts';
 import contract from '../../contracts/foundation-api-v1.json' with { type: 'json' };
+import { dereference } from '../../src/contract-ref.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
@@ -22,7 +23,7 @@ test('Incremento 1 — PostgreSQL real, API y persistencia', { timeout: 180_000 
   let addressCounter = 1;
   const ajv = new Ajv2020({ strict: false });
   const responseValidators = new Map<string, ReturnType<typeof ajv.compile>>();
-  const paths = contract.paths as unknown as Record<string, Record<string, { responses: Record<string, { content: { 'application/json': { schema: object } } }> }>>;
+  const paths = dereference(contract.paths, contract) as unknown as Record<string, Record<string, { responses: Record<string, { content: { 'application/json': { schema: object } } }> }>>;
   for (const [path, methods] of Object.entries(paths)) {
     for (const [method, op] of Object.entries(methods)) {
       for (const [status, response] of Object.entries(op.responses)) {

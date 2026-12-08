@@ -50,211 +50,31 @@
             }
           },
           "400": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "422": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "426": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "429": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "500": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -312,22 +132,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "signed": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "document": {
-                          "type": "string",
-                          "maxLength": 10000
-                        },
-                        "signature": {
-                          "type": "string",
-                          "maxLength": 200
-                        }
-                      },
-                      "required": [
-                        "document",
-                        "signature"
-                      ]
+                      "$ref": "#/components/schemas/signed"
                     },
                     "snapshot": {
                       "type": "object",
@@ -358,15 +163,7 @@
                           "minimum": 0
                         },
                         "serverOperationId": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
+                          "$ref": "#/components/schemas/serverOperationId"
                         },
                         "products": {
                           "type": "array",
@@ -525,85 +322,7 @@
                                 "type": "array",
                                 "maxItems": 100,
                                 "items": {
-                                  "type": "object",
-                                  "additionalProperties": false,
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                                    },
-                                    "itemId": {
-                                      "type": "string",
-                                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                                    },
-                                    "quantity": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "unit": {
-                                      "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 40
-                                    },
-                                    "conversion": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "additionalProperties": false,
-                                          "properties": {
-                                            "factor": {
-                                              "type": "string",
-                                              "pattern": "^((0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?)?$"
-                                            },
-                                            "source": {
-                                              "type": "string",
-                                              "maxLength": 160
-                                            }
-                                          },
-                                          "required": [
-                                            "factor",
-                                            "source"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "kind": {
-                                      "enum": [
-                                        "ingredient",
-                                        "packaging"
-                                      ]
-                                    },
-                                    "baseQuantity": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^(0|[1-9][0-9]{0,23})(\\.[0-9]{1,6})?$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "itemId",
-                                    "quantity",
-                                    "unit",
-                                    "conversion",
-                                    "kind",
-                                    "baseQuantity"
-                                  ]
+                                  "$ref": "#/components/schemas/recipeLine"
                                 }
                               },
                               "options": {
@@ -630,107 +349,13 @@
                                       ]
                                     },
                                     "replacesLineId": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
+                                      "$ref": "#/components/schemas/replacesLineId"
                                     },
                                     "price": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
+                                      "$ref": "#/components/schemas/price"
                                     },
                                     "line": {
-                                      "type": "object",
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "id": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                                        },
-                                        "itemId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                                        },
-                                        "quantity": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string",
-                                              "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "unit": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 40
-                                        },
-                                        "conversion": {
-                                          "anyOf": [
-                                            {
-                                              "type": "object",
-                                              "additionalProperties": false,
-                                              "properties": {
-                                                "factor": {
-                                                  "type": "string",
-                                                  "pattern": "^((0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?)?$"
-                                                },
-                                                "source": {
-                                                  "type": "string",
-                                                  "maxLength": 160
-                                                }
-                                              },
-                                              "required": [
-                                                "factor",
-                                                "source"
-                                              ]
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "kind": {
-                                          "enum": [
-                                            "ingredient",
-                                            "packaging"
-                                          ]
-                                        },
-                                        "baseQuantity": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string",
-                                              "pattern": "^(0|[1-9][0-9]{0,23})(\\.[0-9]{1,6})?$"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        }
-                                      },
-                                      "required": [
-                                        "id",
-                                        "itemId",
-                                        "quantity",
-                                        "unit",
-                                        "conversion",
-                                        "kind",
-                                        "baseQuantity"
-                                      ]
+                                      "$ref": "#/components/schemas/recipeLine"
                                     }
                                   },
                                   "required": [
@@ -967,211 +592,31 @@
             }
           },
           "400": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "422": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "426": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "429": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "500": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -1189,22 +634,7 @@
                   "previous": {
                     "anyOf": [
                       {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "document": {
-                            "type": "string",
-                            "maxLength": 10000
-                          },
-                          "signature": {
-                            "type": "string",
-                            "maxLength": 200
-                          }
-                        },
-                        "required": [
-                          "document",
-                          "signature"
-                        ]
+                        "$ref": "#/components/schemas/signed"
                       },
                       {
                         "type": "null"
@@ -1242,68 +672,7 @@
                       "const": "accepted"
                     },
                     "receipt": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "version",
-                        "operationId",
-                        "deviceId",
-                        "branchId",
-                        "actorId",
-                        "sequence",
-                        "previousOperationId",
-                        "payloadHash",
-                        "payloadVersion"
-                      ],
-                      "properties": {
-                        "version": {
-                          "const": 1
-                        },
-                        "operationId": {
-                          "type": "string",
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                        },
-                        "deviceId": {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        "branchId": {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        "actorId": {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        "sequence": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 9007199254740991
-                        },
-                        "previousOperationId": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "payloadHash": {
-                          "type": "string",
-                          "pattern": "^[0-9a-f]{64}$"
-                        },
-                        "payloadVersion": {
-                          "enum": [
-                            1,
-                            2,
-                            3,
-                            4
-                          ]
-                        }
-                      }
+                      "$ref": "#/components/schemas/operation"
                     },
                     "reviewRequired": {
                       "type": "boolean"
@@ -1319,211 +688,31 @@
             }
           },
           "400": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "422": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "426": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "429": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "500": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -1535,90 +724,14 @@
                 "additionalProperties": false,
                 "properties": {
                   "operation": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "version",
-                      "operationId",
-                      "deviceId",
-                      "branchId",
-                      "actorId",
-                      "sequence",
-                      "previousOperationId",
-                      "payloadHash",
-                      "payloadVersion"
-                    ],
-                    "properties": {
-                      "version": {
-                        "const": 1
-                      },
-                      "operationId": {
-                        "type": "string",
-                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                      },
-                      "deviceId": {
-                        "type": "string",
-                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                      },
-                      "branchId": {
-                        "type": "string",
-                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                      },
-                      "actorId": {
-                        "type": "string",
-                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                      },
-                      "sequence": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 9007199254740991
-                      },
-                      "previousOperationId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "payloadHash": {
-                        "type": "string",
-                        "pattern": "^[0-9a-f]{64}$"
-                      },
-                      "payloadVersion": {
-                        "enum": [
-                          1,
-                          2,
-                          3,
-                          4
-                        ]
-                      }
-                    }
+                    "$ref": "#/components/schemas/operation"
                   },
                   "payload": {
                     "type": "string",
                     "maxLength": 1000000
                   },
                   "signed": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "document": {
-                        "type": "string",
-                        "maxLength": 10000
-                      },
-                      "signature": {
-                        "type": "string",
-                        "maxLength": 200
-                      }
-                    },
-                    "required": [
-                      "document",
-                      "signature"
-                    ]
+                    "$ref": "#/components/schemas/signed"
                   }
                 },
                 "required": [
@@ -1673,15 +786,7 @@
                       }
                     },
                     "nextCursor": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "$ref": "#/components/schemas/replacesLineId"
                     }
                   },
                   "required": [
@@ -1693,211 +798,31 @@
             }
           },
           "400": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "422": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "426": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "429": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "500": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           }
         }
       }
@@ -1927,211 +852,31 @@
             }
           },
           "400": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "422": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "426": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "429": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "500": {
-            "description": "Resultado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -2161,6 +906,215 @@
             }
           }
         }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "error": {
+        "description": "Error controlado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "recipeLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/price"
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "conversion": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "factor": {
+                    "type": "string",
+                    "pattern": "^((0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?)?$"
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 160
+                  }
+                },
+                "required": [
+                  "factor",
+                  "source"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "ingredient",
+              "packaging"
+            ]
+          },
+          "baseQuantity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,23})(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "quantity",
+          "unit",
+          "conversion",
+          "kind",
+          "baseQuantity"
+        ]
+      },
+      "operation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "operationId",
+          "deviceId",
+          "branchId",
+          "actorId",
+          "sequence",
+          "previousOperationId",
+          "payloadHash",
+          "payloadVersion"
+        ],
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "operationId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "actorId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "previousOperationId": {
+            "$ref": "#/components/schemas/serverOperationId"
+          },
+          "payloadHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "payloadVersion": {
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      },
+      "signed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "document",
+          "signature"
+        ]
+      },
+      "serverOperationId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "replacesLineId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "price": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     }
   }

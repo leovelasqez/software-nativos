@@ -9,6 +9,7 @@ import fc from 'fast-check';
 import { propertyOptions } from '../property-options.ts';
 import contract from '../../contracts/catalog-inventory-v1.json' with { type: 'json' };
 import lifecycleContract from '../../contracts/catalog-lifecycle-v1.json' with { type: 'json' };
+import { dereference } from '../../src/contract-ref.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
@@ -18,15 +19,11 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
   let db = await startLocalPostgres(directory, { password: dbPassword });
   let app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4310' });
   let owner = ''; let manager = ''; let cashier = ''; let warehouse = ''; let productId = ''; let finishedId = ''; let rawId = ''; let milkId = ''; let moveId = '';
-  type ResponseDefinition = { content: { 'application/json': { schema: object } } } | { $ref: string };
-  type ContractDocument = { paths: Record<string, Record<string, { responses: Record<string, ResponseDefinition> }>>; components?: { responses?: Record<string, { content: { 'application/json': { schema: object } } }> } };
-  const documents = [contract, lifecycleContract] as unknown as ContractDocument[];
-  const contractPaths = Object.assign({}, ...documents.map(document => document.paths)) as ContractDocument['paths'];
+  const documents = [contract, lifecycleContract].map(document => dereference(document.paths, document)) as unknown as Record<string, Record<string, { responses: Record<string, { content: { 'application/json': { schema: object } } }> }>>[];
+  const contractPaths = Object.assign({}, ...documents) as (typeof documents)[number];
   const ajv = new Ajv2020({ strict: false }); const validators = new Map<string, ReturnType<typeof ajv.compile>>();
-  for (const document of documents) for (const [path, methods] of Object.entries(document.paths)) for (const [method, op] of Object.entries(methods)) for (const [status, response] of Object.entries(op.responses)) {
-    const resolved = '$ref' in response ? document.components?.responses?.[response.$ref.split('/').at(-1)!] : response;
-    if (resolved) validators.set(`${method} ${path} ${status}`, ajv.compile(resolved.content['application/json'].schema));
-  }
+  for (const paths of documents) for (const [path, methods] of Object.entries(paths)) for (const [method, op] of Object.entries(methods)) for (const [status, response] of Object.entries(op.responses))
+    validators.set(`${method} ${path} ${status}`, ajv.compile(response.content['application/json'].schema));
   const req = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object, cookie = owner) => {
     const r = await app.inject({ method, url, ...(payload ? { payload } : {}), headers: { host: '127.0.0.1:4310', 'x-nativos-request': '1', cookie } });
     const requestPath = url.split('?')[0]!; const path = Object.keys(contractPaths).find(p => p === requestPath) ?? Object.keys(contractPaths).find(p => new RegExp('^' + p.replaceAll(/\{[^}]+\}/g, '[^/]+') + '$').test(requestPath));

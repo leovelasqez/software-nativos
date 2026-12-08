@@ -22,7 +22,7 @@ npm.cmd run check
 npm.cmd run test:e2e
 ```
 
-La [trazabilidad de pruebas de propiedades](docs/evidence/property-regressions.md) vincula las correcciones históricas con sus pruebas de dominio, API e interfaz y explica cómo repetir un contraejemplo.
+La [trazabilidad de pruebas de propiedades](docs/property-regressions.md) vincula las correcciones históricas con sus pruebas de dominio, API e interfaz y explica cómo repetir un contraejemplo.
 
 El [registro de casos de aceptación](contracts/acceptance-cases.json) y el [inventario de estados](docs/state-machines.json) forman parte de `check`.
 
@@ -32,7 +32,7 @@ El [registro de casos de aceptación](contracts/acceptance-cases.json) y el [inv
 - [Validar ventas reales y recuperación](docs/operations/real-sales-readiness.md).
 - [Verificar impresoras y cajones](docs/operations/hardware-acceptance.md).
 - [Conectar y administrar agentes de IA](docs/operations/agent-connections.md) y [previsualizar reportes de WhatsApp](docs/operations/whatsapp.md).
-- [Consultar la evidencia de verificación y publicación](docs/evidence/).
+- [Consultar la evidencia histórica de verificación y publicación](https://github.com/leovelasqez/software-nativos/tree/cd495a0/docs/evidence) (retirada del repositorio el 8-12-2026; se conserva en el historial Git).
 
 Los archivos del negocio están en `../datos/` y los resultados en `../entregables/`. [Índice de la carpeta de trabajo](../README.md).
 

@@ -8,7 +8,7 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { Order, Payment } from '../pos-domain.ts';
 import localContract from '../../contracts/pos-local-v1.schema.json' with { type: 'json' };
 import { routeSchema } from '../server/api-contract.ts';
-import ordersContract from '../../contracts/orders-v3.schema.json' with { type: 'json' };
+import { schemaV3 as ordersContract } from '../orders-contract.ts';
 import customersContract from '../../contracts/customers-v1.schema.json' with { type: 'json' };
 import type { CommandEvent } from '../orders-domain.ts';
 import { PosEngine } from './engine.ts';

@@ -39,188 +39,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": []
@@ -237,208 +77,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "actorId": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "actorId"
-                  ]
+                  "$ref": "#/components/schemas/setupResult"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -505,208 +171,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "actorId": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "actorId"
-                  ]
+                  "$ref": "#/components/schemas/setupResult"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -779,188 +271,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -1007,106 +339,12 @@
                   "additionalProperties": false,
                   "properties": {
                     "user": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 2,
-                          "maxLength": 100,
-                          "pattern": "\\S.*\\S"
-                        },
-                        "login": {
-                          "type": "string",
-                          "minLength": 3,
-                          "maxLength": 64,
-                          "pattern": "^[a-zA-Z0-9_.-]+$"
-                        },
-                        "role": {
-                          "enum": [
-                            "owner",
-                            "manager",
-                            "cashier"
-                          ]
-                        },
-                        "active": {
-                          "type": "boolean"
-                        },
-                        "branchIds": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 100,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          }
-                        },
-                        "actions": {
-                          "type": "array",
-                          "uniqueItems": true,
-                          "items": {
-                            "enum": [
-                              "data.read",
-                              "order.write",
-                              "sale.discount",
-                              "sale.cancel",
-                              "sale.charge",
-                              "shift.open",
-                              "shift.close",
-                              "product.create",
-                              "recipe.create",
-                              "customer.create",
-                              "loyalty.enroll",
-                              "loyalty.redeem",
-                              "purchase.read",
-                              "purchase.write",
-                              "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                              "cost.write",
-                              "loyalty.adjust",
-                              "settings.manage"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "login",
-                        "role",
-                        "active",
-                        "branchIds",
-                        "actions"
-                      ]
+                      "$ref": "#/components/schemas/user"
                     },
                     "branches": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 2,
-                            "maxLength": 100,
-                            "pattern": "\\S.*\\S"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ]
+                        "$ref": "#/components/schemas/branch"
                       }
                     },
                     "deviceId": {
@@ -1124,188 +362,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": []
@@ -1332,84 +410,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 2,
-                            "maxLength": 100,
-                            "pattern": "\\S.*\\S"
-                          },
-                          "login": {
-                            "type": "string",
-                            "minLength": 3,
-                            "maxLength": 64,
-                            "pattern": "^[a-zA-Z0-9_.-]+$"
-                          },
-                          "role": {
-                            "enum": [
-                              "owner",
-                              "manager",
-                              "cashier"
-                            ]
-                          },
-                          "active": {
-                            "type": "boolean"
-                          },
-                          "branchIds": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 100,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                            }
-                          },
-                          "actions": {
-                            "type": "array",
-                            "uniqueItems": true,
-                            "items": {
-                              "enum": [
-                                "data.read",
-                                "order.write",
-                                "sale.discount",
-                                "sale.cancel",
-                                "sale.charge",
-                                "shift.open",
-                                "shift.close",
-                                "product.create",
-                                "recipe.create",
-                                "customer.create",
-                                "loyalty.enroll",
-                                "loyalty.redeem",
-                                "purchase.read",
-                                "purchase.write",
-                                "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                                "cost.write",
-                                "loyalty.adjust",
-                                "settings.manage"
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "login",
-                          "role",
-                          "active",
-                          "branchIds",
-                          "actions"
-                        ]
+                        "$ref": "#/components/schemas/user"
                       }
                     }
                   },
@@ -1421,188 +422,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": []
@@ -1621,271 +462,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "login": {
-                      "type": "string",
-                      "minLength": 3,
-                      "maxLength": 64,
-                      "pattern": "^[a-zA-Z0-9_.-]+$"
-                    },
-                    "role": {
-                      "enum": [
-                        "owner",
-                        "manager",
-                        "cashier"
-                      ]
-                    },
-                    "active": {
-                      "type": "boolean"
-                    },
-                    "branchIds": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 100,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                      }
-                    },
-                    "actions": {
-                      "type": "array",
-                      "uniqueItems": true,
-                      "items": {
-                        "enum": [
-                          "data.read",
-                          "order.write",
-                          "sale.discount",
-                          "sale.cancel",
-                          "sale.charge",
-                          "shift.open",
-                          "shift.close",
-                          "product.create",
-                          "recipe.create",
-                          "customer.create",
-                          "loyalty.enroll",
-                          "loyalty.redeem",
-                          "purchase.read",
-                          "purchase.write",
-                          "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                          "cost.write",
-                          "loyalty.adjust",
-                          "settings.manage"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name",
-                    "login",
-                    "role",
-                    "active",
-                    "branchIds",
-                    "actions"
-                  ]
+                  "$ref": "#/components/schemas/user"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -1921,43 +525,10 @@
                     ]
                   },
                   "branchIds": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    }
+                    "$ref": "#/components/schemas/branchIds"
                   },
                   "actions": {
-                    "type": "array",
-                    "uniqueItems": true,
-                    "items": {
-                      "enum": [
-                        "data.read",
-                        "order.write",
-                        "sale.discount",
-                        "sale.cancel",
-                        "sale.charge",
-                        "shift.open",
-                        "shift.close",
-                        "product.create",
-                        "recipe.create",
-                        "customer.create",
-                        "loyalty.enroll",
-                        "loyalty.redeem",
-                        "purchase.read",
-                        "purchase.write",
-                        "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                        "cost.write",
-                        "loyalty.adjust",
-                        "settings.manage"
-                      ]
-                    }
+                    "$ref": "#/components/schemas/actions"
                   },
                   "reason": {
                     "type": "string",
@@ -2005,271 +576,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "login": {
-                      "type": "string",
-                      "minLength": 3,
-                      "maxLength": 64,
-                      "pattern": "^[a-zA-Z0-9_.-]+$"
-                    },
-                    "role": {
-                      "enum": [
-                        "owner",
-                        "manager",
-                        "cashier"
-                      ]
-                    },
-                    "active": {
-                      "type": "boolean"
-                    },
-                    "branchIds": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 100,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                      }
-                    },
-                    "actions": {
-                      "type": "array",
-                      "uniqueItems": true,
-                      "items": {
-                        "enum": [
-                          "data.read",
-                          "order.write",
-                          "sale.discount",
-                          "sale.cancel",
-                          "sale.charge",
-                          "shift.open",
-                          "shift.close",
-                          "product.create",
-                          "recipe.create",
-                          "customer.create",
-                          "loyalty.enroll",
-                          "loyalty.redeem",
-                          "purchase.read",
-                          "purchase.write",
-                          "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                          "cost.write",
-                          "loyalty.adjust",
-                          "settings.manage"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name",
-                    "login",
-                    "role",
-                    "active",
-                    "branchIds",
-                    "actions"
-                  ]
+                  "$ref": "#/components/schemas/user"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -2305,43 +639,10 @@
                     ]
                   },
                   "branchIds": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    }
+                    "$ref": "#/components/schemas/branchIds"
                   },
                   "actions": {
-                    "type": "array",
-                    "uniqueItems": true,
-                    "items": {
-                      "enum": [
-                        "data.read",
-                        "order.write",
-                        "sale.discount",
-                        "sale.cancel",
-                        "sale.charge",
-                        "shift.open",
-                        "shift.close",
-                        "product.create",
-                        "recipe.create",
-                        "customer.create",
-                        "loyalty.enroll",
-                        "loyalty.redeem",
-                        "purchase.read",
-                        "purchase.write",
-                        "inventory.manage",
-                              "sale.refund",
-                              "cash.movement",
-                              "cost.read",
-                        "cost.write",
-                        "loyalty.adjust",
-                        "settings.manage"
-                      ]
-                    }
+                    "$ref": "#/components/schemas/actions"
                   },
                   "reason": {
                     "type": "string",
@@ -2402,24 +703,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 2,
-                            "maxLength": 100,
-                            "pattern": "\\S.*\\S"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ]
+                        "$ref": "#/components/schemas/branch"
                       }
                     }
                   },
@@ -2431,188 +715,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": []
@@ -2631,211 +755,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name"
-                  ]
+                  "$ref": "#/components/schemas/branch"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -2843,26 +790,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
-                },
-                "required": [
-                  "name",
-                  "reason"
-                ]
+                "$ref": "#/components/schemas/namedChange"
               }
             }
           }
@@ -2898,95 +826,18 @@
                   "additionalProperties": false,
                   "properties": {
                     "branch": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 2,
-                          "maxLength": 100,
-                          "pattern": "\\S.*\\S"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name"
-                      ]
+                      "$ref": "#/components/schemas/branch"
                     },
                     "warehouses": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "branchId": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 2,
-                            "maxLength": 100,
-                            "pattern": "\\S.*\\S"
-                          },
-                          "isDefault": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "branchId",
-                          "name",
-                          "isDefault"
-                        ]
+                        "$ref": "#/components/schemas/warehouse"
                       }
                     },
                     "devices": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "branchId": {
-                            "type": "string",
-                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 2,
-                            "maxLength": 100,
-                            "pattern": "\\S.*\\S"
-                          },
-                          "active": {
-                            "type": "boolean"
-                          },
-                          "printerModel": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "maxLength": 100
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "branchId",
-                          "name",
-                          "active",
-                          "printerModel"
-                        ]
+                        "$ref": "#/components/schemas/device"
                       }
                     }
                   },
@@ -3000,188 +851,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": [
@@ -3210,211 +901,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name"
-                  ]
+                  "$ref": "#/components/schemas/branch"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -3422,26 +936,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
-                },
-                "required": [
-                  "name",
-                  "reason"
-                ]
+                "$ref": "#/components/schemas/namedChange"
               }
             }
           }
@@ -3482,220 +977,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "branchId": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "isDefault": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "branchId",
-                    "name",
-                    "isDefault"
-                  ]
+                  "$ref": "#/components/schemas/warehouse"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -3706,21 +1015,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "isDefault": {
-                    "type": "boolean"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
+                  "$ref": "#/components/schemas/warehouseFields"
                 },
                 "required": [
                   "name",
@@ -3767,220 +1062,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "branchId": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "isDefault": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "branchId",
-                    "name",
-                    "isDefault"
-                  ]
+                  "$ref": "#/components/schemas/warehouse"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -3991,21 +1100,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "isDefault": {
-                    "type": "boolean"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
+                  "$ref": "#/components/schemas/warehouseFields"
                 },
                 "required": [
                   "reason"
@@ -4059,228 +1154,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "branchId": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "active": {
-                      "type": "boolean"
-                    },
-                    "printerModel": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "maxLength": 100
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "branchId",
-                    "name",
-                    "active",
-                    "printerModel"
-                  ]
+                  "$ref": "#/components/schemas/device"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -4291,28 +1192,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "active": {
-                    "type": "boolean"
-                  },
-                  "printerModel": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "maxLength": 100
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
+                  "$ref": "#/components/schemas/deviceFields"
                 },
                 "required": [
                   "name",
@@ -4360,228 +1240,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "branchId": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 100,
-                      "pattern": "\\S.*\\S"
-                    },
-                    "active": {
-                      "type": "boolean"
-                    },
-                    "printerModel": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "maxLength": 100
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "branchId",
-                    "name",
-                    "active",
-                    "printerModel"
-                  ]
+                  "$ref": "#/components/schemas/device"
                 }
               }
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "requestBody": {
@@ -4592,28 +1278,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "pattern": "\\S.*\\S"
-                  },
-                  "active": {
-                    "type": "boolean"
-                  },
-                  "printerModel": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "maxLength": 100
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500,
-                    "pattern": ".*\\S.*"
-                  }
+                  "$ref": "#/components/schemas/deviceFields"
                 },
                 "required": [
                   "reason"
@@ -4751,188 +1416,28 @@
             }
           },
           "400": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "401": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "403": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "404": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "409": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error controlado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
           },
           "413": {
-            "description": "Cuerpo demasiado grande",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/error"
+          },
+          "429": {
+            "$ref": "#/components/responses/error"
+          },
+          "500": {
+            "$ref": "#/components/responses/error"
           }
         },
         "parameters": [
@@ -4973,6 +1478,285 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "nativos_session"
+      }
+    },
+    "responses": {
+      "error": {
+        "description": "Error controlado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "user": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "pattern": "\\S.*\\S"
+          },
+          "login": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9_.-]+$"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "manager",
+              "cashier"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "branchIds": {
+            "$ref": "#/components/schemas/branchIds"
+          },
+          "actions": {
+            "$ref": "#/components/schemas/actions"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "login",
+          "role",
+          "active",
+          "branchIds",
+          "actions"
+        ]
+      },
+      "branch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "pattern": "\\S.*\\S"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "pattern": "\\S.*\\S"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "printerModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "id",
+          "branchId",
+          "name",
+          "active",
+          "printerModel"
+        ]
+      },
+      "actions": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "enum": [
+            "data.read",
+            "order.write",
+            "sale.discount",
+            "sale.cancel",
+            "sale.charge",
+            "shift.open",
+            "shift.close",
+            "product.create",
+            "recipe.create",
+            "customer.create",
+            "loyalty.enroll",
+            "loyalty.redeem",
+            "purchase.read",
+            "purchase.write",
+            "inventory.manage",
+            "sale.refund",
+            "cash.movement",
+            "cost.read",
+            "cost.write",
+            "loyalty.adjust",
+            "settings.manage"
+          ]
+        }
+      },
+      "warehouse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "pattern": "\\S.*\\S"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "branchId",
+          "name",
+          "isDefault"
+        ]
+      },
+      "deviceFields": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "\\S.*\\S"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "printerModel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500,
+          "pattern": ".*\\S.*"
+        }
+      },
+      "namedChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "pattern": "\\S.*\\S"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "pattern": ".*\\S.*"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ]
+      },
+      "branchIds": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 100,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+        }
+      },
+      "setupResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ok",
+          "actorId"
+        ]
+      },
+      "warehouseFields": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "\\S.*\\S"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500,
+          "pattern": ".*\\S.*"
+        }
       }
     }
   }

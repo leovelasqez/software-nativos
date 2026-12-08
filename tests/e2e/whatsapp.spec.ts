@@ -28,7 +28,7 @@ test('AC-009-08/11 — WhatsApp dueño, enlace/login, Excel y temas/móvil sin e
     expect((await db.pool.query('SELECT state FROM notification_intents WHERE id=$1',[first.id])).rows[0].state).toBe('pending');
     expect((await db.pool.query('SELECT count(*) FROM notification_attempts')).rows[0].count).toBe('0');
     const download=page.waitForEvent('download');await page.getByRole('button',{name:'Descargar Excel del reporte'}).click();expect((await download).suggestedFilename()).toMatch(/nativos-whatsapp-2026-10-15\.xlsx/);
-    const output=resolve('docs/evidence/whatsapp-2026-10-15');await mkdir(output,{recursive:true});
+    const output=resolve('test-results/whatsapp');await mkdir(output,{recursive:true});
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:1000});
       for(const dark of [false,true]) {

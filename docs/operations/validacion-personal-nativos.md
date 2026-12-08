@@ -1,6 +1,6 @@
 # Validación operativa con el personal de Nativos
 
-Fecha de preparación: 25-09-2026. Estado: **plan con ejecución posterior en navegador; hay fallos y cobertura parcial**. Consultar [resultados reales y evidencias del 25-09-2026](../evidence/validacion-navegador-2026-09-25.md). Los criterios de este documento son el alcance previsto; no todos quedaron aprobados.
+Fecha de preparación: 25-09-2026. Estado: **plan con ejecución posterior en navegador; hay fallos y cobertura parcial**. Consultar [resultados reales y evidencias del 25-09-2026](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/validacion-navegador-2026-09-25.md). Los criterios de este documento son el alcance previsto; no todos quedaron aprobados.
 
 Objetivo: comprobar que el personal puede completar su jornada y que cada operación concilia entre Caja, inventario, clientes y Administración. Una pantalla que abre o un botón que responde no bastan para aprobar un flujo.
 
@@ -372,7 +372,7 @@ En los recorridos, verificar teclado, legibilidad, formularios, tema claro/oscur
 
 ## Registro de resultados
 
-Cada fila representa una ejecución, no una casilla de aprobación documental. Al iniciar una nueva ronda, todos los casos parten **No ejecutado**. La ronda del 25-09-2026 está registrada en [el informe de ejecución](../evidence/validacion-navegador-2026-09-25.md).
+Cada fila representa una ejecución, no una casilla de aprobación documental. Al iniciar una nueva ronda, todos los casos parten **No ejecutado**. La ronda del 25-09-2026 está registrada en [el informe de ejecución](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/validacion-navegador-2026-09-25.md).
 
 | Caso y variante | Sede / versión | Operador y rol | Fecha y duración | Resultado observado | Evidencia / IDs | Estado | Incidencia / responsable / repetición |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -401,6 +401,6 @@ Hay textos históricos que aún dicen que no existe despliegue o que ciertos inc
 - [Plan funcional y reglas del negocio](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/software-nativos.md), especialmente §§4–11 y §16.
 - [Instrucciones del proyecto](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/agents.md) y [README vigente](../../README.md).
 - Especificaciones [003 inventario](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/003-inventory-purchases/spec.md), [004 ventas](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/004-sales/spec.md), [005 clientes/puntos](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/005-customers-loyalty/spec.md), [006 caja](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/006-cash/spec.md), [008 informes](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/008-reports/spec.md), [012 web/offline](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/012-unified-web/spec.md), [013 catálogo](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/013-catalog-lifecycle/spec.md), [014 costos](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/014-cost-reconciliation/spec.md) y [018 acceso a cajas](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs/018-caja-access/spec.md).
-- [Evidencia administrativa del incremento 6](../evidence/increment-6.md), [reglas de permisos implementadas](../../src/permissions.ts), [interfaz de Caja](../../web/Pos.tsx) y [módulos administrativos](../../web/main.tsx).
+- [Evidencia administrativa del incremento 6](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/increment-6.md), [reglas de permisos implementadas](../../src/permissions.ts), [interfaz de Caja](../../web/Pos.tsx) y [módulos administrativos](../../web/main.tsx).
 
-Este documento registra el diseño de escenarios. La ejecución posterior está en el [informe de navegador](../evidence/validacion-navegador-2026-09-25.md) y las correcciones y repetición de pruebas en la [evidencia actualizada](../evidence/correccion-flujos-2026-09-25.md). Las pruebas de hardware y la validación presencial con el personal conservan los límites descritos allí.
+Este documento registra el diseño de escenarios. La ejecución posterior está en el [informe de navegador](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/validacion-navegador-2026-09-25.md) y las correcciones y repetición de pruebas en la [evidencia actualizada](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/correccion-flujos-2026-09-25.md). Las pruebas de hardware y la validación presencial con el personal conservan los límites descritos allí.

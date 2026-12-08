@@ -21,3 +21,4 @@ output/playwright/
 *.tsv
 *.dump
 *.backup
+web/offline/generated/
