@@ -2,6 +2,19 @@ import { expect, type Page } from '@playwright/test';
 import { readFile,writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+// This regression performs many legitimate logins from one IP; honor the server's limit.
+async function honorLoginLimit(page: Page, submit: () => Promise<void>) {
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/login');
+  await submit();
+  const result=await response;
+  if(result.status()!==429){ expect(result.status()).toBe(200); return; }
+  const delay=Math.min(60,Math.max(1,Number(result.headers()['retry-after'])||60))*1000;
+  await page.waitForTimeout(delay);
+  const retry=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/login');
+  await submit();
+  expect((await retry).status()).toBe(200);
+}
+
 export async function exerciseLoginTerminals(parent: Page, password: string) {
   const context = await parent.context().browser()!.newContext({ baseURL: 'http://127.0.0.1:4320' });
   try {
@@ -11,17 +24,7 @@ export async function exerciseLoginTerminals(parent: Page, password: string) {
       await page.getByLabel('Usuario', { exact: true }).fill(user);
       await page.getByLabel('Contraseña', { exact: true }).fill(password);
       if(offline){await page.getByRole('button',{name:'Entrar a caja',exact:true}).click();return;}
-      const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/login');
-      await page.getByRole('button', { name: 'Entrar a caja', exact: true }).click();
-      const result=await response;
-      if(result.status()===429){
-        // This regression performs many legitimate logins from one IP; honor the server's limit.
-        const delay=Math.min(60,Math.max(1,Number(result.headers()['retry-after'])||60))*1000;
-        await page.waitForTimeout(delay);
-        const retry=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/login');
-        await page.getByRole('button',{name:'Entrar a caja',exact:true}).click();
-        expect((await retry).status()).toBe(200);
-      } else expect(result.status()).toBe(200);
+      await honorLoginLimit(page,()=>page.getByRole('button', { name: 'Entrar a caja', exact: true }).click());
     }
     async function logout() {
       await page.getByRole('button', { name: 'Salir', exact: true }).click();
@@ -90,12 +93,12 @@ export async function exerciseLoginTerminals(parent: Page, password: string) {
       await otherPage.goto('/');
       await otherPage.getByLabel('Usuario', { exact: true }).fill('e2e-cashier');
       await otherPage.getByLabel('Contraseña', { exact: true }).fill(password);
-      await otherPage.getByRole('button', { name: 'Entrar a Nativos', exact: true }).click();
+      await honorLoginLimit(otherPage,()=>otherPage.getByRole('button', { name: 'Entrar a Nativos', exact: true }).click());
       await otherPage.getByRole('link', { name: 'Caja y ventas', exact: true }).click();
       await expect(otherPage.getByLabel('Sucursal', { exact: true })).toHaveValue('centro-caja');
       await otherPage.getByText('Habilitar el ingreso a Caja sin internet', { exact: true }).click();
       await otherPage.getByLabel('Contraseña de tu cuenta').fill(password);
-      await otherPage.getByRole('button', { name: 'Habilitar ingreso sin internet' }).click();
+      await honorLoginLimit(otherPage,()=>otherPage.getByRole('button', { name: 'Habilitar ingreso sin internet' }).click());
       await expect(otherPage.getByLabel('Contraseña de tu cuenta')).toHaveCount(0);
       await otherPage.getByRole('button', { name: 'Salir', exact: true }).click();
       await expect(otherPage.getByLabel('Usuario', { exact: true })).toBeVisible();
