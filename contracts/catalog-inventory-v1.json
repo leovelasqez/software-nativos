@@ -3450,6 +3450,9 @@
                           },
                           "low": {
                             "type": "boolean"
+                          },
+                          "initialActive": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -3691,6 +3694,25 @@
               "type": "string",
               "pattern": "^([1-9][0-9]?|100)$"
             }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "enum": [
+                "recent"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}_[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
           }
         ],
         "responses": {
@@ -3802,6 +3824,9 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "reversed": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -3822,6 +3847,10 @@
                         {
                           "type": "string",
                           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9]{1,20}_[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
                         },
                         {
                           "type": "null"

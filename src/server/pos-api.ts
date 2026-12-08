@@ -57,7 +57,7 @@ async function snapshot(c: PoolClient, device: { device_id: string; branch_id: s
   const warehouse = (await c.query('SELECT id FROM warehouses WHERE branch_id=$1 AND is_default', [device.branch_id])).rows[0]; if (!warehouse) throw notFound();
   const products = (await c.query(`SELECT v.data,p.active_recipe_version FROM catalog_products p JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version WHERE p.archived_at IS NULL ORDER BY p.id`)).rows.map(r => ({ ...r.data, activeRecipeVersion: r.active_recipe_version, sellable: r.data.type === 'finished' || r.active_recipe_version !== null }));
   const recipes = (await c.query('SELECT r.data FROM recipe_versions r JOIN catalog_products p ON p.id=r.product_id AND p.active_recipe_version=r.version ORDER BY r.product_id')).rows.map(r => r.data);
-  const stock = (await c.query(`SELECT i.id AS "itemId",coalesce(sum(m.quantity),0)::text AS quantity FROM inventory_items i LEFT JOIN inventory_movements m ON m.item_id=i.id AND m.warehouse_id=$1 GROUP BY i.id ORDER BY i.id`, [warehouse.id])).rows;
+  const stock = (await c.query(`SELECT i.id AS "itemId",coalesce(b.quantity,0)::text AS quantity FROM inventory_items i LEFT JOIN inventory_balances b ON b.item_id=i.id AND b.warehouse_id=$1 ORDER BY i.id`, [warehouse.id])).rows;
   const sellers = (await c.query(`SELECT v.data FROM sellers s JOIN seller_versions v ON v.seller_id=s.id AND v.version=s.current_version
     WHERE s.active AND $1=ANY(s.branch_ids) ORDER BY s.id`, [device.branch_id])).rows.map(row => row.data);
   const commissions = (await c.query(`SELECT v.data FROM product_commissions p JOIN product_commission_versions v

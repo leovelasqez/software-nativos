@@ -16,7 +16,7 @@ import { canonicalJson } from './canonical-json.ts';
 import type { Action } from '../contracts.ts';
 
 interface Common { branchId: string; operationId: string; reason: string }
-interface Query { branchId: string; after?: string; limit?: string; q?: string }
+interface Query { branchId: string; after?: string; limit?: string; q?: string; order?: string; before?: string }
 type Params = { id: string; productId: string };
 function page<T>(rows: T[], limit: number, key: (row: T) => string) {
   return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? key(rows[limit - 1]!) : null };
@@ -157,13 +157,25 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
   app.get('/api/warehouses/:id/stock', { schema: routeSchema('/api/warehouses/{id}/stock', 'get') }, async req => {
     const { q, limit, after } = await read(req); const id = (req.params as Params).id; await warehouse(pool, id, q.branchId);
     const rows = (await pool.query(`SELECT i.id AS "itemId",i.name,i.reference,i.base_unit AS "baseUnit",coalesce(s.quantity,0)::text AS quantity,
-      coalesce(m.minimum,0)::text AS minimum, coalesce(s.quantity,0)<=coalesce(m.minimum,0) AS low FROM inventory_items i
-      LEFT JOIN (SELECT item_id,sum(quantity) AS quantity FROM inventory_movements WHERE warehouse_id=$1 GROUP BY item_id) s ON s.item_id=i.id
+      coalesce(m.minimum,0)::text AS minimum, coalesce(s.quantity,0)<=coalesce(m.minimum,0) AS low,
+      EXISTS(SELECT 1 FROM inventory_movements im WHERE im.warehouse_id=$1 AND im.item_id=i.id AND im.kind='initial'
+        AND NOT EXISTS(SELECT 1 FROM inventory_movements r WHERE r.reverses_id=im.id)) AS "initialActive" FROM inventory_items i
+      LEFT JOIN inventory_balances s ON s.item_id=i.id AND s.warehouse_id=$1
       LEFT JOIN inventory_minimums m ON m.item_id=i.id AND m.warehouse_id=$1 WHERE i.archived_at IS NULL AND i.id>$2 ORDER BY i.id LIMIT $3`, [id, after, limit + 1])).rows;
     return page(rows, limit, r => r.itemId);
   });
   app.get('/api/warehouses/:id/movements', { schema: routeSchema('/api/warehouses/{id}/movements', 'get') }, async req => {
     const { q, limit, after } = await read(req); const id = (req.params as Params).id; await warehouse(pool, id, q.branchId);
+    if (q.order === 'recent') {
+      // Newest first, keyset cursor "<created_at in µs>_<id>" so large histories load one page at a time.
+      const [micros, beforeId] = q.before ? [q.before.slice(0, q.before.indexOf('_')), q.before.slice(q.before.indexOf('_') + 1)] : [null, null];
+      const rows = (await pool.query(`SELECT m.*,EXISTS(SELECT 1 FROM inventory_movements r WHERE r.reverses_id=m.id) AS reversed,
+          (extract(epoch FROM m."createdAt") * 1000000)::bigint::text AS cursor_micros
+        FROM (${movementSelect} WHERE warehouse_id=$1 AND ($2::bigint IS NULL OR (created_at,id) < (to_timestamp(0) + $2::bigint * interval '1 microsecond',$3::text))
+          ORDER BY created_at DESC,id DESC LIMIT $4) m ORDER BY m."createdAt" DESC,m.id DESC`, [id, micros, beforeId, limit + 1])).rows;
+      const items = rows.slice(0, limit).map(({ cursor_micros: _, ...row }) => row);
+      return { items, nextCursor: rows.length > limit ? `${rows[limit - 1].cursor_micros}_${rows[limit - 1].id}` : null };
+    }
     return page((await pool.query(movementSelect + ' WHERE warehouse_id=$1 AND id>$2 ORDER BY id LIMIT $3', [id, after, limit + 1])).rows, limit, r => r.id);
   });
   app.post('/api/warehouses/:id/initial', { schema: routeSchema('/api/warehouses/{id}/initial', 'post') }, req => mutate(req, 'inventory.manage', async (c, actor) => {
@@ -269,7 +281,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
     const warehouseId = (req.params as Params).id; await warehouse(c, warehouseId, b.branchId);
     if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 500 || new Set(b.lines.map(l => l.itemId)).size !== b.lines.length) throw new CatalogError('Incluye artículos distintos para el conteo.');
     const items = new Map((await c.query<Item>(itemSelect + ' WHERE id=ANY($1::text[])', [b.lines.map(l => l.itemId)])).rows.map(i => [i.id, i]));
-    const stock = new Map((await c.query<{ item_id: string; quantity: string }>('SELECT item_id,coalesce(sum(quantity),0)::text AS quantity FROM inventory_movements WHERE warehouse_id=$1 AND item_id=ANY($2::text[]) GROUP BY item_id', [warehouseId, b.lines.map(l => l.itemId)])).rows.map(r => [r.item_id, r.quantity]));
+    const stock = new Map((await c.query<{ item_id: string; quantity: string }>('SELECT item_id,quantity::text AS quantity FROM inventory_balances WHERE warehouse_id=$1 AND item_id=ANY($2::text[])', [warehouseId, b.lines.map(l => l.itemId)])).rows.map(r => [r.item_id, r.quantity]));
     const lines = b.lines.map(line => { const item = items.get(line.itemId); if (!item) throw notFound(); const actualQuantity = toBase(line.quantity, line.unit, item.baseUnit, line.conversion); if (decimal(actualQuantity) < 0n) throw new CatalogError('La cantidad contada no puede ser negativa.'); const expectedQuantity = stock.get(item.id) ?? '0'; const differenceAtomic = decimal(actualQuantity) - signedDecimal(expectedQuantity); return { ...line, expectedQuantity, actualQuantity, differenceAtomic, difference: formatted(differenceAtomic) }; });
     const id = randomUUID(); await c.query('INSERT INTO inventory_counts(id,warehouse_id,actor_id,data) VALUES($1,$2,$3,$4)', [id, warehouseId, actor.user.id, JSON.stringify({ reason: b.reason })]);
     for (const line of lines) { const lineId = randomUUID(); await c.query('INSERT INTO inventory_count_lines(id,count_id,item_id,expected_quantity,actual_quantity,difference,entry) VALUES($1,$2,$3,$4,$5,$6,$7)', [lineId, id, line.itemId, line.expectedQuantity, line.actualQuantity, line.difference, JSON.stringify({ quantity: line.quantity, unit: line.unit, conversion: line.conversion })]); if (line.differenceAtomic !== 0n) await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,count_id,reason,entry) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [randomUUID(), line.itemId, warehouseId, line.differenceAtomic > 0n ? 'adjustment_in' : 'adjustment_out', line.difference, id, b.reason, JSON.stringify({ countId: id, lineId })]); }

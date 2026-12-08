@@ -39,14 +39,13 @@ export function registerDashboard(app: FastifyInstance, pool: Pool) {
       const inventory = await client.query<Dashboard['inventoryAlerts'][number]>(`
         SELECT i.id AS "itemId",i.name,w.branch_id AS "branchId",b.name AS "branchName",
           w.id AS "warehouseId",w.name AS "warehouseName",i.base_unit AS "baseUnit",
-          coalesce(sum(m.quantity),0)::text AS quantity,n.minimum::text AS minimum
+          coalesce(m.quantity,0)::text AS quantity,n.minimum::text AS minimum
         FROM inventory_minimums n JOIN inventory_items i ON i.id=n.item_id
         JOIN warehouses w ON w.id=n.warehouse_id JOIN branches b ON b.id=w.branch_id
-        LEFT JOIN inventory_movements m ON m.item_id=i.id AND m.warehouse_id=w.id
+        LEFT JOIN inventory_balances m ON m.item_id=i.id AND m.warehouse_id=w.id
         WHERE w.branch_id=ANY($1::text[]) AND i.archived_at IS NULL
-        GROUP BY i.id,i.name,i.base_unit,w.id,w.name,w.branch_id,b.name,n.minimum
-        HAVING coalesce(sum(m.quantity),0)<=n.minimum
-        ORDER BY coalesce(sum(m.quantity),0),b.name,w.name,i.name,i.id`, [branchIds]);
+        AND coalesce(m.quantity,0)<=n.minimum
+        ORDER BY coalesce(m.quantity,0),b.name,w.name,i.name,i.id`, [branchIds]);
       const synchronization = await client.query<{ id: string; synchronized: Date | null }>(`
         SELECT b.id,max(t.last_sync_at) AS synchronized FROM branches b
         LEFT JOIN devices d ON d.branch_id=b.id LEFT JOIN pos_terminals t ON t.device_id=d.id

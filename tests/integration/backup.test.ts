@@ -45,7 +45,8 @@ test('AC-011-04/06 (propiedad): un respaldo íntegro restaura datos y dependenci
     const created = await app.inject({ method: 'POST', url: '/api/backups', headers }); assert.equal(created.statusCode, 201, created.body);
     const manifest = created.json(); assert.equal(manifest.coverage, 'server-synchronized-only'); assert.match(manifest.sha256, /^[a-f0-9]{64}$/);
     const snapshot = JSON.parse(await readFile(resolve(directory, `backup-${manifest.id}.json`),'utf8'));
-    const databaseTables = (await db.pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'")).rows.map(row=>row.tablename).sort();
+    // inventory_balances is derived from inventory_movements by trigger and rebuilt on restore.
+    const databaseTables = (await db.pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migrations','inventory_balances')")).rows.map(row=>row.tablename).sort();
     assert.deepEqual(Object.keys(snapshot.rows).sort(),databaseTables, 'Every business table must be covered');
     assert.equal(snapshot.rows.inventory_cost_reconciliations.length,1);
     assert.equal(snapshot.rows.notification_delivery_events.length,1);assert.equal(snapshot.rows.notification_attempts.length,1);

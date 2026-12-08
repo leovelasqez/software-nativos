@@ -251,9 +251,9 @@ export function registerAgents(app: FastifyInstance, pool: Pool) {
   });
   app.get('/api/agent/v1/inventory', async req => {
     const { query, limit } = await agentRead(pool, req, { compositeCursor: true });
-    const rows = (await pool.query(`SELECT w.id AS "warehouseId",w.name AS warehouse,i.id AS "itemId",i.name,i.reference,i.base_unit AS "baseUnit",coalesce(sum(m.quantity),0)::numeric(30,6)::text AS quantity,minimums.minimum::text AS minimum
-      FROM inventory_items i CROSS JOIN (SELECT id,name FROM warehouses WHERE branch_id=$1) w LEFT JOIN inventory_movements m ON m.item_id=i.id AND m.warehouse_id=w.id LEFT JOIN inventory_minimums minimums ON minimums.warehouse_id=w.id AND minimums.item_id=i.id
-      WHERE i.archived_at IS NULL AND (w.id || ':' || i.id)>$2 GROUP BY w.id,w.name,i.id,i.name,i.reference,i.base_unit,minimums.minimum ORDER BY (w.id || ':' || i.id) LIMIT $3`, [query.branchId, query.after ?? '', limit + 1])).rows;
+    const rows = (await pool.query(`SELECT w.id AS "warehouseId",w.name AS warehouse,i.id AS "itemId",i.name,i.reference,i.base_unit AS "baseUnit",coalesce(m.quantity,0)::numeric(30,6)::text AS quantity,minimums.minimum::text AS minimum
+      FROM inventory_items i CROSS JOIN (SELECT id,name FROM warehouses WHERE branch_id=$1) w LEFT JOIN inventory_balances m ON m.item_id=i.id AND m.warehouse_id=w.id LEFT JOIN inventory_minimums minimums ON minimums.warehouse_id=w.id AND minimums.item_id=i.id
+      WHERE i.archived_at IS NULL AND (w.id || ':' || i.id)>$2 ORDER BY (w.id || ':' || i.id) LIMIT $3`, [query.branchId, query.after ?? '', limit + 1])).rows;
     const items = rows.slice(0, limit).map(row => ({ id: `${row.warehouseId}:${row.itemId}`, ...row }));
     return { items, nextCursor: rows.length > limit ? items.at(-1)?.id ?? null : null };
   });

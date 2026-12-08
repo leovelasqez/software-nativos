@@ -282,6 +282,8 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   if (staticRoot) {
     await app.register(serveStatic, { root: staticRoot, setHeaders: (response, path) => {
       if (path.endsWith('.html') || path.endsWith('sw.js')) response.header('Cache-Control', 'no-store');
+      // Vite fingerprints every file under assets/, so a cached copy can never go stale.
+      else if (/[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?|svg|png)$/.test(path)) response.header('Cache-Control', 'public, max-age=31536000, immutable');
     } });
     app.get('/caja', (_req,reply)=>reply.sendFile('pos.html'));
     app.setNotFoundHandler((req, reply) => req.url.startsWith('/api/') ? reply.code(404).send({ code: 'not_found', message: 'Ruta no disponible.' }) : reply.sendFile('index.html'));
