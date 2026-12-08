@@ -1758,48 +1758,6 @@
       ]
     },
     {
-      "id": "legacy-transfer",
-      "title": "Traslado único de caja histórica a navegador",
-      "kind": "historical",
-      "states": [
-        "legacy_writable",
-        "target_fixed",
-        "browser_imported",
-        "legacy_retired"
-      ],
-      "transitions": [
-        [
-          "legacy_writable",
-          "fijar targetId con servicio anterior detenido",
-          "target_fixed"
-        ],
-        [
-          "target_fixed",
-          "mismo destino reintenta/recibe agregado",
-          "browser_imported"
-        ],
-        [
-          "browser_imported",
-          "motor anterior detecta traslado",
-          "legacy_retired"
-        ]
-      ],
-      "guards": [
-        "Sólo puente de desarrollo/dueño; destino único; conservar fuente, instalación, secuencia, outbox y canje; impedir escrituras del motor anterior."
-      ],
-      "persistence": "SQLite/DPAPI previos, meta browserTransferTarget y agregado IDB.",
-      "sources": [
-        "src/server/local-transition.ts",
-        "src/pos/engine.ts",
-        "src/pos/store.ts",
-        "web/offline/engine.ts"
-      ],
-      "tests": [
-        "tests/integration/loyalty.test.ts",
-        "tests/e2e/browser-flow.ts"
-      ]
-    },
-    {
       "id": "ui-operation",
       "title": "Operación compartida de formulario",
       "kind": "explicit",

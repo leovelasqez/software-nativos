@@ -176,7 +176,6 @@ globalThis.fetch=async(url,init)=>{
  }
  if(path==='/me')return json({user:{id:cookieUser.id,login:cookieUser.login,role:cookieUser.role},branches:[{id:'centro',name:'Centro'},{id:'milan',name:'Milán'}]});
  if(path.startsWith('/branches/')){const branch=path.split('/').at(-1);return json({devices:[{id:branch+'-caja',name:'Caja',active:true}]});}
- if(path==='/local-transition')return json({available:true});
  if(path==='/pos/enroll')return json({deviceId:body.deviceId,branchId:devices[body.deviceId],installationId:body.installationId,token:'synthetic',publicKey});
  if(path==='/pos/authorize'){
   const actorId=init.credentials==='omit'?JSON.parse(body.previous.document).grant.actorId:cookieUser.id;
@@ -217,29 +216,6 @@ const cachedBefore=JSON.stringify(fresh.data.users.cashier);hijackNextLogin=true
 await assert.rejects(fresh.login('cashier','cashier-password'),/otro usuario/);
 assert.equal(fresh.data.session,null);assert.equal(JSON.stringify(fresh.data.users.cashier),cachedBefore);
 await assert.rejects(fresh.login('cashier','',true),/otro usuario/);
-
-// The legacy migration prompt has no signed grant yet; retain the authenticated actor ID.
-const unbound=engine(false);await unbound.login('owner','owner-password');
-assert.equal(unbound.data.users.owner.actorId,'owner-id');
-const enrollmentBefore=JSON.stringify(unbound.data);cookieUser=users.other;
-await assert.rejects(unbound.enroll('centro-caja'),/otro usuario/);
-assert.equal(JSON.stringify(unbound.data),enrollmentBefore);
-cookieUser=users.owner;await unbound.enroll('centro-caja');
-assert.equal((await unbound.state()).user.id,'owner-id');
-assert.ok(await verifyPassword('owner-password',unbound.data.users.owner.passwordHash));
-
-// Old unenrolled v1 states have a verifier but no demonstrable actor identity.
-const legacyUnbound=engine(false);await legacyUnbound.login('owner','owner-password');
-delete legacyUnbound.data.users.owner.actorId;
-const legacyBefore=JSON.stringify(legacyUnbound.data);
-await assert.rejects(legacyUnbound.session(),/La cuenta cambió/);
-assert.equal(JSON.stringify(legacyUnbound.data),legacyBefore);
-await assert.rejects(legacyUnbound.enroll('centro-caja'),/otro usuario/);
-assert.equal(JSON.stringify(legacyUnbound.data),legacyBefore);
-await assert.rejects(legacyUnbound.preparePassword(''),/Ingresa tu contraseña/);
-await legacyUnbound.preparePassword('owner-password');
-await legacyUnbound.enroll('centro-caja');
-assert.equal((await legacyUnbound.state()).user.id,'owner-id');
 
 // Renewing permissions for the same person must remain possible.
 users.cashier.role='manager';cookieUser=users.cashier;await caixa.reauthorize();

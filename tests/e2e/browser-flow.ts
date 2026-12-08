@@ -2,37 +2,18 @@ import {chromium,expect} from '@playwright/test';
 import {resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
-import {PosEngine} from '../../src/pos/engine.ts';
 
-async function createLegacyCaja(password:string){
- const runtime=JSON.parse(await readFile('.local/e2e-runtime.json','utf8')) as {directory:string};
- const legacy=await PosEngine.open(resolve(runtime.directory,'pos'),'http://127.0.0.1:4320');
- try{
-  const login=await legacy.login('e2e-owner',password);
-  if(!login.needsEnrollment)throw new Error('La caja sintética ya estaba vinculada.');
-  const device=login.devices?.find(d=>d.branchName==='Milán');
-  if(!device)throw new Error('No se encontró la caja sintética de Milán.');
-  await legacy.enroll(device.id,'e2e-owner');
-  await legacy.execute('e2e-owner','shift.open',{operationId:randomUUID(),openingCash:'25000'});
- }finally{legacy.close();}
-}
 export async function exerciseBrowser(password:string){
- await createLegacyCaja(password);
  const directory=resolve('.local/browser-e2e-'+randomUUID());
  let context=await chromium.launchPersistentContext(directory,{channel:'msedge',headless:true,viewport:{width:1440,height:1000}});
  try{
-  let page=context.pages()[0]!;await page.goto('http://127.0.0.1:4320/');await page.getByLabel('Usuario',{exact:true}).fill('e2e-owner');await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Entrar a Nativos'}).click();await expect(page.getByRole('heading',{name:'Hola, Equipo'})).toBeVisible();await page.getByRole('link',{name:'Caja y ventas'}).click();await expect(page.getByRole('heading',{name:'Recupera tu caja anterior'})).toBeVisible();const offlinePassword=page.getByLabel('Contraseña para habilitar Caja sin conexión');if(await offlinePassword.isVisible())await offlinePassword.fill(password);
-  // The response is lost after the server commits. Retrying must use the same browser target and preserve the old writer.
-  let interrupted=false;
-  await page.route('**/api/local-transition',async route=>{await route.fetch({timeout:60_000});interrupted=true;await route.abort();});
-  await page.getByRole('button',{name:'Trasladar caja anterior'}).click();
-  // Wait for the committed transfer before observing the deliberately lost response.
-  await expect.poll(()=>interrupted,{timeout:60_000}).toBeTruthy();
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.unrouteAll({behavior:'wait'});
-  const retryResponse=page.waitForResponse(response=>response.url().endsWith('/api/local-transition')&&response.request().method()==='POST',{timeout:60_000});
-  await page.getByRole('button',{name:'Trasladar caja anterior'}).click();
-  expect((await retryResponse).status()).toBe(200);
+  let page=context.pages()[0]!;await page.goto('http://127.0.0.1:4320/caja');await page.getByLabel('Usuario',{exact:true}).fill('e2e-owner');await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Entrar a caja'}).click();
+  await expect(page.getByRole('heading',{name:'Nueva venta'})).toBeVisible({timeout:30_000});
+  await page.getByLabel('Sucursal',{exact:true}).selectOption('milan-caja');await expect(page.locator('.sidebar-account small')).toHaveText('milan-caja');
+  await page.getByRole('navigation').getByRole('button',{name:'Turno',exact:true}).click();await page.getByRole('button',{name:'Abrir turno',exact:true}).click();
+  await page.getByLabel('Base de efectivo (COP)').fill('25000');await page.getByRole('button',{name:'Confirmar apertura'}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.getByRole('button',{name:'Sincronizar',exact:true}).click();await expect(page.locator('.pos-sync')).toContainText('0 pendientes');
+  await page.getByRole('navigation').getByRole('button',{name:'Venta',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Nueva venta'})).toBeVisible({timeout:30_000});
   await expect(page.getByLabel('Sucursal',{exact:true})).toHaveValue('milan-caja');
   await page.getByRole('navigation').getByRole('button',{name:'Turno',exact:true}).click();await expect(page.locator('.pos-shift')).toContainText('25.000');await page.getByRole('navigation').getByRole('button',{name:'Venta',exact:true}).click();

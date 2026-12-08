@@ -6,7 +6,6 @@ dist/
 docs/
 specs/
 tests/
-desktop/
 test-results/
 playwright-report/
 playwright.config.ts

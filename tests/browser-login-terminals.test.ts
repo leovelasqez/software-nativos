@@ -26,7 +26,7 @@ const users={
 const password='synthetic-password-only';
 let proxyFailure=false;
 const syncFailures=[];
-let cookie=users.owner,offline=false,deny=false,hijack=false,legacySource=null,loseEnrollment=false,noDevices=false;
+let cookie=users.owner,offline=false,deny=false,hijack=false,loseEnrollment=false,noDevices=false;
 const requests=[];
 globalThis.fetch=async(url,init)=>{
  if(offline)throw new Error('Synthetic network failure');
@@ -35,7 +35,6 @@ globalThis.fetch=async(url,init)=>{
  const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
  if(path==='/login'){if(body.password!==password)return json({message:'Credenciales incorrectas'},401);cookie=users[body.login];return json({actorId:cookie.id});}
  if(path==='/me')return json({user:cookie,branches:cookie.branchIds.map(id=>({id,name:id}))});
- if(path==='/local-transition')return json(body?legacySource:{available:!!legacySource});
  if(path.startsWith('/branches/')){const branch=path.split('/').at(-1);assert.ok(cookie.branchIds.includes(branch));return json({devices:[{id:branch+'-caja',name:'Caja',active:!noDevices}]});}
  if(path==='/pos/enroll'){
   if(proxyFailure){proxyFailure=false;return new Response('<html>Unavailable</html>',{status:503});}
@@ -130,23 +129,6 @@ assert.equal(fresh.data.users.centro.revoked,false);assert.ok(!JSON.stringify(fr
 assert.equal((await e.login('owner',password)).needsEnrollment,false);
 await e.switchTerminal('milan-caja');
 assert.equal(e.data.lastTerminals['owner-id'],'milan-caja');
-// AC-012-05/AC-018-08: explicitly importing Milán must retain its open shift,
-// even when the older aggregate has no per-account terminal preferences.
-legacySource=structuredClone(e.data);delete legacySource.lastTerminals;legacySource.session=null;
-legacySource.shifts.push({id:'legacy-milan-shift',actorId:'owner-id',actorName:'owner',openingCash:'25000',expected:'25000',openedAtMs:Date.now(),closedAtMs:null,counted:null,difference:null});
-// Choosing a new box instead of importing must also recover a lost first response.
-const legacyNew=new BrowserEngine({},blankData());legacyNew.save=async()=>{};
-await legacyNew.login('owner',password);loseEnrollment=true;
-await assert.rejects(legacyNew.enroll('centro-caja'),/Sin conexión/);
-const lostLegacyInstallation=requests.findLast(r=>r.path==='/pos/enroll').body.installationId;
-await legacyNew.enroll('centro-caja');assert.notEqual(legacyNew.data.installationId,lostLegacyInstallation);
-const imported=new BrowserEngine({},blankData());imported.save=async()=>{};
-await imported.login('owner',password);await imported.importLegacy(password);
-assert.equal(imported.data.terminal.deviceId,'milan-caja');
-assert.equal(imported.data.lastTerminals['owner-id'],'milan-caja');
-assert.equal((await imported.state()).branchId,'milan');
-assert.equal(imported.shift().id,'legacy-milan-shift');assert.equal(imported.shift().openingCash,'25000');
-legacySource=null;
 // A foreign queue awaiting reconciliation must remain intact, without being sent.
 e.data.outbox.push({operation:{operationId:'pending-milan'},payload:'{}',signedId:'historic',state:'reconciliation_required',error:'Pendiente ajeno'});
 e.data.orders['milan-order']={actorId:'owner-id',order:{id:'milan-order',closed:false}};

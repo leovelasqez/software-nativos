@@ -130,16 +130,6 @@ export class BrowserEngine{
     const boundActorId=await this.cachedActorId(login);
     if((boundActorId!==undefined&&boundActorId!==expectedActorId)||(boundActorId===undefined&&Boolean(verifier)))throw new Error('La cuenta cambió. Ingresa tu contraseña para habilitar Caja de nuevo.');
    }
-   let legacyAvailable=false;
-   if(!this.data.terminal&&me.user.role==='owner'){
-    try{legacyAvailable=Boolean((await this.remote<{available:boolean}>('/local-transition')).available);}
-    catch(e){if(!(e instanceof RemoteError)||![403,404].includes(e.status))throw e;}
-   }
-   if(legacyAvailable){
-    const devices=await this.devicesFor(me.branches);
-    this.data.users[login]={signed:{document:'',signature:''},passwordHash:verifier,revoked:false,actorId:expectedActorId};
-    this.data.session={login,expires:Date.now()+12*3600_000};await this.save();return {needsEnrollment:true,devices,needsPassword:!verifier,legacy:true};
-   }
    const devices=await this.devicesFor(me.branches),preferred=this.data.lastTerminals?.[expectedActorId];
    const device=devices.find(d=>d.id===preferred)??devices[0];
    if(!device)throw new Error('Tu cuenta no tiene una caja activa en sus sucursales autorizadas. Consulta al dueño.');
@@ -232,35 +222,8 @@ export class BrowserEngine{
    await this.accept(login,verifier,authorization,session.actorId);
    return;
   }
-  // Legacy import prepares the verifier before an installation is available.
+  // Before enrollment there is no installation yet: keep the verifier for it.
   user.passwordHash=verifier;user.actorId=session.actorId;await this.save();
- }
- async enroll(deviceId:string){
-  const login=this.loginName(),previous=structuredClone(this.data);
-  try{
-   const installationId=this.data.terminal?this.data.installationId:crypto.randomUUID();
-   this.data.terminal=await this.remote('/pos/enroll',{deviceId,installationId});this.data.installationId=installationId;
-   await this.accept(login,this.data.users[login]!.passwordHash,await this.remote('/pos/authorize',{sellerSupport:true,deviceId,previous:null}));
-   const a=await this.auth();this.data.lastTerminals??={};this.data.lastTerminals[a.grant.actorId]=deviceId;await this.save();
-   await navigator.storage?.persist?.();return {ok:true};
-  }catch(error){this.data=previous;await this.save();throw error;}
- }
- async importLegacy(password:string){
-  await this.preparePassword(password);
-  const login=this.loginName(),verifier=this.data.users[login]!.passwordHash,actorId=await this.cachedActorId(login);
-  if(this.data.terminal||this.data.outbox.length||this.data.sequence)throw new Error('Este navegador ya tiene una caja.');
-  await this.save();
-  // El traslado local abre la custodia DPAPI y puede tardar más que una consulta.
-  const imported=await this.remote<BrowserData>('/local-transition',{targetId:this.data.installationId},false,60_000);
-  if(imported.version!==1||!imported.terminal||imported.terminal.installationId!==imported.installationId)throw new Error('Traslado incompatible.');
-  this.data=imported;
-  const importedActorId=await this.cachedActorId(login),boundActorId=importedActorId??actorId;
-  this.data.users[login]={...(this.data.users[login]??{signed:{document:'',signature:''},revoked:false}),passwordHash:importedActorId===undefined||importedActorId===actorId?verifier:''};
-  if(boundActorId!==undefined)this.data.users[login]!.actorId=boundActorId;
-  if(actorId!==undefined&&boundActorId===actorId){
-   this.data.lastTerminals??={};this.data.lastTerminals[boundActorId]=imported.terminal.deviceId;
-  }
-  await this.save();await navigator.storage?.persist?.();return this.session();
  }
  async terminals(){const me=await this.remote<{branches:{id:string;name:string}[]}>('/me');return this.devicesFor(me.branches);}
  async switchTerminal(deviceId:string){
@@ -385,9 +348,7 @@ export async function browserCall<T>(path:string,body:Record<string,unknown>={})
  let result:unknown;
  if(path==='/login')result=await e.login(String(body.login),String(body.password));
  else if(path==='/session')result=await e.session();
- else if(path==='/import-legacy')result=await e.importLegacy(String(body.password??''));
  else if(path==='/prepare-offline-password'){await e.auth();await e.preparePassword(String(body.password??''));result=await e.state();}
- else if(path==='/enroll'){await e.preparePassword(String(body.password??''));result=await e.enroll(String(body.deviceId));}
  else if(path==='/terminals')result=await e.terminals();
  else if(path==='/terminal/switch')result=await e.switchTerminal(String(body.deviceId));
  else if(path==='/logout'){localStorage.setItem('nativos-session-ended',String(Date.now()));e.data.session=null;await e.save();try{await e.remote('/logout',{});}catch{}result={ok:true};}

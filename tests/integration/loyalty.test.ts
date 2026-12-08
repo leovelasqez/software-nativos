@@ -1,4 +1,3 @@
-import {registerLocalTransition} from '../../src/server/local-transition.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID,randomBytes } from 'node:crypto';
@@ -11,7 +10,7 @@ import { emptyLine } from '../../src/orders-domain.ts';
 import type { CommandEvent,SaleV2,RefundV2 } from '../../src/orders-domain.ts';
 
 test('Incremento 5 — puntos, canjes concurrentes y recuperación real',{timeout:240_000},async t=>{
- const root=resolve('.local/test-'+randomUUID());const password=randomBytes(24).toString('base64url');const db=await startLocalPostgres(root,{password:randomBytes(32).toString('hex')});await migrate(db.pool);const app=await createApp({pool:db.pool,origin:'http://127.0.0.1:4345'});registerLocalTransition(app,db.pool,join(root,'centro'),'http://127.0.0.1:4345');let cookie='';let offline=false;let loss=false;let before=false;
+ const root=resolve('.local/test-'+randomUUID());const password=randomBytes(24).toString('base64url');const db=await startLocalPostgres(root,{password:randomBytes(32).toString('hex')});await migrate(db.pool);const app=await createApp({pool:db.pool,origin:'http://127.0.0.1:4345'});let cookie='';let offline=false;let loss=false;let before=false;
  const req=(method:'GET'|'POST',url:string,payload?:object)=>app.inject({method,url,...(payload?{payload}:{}),headers:{host:'127.0.0.1:4345',cookie,'x-nativos-request':'1'}});
  const open=(name:string)=>PosEngine.open(join(root,name),'http://127.0.0.1:4345',{request:async(url,init)=>{
   if(offline)throw new Error('offline');const envelope=init.body?JSON.parse(String(init.body)):{};const event=envelope.payload?JSON.parse(envelope.payload):null;const canje=url.endsWith('/pos/sync')&&BigInt(event?.loyalty?.redeemedPoints??'0')>0n;
@@ -57,9 +56,6 @@ test('Incremento 5 — puntos, canjes concurrentes y recuperación real',{timeou
    const e=engines[0]!;await draft(e);await e.sync();const amount=await balance();before=true;await assert.rejects(send(e,pay(e,'1','19980')),/conexión/);const staged=e.loyalty.pending()!;assert.ok(staged);assert.equal(await balance(),amount);await e.resolveRedemption('rewards-owner',true);assert.equal(e.loyalty.pending(),null);assert.equal(await balance(),amount);
    const late=await app.inject({method:'POST',url:'/api/pos/sync',headers:{host:'127.0.0.1:4345','x-nativos-request':'1','x-pos-token':e.vault.data.terminal!.token},payload:{operation:staged.operation,payload:staged.payload,signed:e.vault.data.grants[staged.auth.grant.grantId]}});assert.equal(late.statusCode,409,late.body);assert.equal(late.json().code,'redemption_cancelled');
    loss=true;await assert.rejects(send(e,pay(e,'1','19980')),/conexión/);const committed=e.loyalty.pending()!;const afterCommit=await balance();const recovered=await e.resolveRedemption('rewards-owner',true);assert.ok(recovered?.sale);assert.ok(e.orders.receipt(committed.id));assert.equal(e.loyalty.pending(),null);assert.equal(await balance(),afterCommit);
-  });
-  await t.test('AC-012-05: traslado conserva historia y pendientes, bloquea segundo navegador',async()=>{
-   const index=engines.findIndex(e=>e.vault.data.terminal?.branchId==='centro');const old=engines[index]!;await draft(old);const pending=old.store.pending();assert.ok(pending.length);const expected=old.orders.history().length;const sequence=old.store.meta<number>('sequence');old.close();engines.splice(index,1);const targetId=randomUUID();const moved=await req('POST','/api/local-transition',{targetId});assert.equal(moved.statusCode,200,moved.statusCode===200?'':moved.body);assert.equal(moved.json().sales.length,expected);assert.equal(moved.json().sequence,sequence);assert.deepEqual(moved.json().outbox,pending);assert.deepEqual((await req('POST','/api/local-transition',{targetId})).json(),moved.json());assert.equal((await req('POST','/api/local-transition',{targetId:randomUUID()})).statusCode,409);const retired=await open('centro');assert.throws(()=>retired.stateV2('rewards-owner'),/trasladada/);retired.close();
   });
  }finally{for(const e of engines)e.close();await app.close();await db.stop();}
 });

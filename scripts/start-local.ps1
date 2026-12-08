@@ -10,8 +10,7 @@ foreach ($nativosService in @(@{ Port=4310; Script='scripts/dev.ts'; Name='centr
   $nativosReady = $false
   for ($nativosAttempt = 0; $nativosAttempt -lt 30; $nativosAttempt++) {
     try {
-      $nativosPath = if ($nativosService.Port -eq 4310) { '/api/status' } else { '/api/pos-local/status' }
-      $nativosResponse = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$($nativosService.Port)$nativosPath" -TimeoutSec 2
+      $nativosResponse = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$($nativosService.Port)/api/status" -TimeoutSec 2
       if ($nativosResponse.StatusCode -eq 200) { $nativosReady = $true; break }
     } catch { Start-Sleep -Milliseconds 500 }
   }
