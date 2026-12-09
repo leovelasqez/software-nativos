@@ -4,7 +4,9 @@
 //   node scripts/extract-alegra-history.ts --from 2024-09-01 --to 2026-12-08 --out .local/alegra
 //
 // Autenticación: si existe ALEGRA_AUTHORIZATION ("Basic <base64 correo:token>") se envía;
-// si no, se asume que el proxy de red la inyecta para api.alegra.com.
+// si no, se asume que el proxy de red la inyecta para api.alegra.com. En ese caso hay que correr
+// con NODE_USE_ENV_PROXY=1: sin esa variable, fetch de Node ignora HTTPS_PROXY, la petición no
+// pasa por el proxy y Alegra responde 401.
 // Salida: invoices.ndjson (una factura por línea) y manifest.json (conteos y totales por mes,
 // SHA-256, corte). La extracción por mes verifica que se obtuvo el total que declara Alegra.
 import { createHash } from 'node:crypto';
@@ -23,6 +25,9 @@ if (!from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.
 const base = 'https://api.alegra.com/api/v1';
 const headers: Record<string, string> = { accept: 'application/json' };
 if (process.env.ALEGRA_AUTHORIZATION) headers.authorization = process.env.ALEGRA_AUTHORIZATION;
+else if ((process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1') {
+  throw new Error('Sin ALEGRA_AUTHORIZATION la autenticación la pone el proxy: corre con NODE_USE_ENV_PROXY=1');
+}
 
 async function get(path: string): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
