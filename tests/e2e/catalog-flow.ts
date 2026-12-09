@@ -5,7 +5,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import fc from 'fast-check';
 import { propertyOptions } from '../property-options.ts';
 
-export async function exerciseCatalog(page: Page, password: string) {
+export async function exerciseCatalog(page: Page) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const nav = async (name: string) => {
     const navigation = page.locator('.sidebar nav');
@@ -26,9 +26,6 @@ export async function exerciseCatalog(page: Page, password: string) {
   await dialog.getByLabel('Nombre', { exact: true }).fill('Batido de prueba'); await dialog.getByLabel('Referencia', { exact: true }).fill('E2E-BATIDO');
   await dialog.getByLabel('Tipo', { exact: true }).selectOption('prepared'); await dialog.getByLabel('Categoría').fill('Pruebas'); await dialog.getByLabel('Presentación').fill('12 onzas'); await dialog.getByLabel('Precio final (COP)').fill('12000'); await reason();
   await save('Guardar producto'); await expect(page.getByText('Sin impuesto asignado', { exact: true })).toBeVisible(); await expect(page.getByText(/Requiere receta activa/)).toBeVisible();
-  await nav('Inventario'); await expect(page.getByRole('button', { name: '+ Nuevo artículo' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
-  await page.getByLabel('Usuario', { exact: true }).fill('e2e-owner'); await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Entrar a Nativos' }).click();
   await expect(page.getByRole('heading', { name: 'Hola, Equipo' })).toBeVisible(); await page.getByLabel('Sucursal', { exact: true }).selectOption('centro');
   await nav('Inventario'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
   await dialog.getByLabel('Nombre del artículo').fill('Leche de prueba'); await dialog.getByLabel('Referencia').fill('E2E-LECHE'); await dialog.getByLabel('Unidad base', { exact: true }).selectOption('ml'); await reason(); await save('Guardar registro');

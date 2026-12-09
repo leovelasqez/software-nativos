@@ -92,7 +92,7 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 ### F05. Crear cliente, producto y receta sin abandonar la venta
 
-**Ejecuta:** cajero online. **Módulos:** Caja, Clientes, Productos y Recetas.
+**Ejecuta:** cajero online. **Módulos:** Caja (cliente y producto terminado desde la venta); las recetas las crea el dueño en Administración. Desde el 8-12-2026 el cajero no entra a Administración.
 
 1. Con dos líneas guardadas, crea un cliente ficticio con nombre, documento y celular; selecciónalo.
 2. Intenta repetir su documento y omitir un campo obligatorio; corrige sin perder el pedido.

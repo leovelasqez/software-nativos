@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { api, roles } from './api.ts';
 import type { Me } from './api.ts';
 import { Logo, ThemeToggle, SaveForm, Notice, usePageStart } from './components.tsx';
+import { adminAvailable } from './format.ts';
 import { Dashboard } from './Dashboard.tsx';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
@@ -92,6 +93,10 @@ function App() {
         <label>Usuario<input name="login" minLength={3} maxLength={64} required pattern="[a-zA-Z0-9_.\-]+" autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
         <label>Contraseña<input name="password" type="password" aria-label="Contraseña" aria-describedby={setup ? 'password-help' : undefined} minLength={setup ? 12 : 1} maxLength={128} required autoComplete={setup ? 'new-password' : 'current-password'} />{setup && <small id="password-help">Usa al menos 12 caracteres. Tú eliges tus credenciales.</small>}</label>
       </SaveForm>}<p className="auth-footnote"><a href="/caja">Abrir Caja, incluso sin conexión</a></p></div></main></div>;
+  if (!adminAvailable(me.user.role)) return <div className="auth-shell"><div className="auth-story"><Logo /><div className="story-copy"><span className="eyebrow">NATIVOS · VIDA Y BIENESTAR</span><h1>Tu trabajo está en Caja.</h1><p>Administración es para dueños y administradores.</p></div></div>
+    <main className="auth-main"><div className="auth-theme"><ThemeToggle /></div><div className="auth-card"><span className="eyebrow">ACCESO DE CAJERO</span><h2>Hola, {me.user.name.split(' ')[0]}</h2><p>Tu usuario es de cajero: vende, cobra y maneja tu turno desde Caja.</p>{error && <Notice error>{error}</Notice>}
+      <div className="cashier-gate"><a className="primary" href="/caja">Abrir Caja</a>
+      <button className="secondary" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}>Cerrar sesión</button></div></div></main></div>;
   const admin = me.user.role === 'owner' && me.user.actions.includes('settings.manage');
   const allowAll = (page === 'summary') && me.branches.length > 1;
   const activeBranch = allowAll && (overviewBranch === 'all' || me.branches.some(b => b.id === overviewBranch)) ? overviewBranch : branchId;

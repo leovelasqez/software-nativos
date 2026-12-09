@@ -133,12 +133,15 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Entrar a Nativos' }).click();
   await expect(page.getByRole('heading', { name: 'Hola, Cajero' })).toBeVisible();
-  await expect(page.getByLabel('Sucursal', { exact: true }).locator('option')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Mostrar navegación' }).click();
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'Usuarios y roles' })).toHaveCount(0);
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'WhatsApp' })).toHaveCount(0);
+  // Decisión de Leo (8-12-2026): el cajero solo usa Caja; Administración le muestra el acceso a Caja.
+  await expect(page.getByRole('link', { name: 'Abrir Caja', exact: true })).toHaveAttribute('href', '/caja');
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByLabel('Sucursal', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(async () => (await fetch('/api/branches/milan')).status)).toBe(403);
-  await exerciseCatalog(page, password);
+  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  await page.getByLabel('Usuario', { exact: true }).fill('e2e-owner'); await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar a Nativos' }).click(); await expect(page.getByRole('heading', { name: 'Hola, Equipo' })).toBeVisible();
+  await exerciseCatalog(page);
   await exerciseInventoryOperations(page);
   await exercisePurchases(page);
   await exerciseSellers(page, password);

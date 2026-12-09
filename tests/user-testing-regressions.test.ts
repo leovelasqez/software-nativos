@@ -73,3 +73,9 @@ test('UAT-0912-06 (propiedad): el aviso de puntos pendientes solo nombra cantida
   }), propertyOptions());
   assert.equal(pendingPointsText(0, 1, 10), 'Pendiente de sincronizar: 10 puntos a restituir y 1 punto a revertir.');
 });
+
+test('UAT-0912-07: el cajero solo usa Caja; los demás roles conservan Administración', async () => {
+  const { adminAvailable } = await import('../web/format.ts');
+  assert.equal(adminAvailable('cashier'), false);
+  for (const role of ['owner', 'manager']) assert.equal(adminAvailable(role), true);
+});
