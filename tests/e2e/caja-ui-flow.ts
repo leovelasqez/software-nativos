@@ -150,6 +150,7 @@ export async function exerciseCajaUi(page: Page) {
   await expect(dialog.getByLabel('Vendedor', {exact:true})).toBeFocused();
   await expect(dialog.getByLabel(/Cantidad a cobrar/)).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Confirmar cobro'})).toBeInViewport();
+  await dialog.locator('summary').filter({hasText:'Más opciones'}).click();
   await dialog.getByLabel('Propina voluntaria').fill('1000');
   await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('60000');
   await expect(dialog.locator('.checkout-summary')).toContainText('1.000');

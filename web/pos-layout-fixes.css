@@ -110,3 +110,20 @@
   .pos-mobile-summary > .pos-charge-actions { grid-column: 1 / -1; grid-row: 2; }
   .pos-shell .content.is-sale { padding-bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
+
+/* Cobro compacto (9-12): lo común (vendedor, medio, importe) arriba; lo opcional plegado en "Más opciones". */
+.checkout-dialog .form fieldset { gap: 12px; }
+.checkout-dialog .payment-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px 12px; align-items: end; }
+.checkout-dialog .payment-row > .exact-payment { min-height: 44px; white-space: nowrap; }
+.checkout-dialog .payment-row > .text-button { grid-column: 1 / -1; justify-self: start; }
+.checkout-dialog .add-payment { align-self: flex-start; min-height: 32px; padding: 4px 0; }
+.checkout-dialog .checkout-more { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+.checkout-dialog .checkout-more[open] { padding-bottom: 12px; }
+.checkout-dialog .checkout-more[open] > * + * { margin-top: 12px; }
+.checkout-dialog .checkout-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.checkout-dialog .checkout-more > summary > span { font-weight: 400; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.checkout-dialog .checkout-more .loyalty-checkout { padding: 12px; }
+@media (max-width: 560px) {
+  .checkout-dialog .payment-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .checkout-dialog .payment-row > .exact-payment { grid-column: 1 / -1; }
+}
