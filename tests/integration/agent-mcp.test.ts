@@ -106,7 +106,10 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
           if (extra) args[extra[0]] = extra[1];
           const lacksRequired = removed.some(key => key !== 'previewFingerprint' || name.endsWith('confirm'));
           fc.pre(lacksRequired || extra !== null);
-          const result = await legacy.callTool({ name, arguments: args });
+          // Un valor con clave "__proto__" lo rechaza Fastify antes de llegar a MCP (400 invalid_request): también sin efectos.
+          let result;
+          try { result = await legacy.callTool({ name, arguments: args }); }
+          catch (error) { if (JSON.stringify(extra?.[1] ?? null).includes('"__proto__"')) { assert.match(String(error), /invalid_request/); return; } throw error; }
           assert.equal(result.isError, true);
           assert.equal(parse(result).code, 'invalid_arguments');
         }), propertyOptions(40));
