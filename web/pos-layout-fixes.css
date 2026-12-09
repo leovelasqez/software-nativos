@@ -127,3 +127,17 @@
   .checkout-dialog .payment-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .checkout-dialog .payment-row > .exact-payment { grid-column: 1 / -1; }
 }
+
+/* Medios de pago como botones (9-12). */
+.payment-line { display: grid; gap: 10px; }
+.payment-methods { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.payment-method { min-height: 44px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; }
+.payment-method[aria-pressed=true] { border-color: var(--accent); background: var(--soft); color: var(--accent); font-weight: 650; box-shadow: inset 0 0 0 1px var(--accent); }
+.payment-method:disabled { opacity: .45; cursor: not-allowed; }
+.checkout-dialog .payment-line + .payment-line { padding-top: 10px; border-top: 1px solid var(--line); }
+.checkout-dialog .payment-row { grid-template-columns: minmax(0, 2fr) auto; }
+@media (max-width: 560px) {
+  .payment-methods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .checkout-dialog .payment-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .checkout-dialog .payment-row > .exact-payment { grid-column: auto; }
+}
