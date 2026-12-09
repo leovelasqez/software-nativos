@@ -21,7 +21,8 @@ test('Excel de informes (propiedad): encabezados legibles y únicos, sucursales 
   const branchId = fc.stringMatching(/^[a-z][a-z0-9-]{1,10}$/);
   const scenario = fc.record({
     kind: fc.constantFrom(...Object.keys(reportNames) as ReportKind[]),
-    branches: fc.uniqueArray(fc.tuple(branchId, text), { minLength: 1, maxLength: 4, selector: ([id]) => id }),
+    // Ids y nombres únicos: dos sucursales con el mismo nombre compartirían la etiqueta de su fila de contexto.
+    branches: fc.uniqueArray(fc.tuple(branchId, text), { minLength: 1, maxLength: 4, selector: ([id]) => id }).filter(list => new Set(list.map(([, name]) => name)).size === list.length),
     synced: fc.option(fc.constant('2026-12-08T13:00:00.000Z'), { nil: null }),
     paymentMethod: fc.option(fc.constantFrom('cash', 'nequi'), { nil: null }),
     rows: fc.array(fc.dictionary(fc.constantFrom(...keys), fc.oneof(text, fc.constant(null),
