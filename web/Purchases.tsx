@@ -82,6 +82,6 @@ function PurchaseForm({ branchId, suppliers, items, warehouses, close, saved }: 
         {item && <p className="muted">La entrada se registra en {item.baseUnit}; no se calcula costo promedio hasta resolver la regla pendiente.</p>}
       </section>;
     })}
-    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />
+    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField money label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />
   </SaveForm></Dialog>;
 }

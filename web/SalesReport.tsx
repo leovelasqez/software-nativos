@@ -82,7 +82,10 @@ export function SalesReport({ items }: { items: SalesReportItem[] }) {
     {items.map(item => {
       const refund = item.kind === 'refund';
       const customer = typeof item.customer === 'string' ? item.customer : item.customer?.name;
-      const payments = item.payments ?? [];
+      // Un medio agregado con $0 no es un pago: no se muestra.
+      const allPayments = item.payments ?? [];
+      const paid = allPayments.filter(payment => Number((item.kind === 'refund' ? payment.received : payment.applied) ?? '1') !== 0);
+      const payments = paid.length ? paid : allPayments.slice(0, 1);
 
       return <li key={item.id} className="sale-report-entry">
         <p className="sale-report-meta">

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, FormEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { useAsyncOperation } from './useAsyncOperation.ts';
+import { normalizeCop } from './pos-ui.ts';
 
 export function Logo() { return <div className="brand"><span>nativos<span className="brand-dot">.</span></span><small>VIDA Y BIENESTAR</small></div>; }
 export function ThemeToggle() {
@@ -33,12 +34,15 @@ export function SaveForm({ children, onSave, label = 'Guardar cambios', footer, 
     event.preventDefault();
     if (disabled || busy) return;
     const data = new FormData(event.currentTarget);
+    for (const input of event.currentTarget.querySelectorAll<HTMLInputElement>('input[data-money]')) if (input.name) data.set(input.name, normalizeCop(input.value));
     void run(() => onSave(data));
   }
   return <form onSubmit={submit} className="form" aria-busy={busy}><fieldset disabled={busy}>{children}</fieldset>
     {error && <Notice error>{error}</Notice>}<div className="form-footer">{footer}<span>Los cambios quedan registrados.</span><button className="primary" disabled={busy || disabled}>{busy ? 'Guardando…' : label}</button></div></form>;
 }
-export function DecimalField({ label, name, initial, required = true }: { label: string; name: string; initial?: string; required?: boolean }) {
+// money: importe en pesos. Acepta "50.000" o "50000" y guarda 50000 (el punto separa miles).
+export function DecimalField({ label, name, initial, required = true, money = false }: { label: string; name: string; initial?: string; required?: boolean; money?: boolean }) {
+  if (money) return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" data-money="" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)([,.][0-9]{1,6})?" required={required} title="Importe en pesos: escribe 50.000 o 50000." onBlur={e => { const next = normalizeCop(e.currentTarget.value); if (next !== e.currentTarget.value) e.currentTarget.value = next; }} /></label>;
   return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required={required} title="Número positivo o cero; usa punto para decimales (hasta seis)." /></label>;
 }
 export function Reason() { return <label>Motivo del cambio<textarea name="reason" minLength={3} maxLength={500} required placeholder="Describe por qué realizas este cambio" rows={2} /></label>; }

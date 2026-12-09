@@ -98,8 +98,28 @@ async function summarizeSupplierExpenses(db: Pool | PoolClient, branches: string
     totals: amounts(total)
   };
 }
-function page<T extends { id: string }>(items: T[], q: Query) {
+// Informes de operaciones: lo más reciente primero. El cursor "<ms 15 dígitos>_<id>" es
+// estable aunque lleguen operaciones offline con fecha anterior a otras ya sincronizadas.
+const chronologicalKinds = new Set(['sales', 'cash', 'purchases', 'waste', 'loyalty']);
+export function recentKey(item: { id: string; [key: string]: unknown }) {
+  const value = item.occurredAt ?? item.openedAt ?? item.purchasedOn ?? item.occurredAtMs;
+  const ms = typeof value === 'number' ? value : typeof value === 'string' ? (/^-?\d+$/.test(value) ? Number(value) : Date.parse(value)) : NaN;
+  return `${String(Number.isFinite(ms) && ms > 0 ? Math.trunc(ms) : 0).padStart(15, '0')}_${item.id}`;
+}
+// Fecha descendente; a igual fecha, id ascendente (el orden histórico de los informes).
+export function compareRecent(x: string, y: string) {
+  const tx = x.slice(0, 15), ty = y.slice(0, 15);
+  if (tx !== ty) return tx < ty ? 1 : -1;
+  const ix = x.slice(16), iy = y.slice(16);
+  return ix < iy ? -1 : ix > iy ? 1 : 0;
+}
+function page<T extends { id: string; [key: string]: unknown }>(items: T[], q: Query, recent = false) {
   const limit = Number(q.limit ?? 20); const after = q.after ?? '';
+  if (recent) {
+    const keyed = items.map(item => ({ item, key: recentKey(item) })).sort((a, b) => compareRecent(a.key, b.key));
+    const matching = after ? keyed.filter(entry => compareRecent(entry.key, after) > 0) : keyed;
+    return { items: matching.slice(0, limit).map(entry => entry.item), nextCursor: matching.length > limit ? matching[limit - 1]!.key : null };
+  }
   const matching = items.filter(item => item.id > after).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   return { items: matching.slice(0, limit), nextCursor: matching.length > limit ? matching[limit - 1]!.id : null };
 }
@@ -197,7 +217,9 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     } else {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT l.id,l.customer_id,l.sale_id,l.data FROM loyalty_ledger l WHERE (l.data->>'branchId')=ANY($1::text[])${localRange("to_timestamp((l.data->>'occurredAtMs')::double precision / 1000)", q, params)}${q.customerId ? ` AND l.customer_id=$${params.push(q.customerId)}` : ''} ORDER BY l.id`, params)).rows; items = rows.map(row => ({ id: row.id, customerId: row.customer_id, saleId: row.sale_id, ...row.data }));
     }
-    return { context, ...page(items, q), totals: customTotals ?? totals(amount), allItems: items, branchNames };
+    const recent = chronologicalKinds.has(kind);
+    if (recent) items.sort((a, b) => compareRecent(recentKey(a), recentKey(b)));
+    return { context, ...page(items, q, recent), totals: customTotals ?? totals(amount), allItems: items, branchNames };
   }
   async function snapshot(req: FastifyRequest, agent = false) {
     const db = await pool.connect();

@@ -47,8 +47,9 @@ test('AC-008-01/03 (propiedad): cambiar el tamaño de página conserva todas las
       } while (cursor);
       assert.equal(remaining.size, 0);
     }), { ...propertyOptions(10), examples: [[1], [20], [100]] });
-    await db.pool.query("INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reason,occurred_at,data) VALUES('report-cash-movement','shift-000','centro-caja','centro',$1,'expense','cash','3000','-3000','Gasto sintético',$2,'{}')", [actor, now]);
-    const cashWithMovement = await app.inject({ method: 'GET', url: '/api/reports/cash?branchId=centro&limit=100', headers }); assert.equal(cashWithMovement.statusCode, 200, cashWithMovement.body); assert.deepEqual(cashWithMovement.json().items.find((item: { id: string }) => item.id === 'report-cash-movement'), { id: 'report-cash-movement', kind: 'movement', shiftId: 'shift-000', branchId: 'centro', class: 'expense', paymentMethod: 'cash', amount: '3000.000000', cashDelta: '-3000.000000', reason: 'Gasto sintético', actorName: 'Dueño Informes', occurredAt: now.toISOString() });
+    const movedAt = new Date(now.getTime() + 1000); // el más reciente: primera página (UAT-0912-02)
+    await db.pool.query("INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reason,occurred_at,data) VALUES('report-cash-movement','shift-000','centro-caja','centro',$1,'expense','cash','3000','-3000','Gasto sintético',$2,'{}')", [actor, movedAt]);
+    const cashWithMovement = await app.inject({ method: 'GET', url: '/api/reports/cash?branchId=centro&limit=100', headers }); assert.equal(cashWithMovement.statusCode, 200, cashWithMovement.body); assert.deepEqual(cashWithMovement.json().items.find((item: { id: string }) => item.id === 'report-cash-movement'), { id: 'report-cash-movement', kind: 'movement', shiftId: 'shift-000', branchId: 'centro', class: 'expense', paymentMethod: 'cash', amount: '3000.000000', cashDelta: '-3000.000000', reason: 'Gasto sintético', actorName: 'Dueño Informes', occurredAt: movedAt.toISOString() });
     await db.pool.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES('report-item','Artículo informe','report-item','raw','unit')");
     await db.pool.query("INSERT INTO inventory_minimums(warehouse_id,item_id,minimum) VALUES('centro-venta','report-item','12')");
     const inventory = await app.inject({ method: 'GET', url: '/api/reports/inventory?branchId=centro', headers }); assert.equal(inventory.statusCode, 200, inventory.body); assert.deepEqual(inventory.json().items, [{ id: 'centro-venta:report-item', warehouseId: 'centro-venta', warehouse: 'Bodega de venta', itemId: 'report-item', name: 'Artículo informe', reference: 'report-item', quantity: '0.000000', minimum: '12.000000' }]);
@@ -149,7 +150,7 @@ test('AC-008-02/04/06 y AC-022-01 (propiedad): ventas y devoluciones conservan s
     const day = await app.inject({ url: '/api/reports/sales' + range, headers: cashierHeaders });
     assert.equal(day.statusCode, 200, day.body);
     assert.deepEqual(day.json().items.map((row: { id: string; occurredAt: string }) => [row.id, row.occurredAt]),
-      [['first', new Date(start).toISOString()], ['last', new Date(end - 1).toISOString()]]);
+      [['last', new Date(end - 1).toISOString()], ['first', new Date(start).toISOString()]]); // lo más reciente primero (UAT-0912-02)
     assert.equal(day.json().totals.refunds, '340');
     const dayExcel = await app.inject({ url: '/api/reports/sales/export' + range + '&limit=1', headers: cashierHeaders });
     assert.equal(dayExcel.statusCode, 200, dayExcel.body);

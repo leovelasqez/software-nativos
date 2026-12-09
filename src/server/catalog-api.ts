@@ -157,7 +157,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
   app.get('/api/warehouses/:id/stock', { schema: routeSchema('/api/warehouses/{id}/stock', 'get') }, async req => {
     const { q, limit, after } = await read(req); const id = (req.params as Params).id; await warehouse(pool, id, q.branchId);
     const rows = (await pool.query(`SELECT i.id AS "itemId",i.name,i.reference,i.base_unit AS "baseUnit",coalesce(s.quantity,0)::text AS quantity,
-      coalesce(m.minimum,0)::text AS minimum, coalesce(s.quantity,0)<=coalesce(m.minimum,0) AS low,
+      coalesce(m.minimum,0)::text AS minimum, (m.minimum IS NOT NULL AND coalesce(s.quantity,0)<=m.minimum) AS low,
       EXISTS(SELECT 1 FROM inventory_movements im WHERE im.warehouse_id=$1 AND im.item_id=i.id AND im.kind='initial'
         AND NOT EXISTS(SELECT 1 FROM inventory_movements r WHERE r.reverses_id=im.id)) AS "initialActive" FROM inventory_items i
       LEFT JOIN inventory_balances s ON s.item_id=i.id AND s.warehouse_id=$1

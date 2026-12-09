@@ -40,3 +40,23 @@ export function checkoutSellers(snapshot: Snapshot | null, lastSellerId: string 
 export function fullOrderSelection(order: OrderV2) {
   return order.lines.map(line => ({ lineId: line.id, quantity: line.quantity }));
 }
+
+// En Colombia el punto separa miles: "50.000" son cincuenta mil pesos, no cincuenta.
+// Convierte miles con punto (o coma) y decimales con coma al formato que valida el servidor.
+// Lo que no encaja con un formato de pesos se deja igual para que la validación lo rechace.
+export function normalizeCop(value: string) {
+  const text = value.trim().replace(/\s/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(text)) return text.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(,\d{3})+$/.test(text)) return text.replace(/,/g, '');
+  if (/^\d+,\d{1,2}$/.test(text)) return text.replace(',', '.');
+  return value;
+}
+
+// Tocar otra vez un producto sin opciones suma una unidad a su línea en lugar de abrir otra,
+// siempre que la línea siga intacta: sin enviar a preparación, sin notas, sin descuento.
+export function addProductLine<L extends { productId: string; snapshotId: string; quantity: string; optionIds: string[]; notes: string; discount: { value: string }; sentQuantity: string }>(lines: L[], next: L): L[] {
+  const index = lines.findIndex(line => line.productId === next.productId && line.snapshotId === next.snapshotId && !line.optionIds.length && !next.optionIds.length
+    && !line.notes && decimal(line.discount.value || '0') === 0n && decimal(line.sentQuantity || '0') === 0n);
+  if (index < 0) return [...lines, next];
+  return lines.map((line, i) => i === index ? { ...line, quantity: formatted(decimal(line.quantity) + decimal(next.quantity)) } : line);
+}
