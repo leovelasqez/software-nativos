@@ -125,3 +125,4 @@ dialog{border-radius:17px;padding:27px;box-shadow:0 24px 100px #00000035;border-
 }
 @media(max-width:360px){.metric-value{font-size:21px;max-width:155px}.dashboard-kpi{padding:16px 13px;gap:5px}.metric-label{font-size:11px;gap:5px}.metric-label .ui-icon{width:15px;height:15px}.stock-alert-row{gap:7px;padding-inline:13px}.ranking-product .product-symbol{display:none}.pos-mobile-summary>strong{font-size:18px}.theme{min-width:34px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.cashier-gate{display:grid;gap:10px;margin-top:22px}.cashier-gate>a.primary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--brand)}

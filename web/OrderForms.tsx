@@ -1,8 +1,8 @@
 import { money, when } from './format.ts';
 import type { LoyaltyCache } from '../src/loyalty.ts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DecimalField, Dialog, SaveForm, Notice } from './components.tsx';
-import { methods, checkoutSellers, fullOrderSelection, exactPayment, matchesSearch, paymentPreview, normalizeCop } from './pos-ui.ts';
+import { methods, checkoutSellers, fullOrderSelection, exactPayment, matchesSearch, paymentPreview, normalizeCop, followTotal } from './pos-ui.ts';
 const copPayments = (payments: Payment[]) => payments.map(p => ({ ...p, received: normalizeCop(p.received) }));
 import { checkout, refund } from '../src/orders-domain.ts';
 import type { Customer, OrderV2, LineV2, CommandEvent, SaleV2, RefundV2, Adjustment } from '../src/orders-domain.ts';
@@ -35,6 +35,8 @@ export function CheckoutForm({ order,snapshots,current,lastSellerId,customers,cl
   const member=loyalty?.members.find(m=>m.customerId===customerId);const rewards=loyalty&&member?{rule:loyalty.rule,redeemedPoints:points,knownBalance:member.balance,memberSince:member.enrolledAtMs}:undefined;
   let preview:ReturnType<typeof checkout>|null=null;let error='';try{preview=checkout(order,selection.filter(s=>Number(s.quantity)>0),snapshots,tip,shipping,undefined,rewards);}catch(e){error=(e as Error).message;}
   const [payments,setPayments]=useState<Payment[]>(()=>[{method:'cash',received:preview?.sale.total ?? '0'}]);
+  const shownTotal=useRef(preview?.sale.total);const nextTotal=preview?.sale.total;
+  useEffect(()=>{if(nextTotal===undefined)return;const before=shownTotal.current;shownTotal.current=nextTotal;setPayments(p=>followTotal(p,before,nextTotal));},[nextTotal]);
   const payment = preview ? paymentPreview(preview.sale.total,copPayments(payments)) : null;
   return <Dialog className="checkout-dialog" eyebrow="CAJA NATIVOS" title={split?'Cobrar selección':'Cobrar pedido'} onClose={close}><SaveForm label="Confirmar cobro" disabled={Boolean(error)||loyaltyBusy||!validSeller} footer={<div className="checkout-summary" aria-live="polite"><p className="checkout-seller-feedback">Vendedor: <b>{sellers.find(s=>s.id===sellerId)?.name??'Selecciona un vendedor'}</b></p><div><span>Total</span><strong>{preview?money(preview.sale.total):'—'}</strong></div><div><span>Recibido</span><b>{payment?.received!==null&&payment?.received!==undefined?money(payment.received):'—'}</b></div><div><span>Falta</span><b>{payment?.missing!==null&&payment?.missing!==undefined?money(payment.missing):'—'}</b></div><div><span>Cambio</span><b>{payment?.change!==null&&payment?.change!==undefined?money(payment.change):'—'}</b></div>{payment?.error&&<p className="payment-feedback">{payment.error}</p>}</div>} onSave={()=>send({kind:'sale.split',sellerId,sellerSnapshotId:current!.id,orderId:order.id,revision:order.revision,selection:selection.filter(s=>Number(s.quantity)>0),customerId,tip:tip.kind==='amount'?{...tip,value:normalizeCop(tip.value)}:tip,shipping:normalizeCop(shipping),payments:copPayments(payments),points:member?points:'0',...(member&&loyalty?{ruleId:loyalty.rule.id}:{})})}><label>Vendedor<select aria-label="Vendedor" value={sellerId} onChange={e=>setSellerId(e.target.value)} required><option value="">Selecciona un vendedor</option>{sellers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><small>Se recordará para el siguiente cobro. Revisa quién realizó esta venta.</small></label>{!sellers.length&&<Notice>El dueño debe registrar vendedores en Administración → Vendedores y después sincronizar esta caja.</Notice>}
     <PaymentFields payments={payments} set={setPayments} {...(preview?{total:preview.sale.total}:{})}/>

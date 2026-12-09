@@ -12,11 +12,13 @@ export function ShiftReceiptDialog({ receipt: r, pending, shared = false, onClos
   const preview = 'viewedAtMs' in r;
   const cash = r.payments.find(p => p.method === 'cash')!;
   const digitalWithdrawals = formatted(signedDecimal(r.totals.withdrawal) - signedDecimal(cash.withdrawal));
+  const digitalRefunds = formatted(signedDecimal(r.totals.refunds) - signedDecimal(cash.refunds));
   const negative = (amount: string) => formatted(-signedDecimal(amount));
   const rows = [
     { label: 'Base inicial', amount: r.shift.openingCash },
     ...r.payments.map(p => ({ label: salesLabels[p.method], amount: p.sales })),
-    { label: 'Devolución de dinero', amount: negative(r.totals.refunds) },
+    { label: 'Devoluciones en efectivo', amount: negative(cash.refunds) },
+    ...(signedDecimal(digitalRefunds) !== 0n ? [{ label: 'Devoluciones por otros medios', amount: negative(digitalRefunds) }] : []),
     ...(signedDecimal(r.totals.income) !== 0n ? [{ label: 'Ingresos', amount: r.totals.income }] : []),
     ...(signedDecimal(r.totals.expense) !== 0n ? [{ label: 'Gastos', amount: negative(r.totals.expense) }] : []),
     { label: 'Retiros en efectivo', amount: negative(cash.withdrawal) },

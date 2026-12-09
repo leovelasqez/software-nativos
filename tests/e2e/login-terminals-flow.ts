@@ -94,7 +94,7 @@ export async function exerciseLoginTerminals(parent: Page, password: string) {
       await otherPage.getByLabel('Usuario', { exact: true }).fill('e2e-cashier');
       await otherPage.getByLabel('Contraseña', { exact: true }).fill(password);
       await honorLoginLimit(otherPage,()=>otherPage.getByRole('button', { name: 'Entrar a Nativos', exact: true }).click());
-      await otherPage.getByRole('link', { name: 'Caja y ventas', exact: true }).click();
+      await otherPage.getByRole('link', { name: 'Abrir Caja', exact: true }).click();
       await expect(otherPage.getByLabel('Sucursal', { exact: true })).toHaveValue('centro-caja');
       await otherPage.getByText('Habilitar el ingreso a Caja sin internet', { exact: true }).click();
       await otherPage.getByLabel('Contraseña de tu cuenta').fill(password);
