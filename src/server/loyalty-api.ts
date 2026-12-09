@@ -26,7 +26,12 @@ export async function settleLoyalty(c:PoolClient,id:string,sale:SaleV2|null,refu
   if(points(l.redeemedPoints)>0n){if((await loyaltyCache(c)).rule.id!==rule.id)throw new ApiError(409,'rule_changed','Las reglas cambiaron. Revisa el cobro.');requireAccess(actor,branchId,'loyalty.redeem');if(BigInt(member.balance)<points(l.redeemedPoints))throw new ApiError(409,'insufficient_points','Saldo central insuficiente para este canje.');}
   await loyaltyEntry(c,id,member.customer_id,points(l.earnedPoints)-points(l.redeemedPoints),{kind:'sale',branchId,actorName:actor.user.name,earned:l.earnedPoints,redeemed:l.redeemedPoints,ruleId:rule.id,reason:'Puntos del cobro'},sale.id);
  }
- if(refund?.loyalty){const l=refund.loyalty;await loyaltyEntry(c,id,l.customerId,points(l.redeemedRestored)-points(l.earnedReversed),{kind:'refund',branchId,actorName:actor.user.name,earnedReversed:l.earnedReversed,redeemedRestored:l.redeemedRestored,reason:refund.reason},refund.saleId);}
+ if(refund?.loyalty){const l=refund.loyalty;const requested=points(l.redeemedRestored)-points(l.earnedReversed);
+  // INV-22 (decisión de Leo, 8-12-2026): el saldo nunca queda negativo. Una devolución no se bloquea por puntos ya canjeados:
+  // revierte solo los puntos disponibles y registra el resto como no cobrado.
+  const balance=BigInt((await c.query('SELECT balance::text FROM loyalty_members WHERE customer_id=$1',[l.customerId])).rows[0]?.balance??'0');
+  const applied=requested<0n&&balance+requested<0n?(balance>0n?-balance:0n):requested;
+  await loyaltyEntry(c,id,l.customerId,applied,{kind:'refund',branchId,actorName:actor.user.name,earnedReversed:l.earnedReversed,redeemedRestored:l.redeemedRestored,...(applied!==requested?{uncollected:String(applied-requested)}:{}),reason:refund.reason},refund.saleId);}
 }
 export function registerLoyalty(app:FastifyInstance,pool:Pool){
  for(const route of ['enroll','adjust','rules'] as const)app.post('/api/loyalty/'+route,{schema:{body:schema[route]}},req=>transaction(pool,async c=>{
@@ -35,7 +40,7 @@ export function registerLoyalty(app:FastifyInstance,pool:Pool){
   if (prior) return prior.response;
   let result:unknown;
   if(route==='enroll'){if(!(await c.query('SELECT id FROM customers WHERE id=$1',[b.customerId])).rowCount)throw new ApiError(404,'not_found','Cliente desconocido.');await c.query('INSERT INTO loyalty_members VALUES($1,$2,0) ON CONFLICT DO NOTHING',[b.customerId,Date.now()]);result={ok:true};}
-  else if(route==='adjust'){const delta=points(b.delta,true);if(!delta||b.reason.trim().length<3)throw new ApiError(400,'invalid_adjustment','Indica puntos distintos de cero y un motivo.');result=await loyaltyEntry(c,b.operationId,b.customerId,delta,{kind:'adjustment',branchId:b.branchId,actorName:actor.user.name,reason:b.reason.trim()});}
+  else if(route==='adjust'){const delta=points(b.delta,true);if(!delta||b.reason.trim().length<3)throw new ApiError(400,'invalid_adjustment','Indica puntos distintos de cero y un motivo.');const current=BigInt((await c.query('SELECT balance::text FROM loyalty_members WHERE customer_id=$1',[b.customerId])).rows[0]?.balance??'0');if(delta<0n&&current+delta<0n)throw new ApiError(409,'insufficient_points','El ajuste dejaría el saldo de puntos en negativo.');result=await loyaltyEntry(c,b.operationId,b.customerId,delta,{kind:'adjustment',branchId:b.branchId,actorName:actor.user.name,reason:b.reason.trim()});}
   else {if(b.reason.trim().length<3)throw new ApiError(400,'invalid_rule','Indica un motivo para cambiar la regla.');try{validateRule(b);}catch(e){if(e instanceof CatalogError)throw new ApiError(400,'invalid_rule',e.message);throw e;}const rule:LoyaltyRule={id:randomUUID(),earnEvery:b.earnEvery,pointValue:b.pointValue,maxPercent:b.maxPercent,createdAtMs:Math.max(Date.now(),(await loyaltyCache(c)).rule.createdAtMs+1)};await c.query('INSERT INTO loyalty_rules VALUES($1,$2)',[rule.id,JSON.stringify(rule)]);result=rule;}
   await audit(c,actor,'loyalty.'+route,route==='enroll'?'Inscripción en fidelización':b.reason,{customerId:b.customerId??null,operationId:b.operationId},b.branchId);await saveCatalogResult(c, b.operationId, actor.user.id, fingerprint, result);return result;
  }));

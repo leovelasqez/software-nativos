@@ -7,7 +7,7 @@ import { propertyOptions } from '../property-options.ts';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
-import { findViolations, invariantChecks } from '../../src/server/invariants.ts';
+import { findViolations, invariantChecks, invariantReport } from '../../src/server/invariants.ts';
 import { payloadHash } from '../../src/pos-crypto.ts';
 import { checkout, emptyLine, refund, upgradeOrder } from '../../src/orders-domain.ts';
 import type { OrderV2, RefundV2, SaleV2 } from '../../src/orders-domain.ts';
@@ -206,5 +206,6 @@ test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el
     for (const [key, value] of Object.entries(coverage)) assert.ok(Number(value) > 0, `sin cobertura de ${key}: ${JSON.stringify(coverage)} ${JSON.stringify([...statuses])}`);
     if (process.env.NATIVOS_INVARIANT_DEBUG) console.log(JSON.stringify([...statuses].sort()), JSON.stringify(coverage));
     assert.equal(invariantChecks.length, new Set(invariantChecks.map(c => c.id)).size);
+    assert.deepEqual(await invariantReport(db.pool), { checked: invariantChecks.length, violations: [] });
   } finally { await app.close(); await db.stop(); }
 });

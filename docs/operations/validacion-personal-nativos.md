@@ -152,7 +152,7 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 **Debe ocurrir:** por uno de los dos productos se restituyen 50 puntos usados y $9.500 en dinero; también se revierten los puntos ganados que correspondan al reparto documentado. No se convierten puntos en efectivo. Solo lo recuperable regresa a inventario; lo no recuperable no descuenta la receta por segunda vez. Se conserva la venta original y el vínculo de devolución.
 
-**Variante:** cliente con 3 puntos y reversión de 10 queda en −7; puede comprar, pero no canjear sin saldo suficiente. **Evidencia:** venta/devolución relacionadas, pago, inventario y puntos. **Trazabilidad:** REQ-004-06; REQ-003-04; AC-005-06/08.
+**Variante:** cliente con 3 puntos y reversión de 10 queda en 0 (el saldo de puntos nunca es negativo; el libro registra 7 puntos no cobrados); puede comprar, pero no canjear sin saldo suficiente. **Evidencia:** venta/devolución relacionadas, pago, inventario y puntos. **Trazabilidad:** REQ-004-06; REQ-003-04; AC-005-06/08.
 
 ### F10. Operar sin internet y recuperar el navegador
 

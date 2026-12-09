@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { createApp } from '../src/server/app.ts';
 import { migrate } from '../src/server/db.ts';
 import { productionConfig } from '../src/server/production-config.ts';
+import { invariantReport } from '../src/server/invariants.ts';
 
 const config = productionConfig();
 const pool = new Pool({
@@ -28,6 +29,9 @@ try {
     ...(config.setupToken ? { setupToken: config.setupToken } : {}) });
   await app.listen({ port: config.port, host: '0.0.0.0' });
   console.log(`Nativos disponible en ${config.origin}`);
+  // Revisión de solo lectura en segundo plano: deja en los logs las reglas de docs/invariants.md que la base no cumple.
+  void invariantReport(pool).then(report => console.log(JSON.stringify({ event: 'invariants.checked', ...report })),
+    error => console.warn(JSON.stringify({ event: 'invariants.check_failed', message: error instanceof Error ? error.message : 'unknown_error' })));
   process.once('SIGINT', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });
 } catch (error) {

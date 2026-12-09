@@ -50,7 +50,7 @@ test('Invariantes: contraejemplos corregidos', { timeout: 240_000 }, async t => 
       const signed = authorized.json().signed as Signed; const snapshot = authorized.json().snapshot as Snapshot;
       let sequence = 0; let previous: string | null = null;
       const sync = async (event: object, version: number) => {
-        const payload = JSON.stringify({ ...event, occurredAtMs: Date.now() }); const grant = (JSON.parse(signed.document) as Authorization).grant;
+        const payload = JSON.stringify({ occurredAtMs: Date.now(), ...event }); const grant = (JSON.parse(signed.document) as Authorization).grant;
         const operation = { version: 1, operationId: randomUUID(), deviceId: 'centro-caja', branchId: 'centro', actorId: grant.actorId, sequence: sequence + 1,
           previousOperationId: previous, payloadHash: payloadHash(payload), payloadVersion: version };
         const r = await call('POST', '/api/pos/sync', b, { operation, payload, signed }, token);
@@ -69,6 +69,22 @@ test('Invariantes: contraejemplos corregidos', { timeout: 240_000 }, async t => 
       const reused = await sync({ kind: 'order.save', order: { ...order, id: charged }, shiftId }, 2);
       assert.equal(reused.statusCode, 409, reused.body); assert.equal(reused.json().code, 'order_already_charged');
       assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM pos_sales')).rows[0].n, 1);
+      assert.deepEqual(await findViolations(db.pool), []);
+      // INV-23: con el reloj del navegador atrasado, el cierre no queda antes de la última venta del turno.
+      const later = Date.now() + 60_000;
+      assert.equal((await sync({ ...charge(randomUUID()), occurredAtMs: later }, 1)).statusCode, 200);
+      assert.equal((await sync({ kind: 'shift.close', shiftId, counted: '20000', occurredAtMs: later - 30_000 }, 1)).statusCode, 200);
+      const closed = (await db.pool.query('SELECT closed_at FROM pos_shifts WHERE id=$1', [shiftId])).rows[0].closed_at as Date;
+      assert.equal(closed.getTime(), later);
+      assert.deepEqual(await findViolations(db.pool), []);
+      // INV-22: un ajuste no deja el saldo de puntos en negativo.
+      const customer = await call('POST', '/api/customers', b, { operationId: randomUUID(), branchId: 'centro', name: 'Cliente sintético', document: 'INV-CX-1', phone: '3000000000', email: '', address: 'Dirección sintética' });
+      assert.equal(customer.statusCode, 200, customer.body);
+      assert.equal((await call('POST', '/api/loyalty/enroll', b, { operationId: randomUUID(), branchId: 'centro', customerId: customer.json().id })).statusCode, 200);
+      const adjust = (delta: string) => call('POST', '/api/loyalty/adjust', b, { operationId: randomUUID(), branchId: 'centro', customerId: customer.json().id, delta, reason: 'Ajuste sintético' });
+      assert.equal((await adjust('30')).statusCode, 200);
+      const negative = await adjust('-31'); assert.equal(negative.statusCode, 409, negative.body); assert.equal(negative.json().code, 'insufficient_points');
+      assert.equal((await adjust('-30')).statusCode, 200);
       assert.deepEqual(await findViolations(db.pool), []);
     });
   } finally { await app.close(); await db.stop(); }

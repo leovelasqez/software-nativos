@@ -13,10 +13,11 @@ Revisión del 8-12-2026 sobre `main` (después de `ad3d21f`). Se buscaron las re
 - [`tests/invariants.test.ts`](../tests/invariants.test.ts) comprueba las reglas de dominio con fast-check. En la revisión se ejecutaron 40.000 casos por propiedad.
 - [`tests/integration/invariant-counterexamples.test.ts`](../tests/integration/invariant-counterexamples.test.ts) reproduce los contraejemplos corregidos.
 - `node scripts/check-invariants.ts` revisa una base existente con `DATABASE_URL`, en una transacción de solo lectura.
+- En producción, el servidor ejecuta la misma revisión de solo lectura al arrancar y escribe una línea `{"event":"invariants.checked",...}` en los logs. Si la revisión no puede completarse, escribe `invariants.check_failed`.
 
 ## Dos lemas que sostienen el resto
 
-**L1. Las escrituras de negocio son seriales.** Toda ruta que escribe en tablas de negocio toma `pg_advisory_xact_lock(7301)` antes de leer: Caja (`pos-api` `tx`), catálogo e inventario (`catalog-api` `mutate`), usuarios y sucursales (`app.ts` `mutate`), clientes, puntos, vendedores, agentes, importación Excel y notificaciones administradas. El bloqueo dura hasta el final de la transacción. En READ COMMITTED cada sentencia posterior ve todo lo confirmado antes. Por eso la ejecución equivale a una secuencia de transacciones de una en una, y una comprobación previa ("ya existe un inicial vigente", "la recepción excede lo despachado") vale como invariante global. Las únicas escrituras sin ese bloqueo son sesiones, borradores de importación Excel y la entrega de notificaciones, que bloquea su fila con `FOR UPDATE`. Ninguna toca las tablas de las reglas INV-01 a INV-21.
+**L1. Las escrituras de negocio son seriales.** Toda ruta que escribe en tablas de negocio toma `pg_advisory_xact_lock(7301)` antes de leer: Caja (`pos-api` `tx`), catálogo e inventario (`catalog-api` `mutate`), usuarios y sucursales (`app.ts` `mutate`), clientes, puntos, vendedores, agentes, importación Excel y notificaciones administradas. El bloqueo dura hasta el final de la transacción. En READ COMMITTED cada sentencia posterior ve todo lo confirmado antes. Por eso la ejecución equivale a una secuencia de transacciones de una en una, y una comprobación previa ("ya existe un inicial vigente", "la recepción excede lo despachado") vale como invariante global. Las únicas escrituras sin ese bloqueo son sesiones, borradores de importación Excel y la entrega de notificaciones, que bloquea su fila con `FOR UPDATE`. Ninguna toca las tablas de las reglas INV-01 a INV-23.
 
 **L2. La historia solo crece.** Movimientos, versiones de productos y recetas, ventas, devoluciones, acuses, eventos de pedido, movimientos de caja, compras, traslados, conteos, libro de puntos y auditoría tienen disparadores que rechazan `UPDATE`, `DELETE` y `TRUNCATE`. Una regla que relaciona filas ya escritas solo puede romperse al insertar. Por L1 basta con revisar cada inserción.
 
@@ -47,6 +48,8 @@ Con L1 y L2, cada regla se demuestra por inducción sobre la secuencia de transa
 | INV-19 | Queda al menos un dueño activo con administración | Demostrada | Comprobación al final de `PATCH /api/users` bajo L1. Alta y setup no la reducen. |
 | INV-20 | Cada sucursal tiene un dueño activo con administración que la incluye | **Contraejemplo, corregido** | Antes, un dueño podía quitarse una sucursal que solo él tenía, o desactivarse, mientras otro dueño mantenía INV-19. Los demás dueños no ven esa sucursal y `validateUser` les impide asignarla, así que quedaba sin administración para siempre. Ahora `PATCH /api/users` rechaza (`branch_without_admin`) cualquier cambio que deje sin dueño una sucursal que lo tenía. |
 | INV-21 | Un pedido v2 solo se cobra mediante sus líneas | **Contraejemplo, corregido** | El cobro v1 (`sale.charge`) solo buscaba cobros previos con el mismo `orderId`. Con el identificador de un pedido v2 abierto se cobraba y el pedido seguía cobrable, con dos cobros y doble consumo. Lo mismo ocurría al guardar un pedido v2 nuevo con el identificador de un cobro v1. Ambos casos ahora reciben `order_already_charged`. La Caja web actual no envía `sale.charge`, que solo llegaría desde colas antiguas o un cliente alterado. |
+| INV-22 | Ningún saldo de puntos es negativo | **Contraejemplo, corregido** (antes X1; decisión de Leo, 8-12) | Antes, un ajuste negativo o la devolución de una venta cuyos puntos ya se canjearon dejaba el saldo bajo cero. Ahora un ajuste que lo dejaría negativo recibe 409 (`insufficient_points`). Una devolución sigue aceptándose, pero revierte solo los puntos disponibles y registra en el libro el resto como `uncollected`. El canje ya exigía saldo suficiente y una venta solo resta lo canjeado. Por L1, el saldo no baja de 0. Los saldos negativos anteriores se mantienen: un ajuste positivo se admite, uno negativo no. |
+| INV-23 | Un turno no cierra antes de sus ventas, devoluciones y movimientos | **Contraejemplo, corregido** (antes X2; decisión de Leo, 8-12) | Antes, el servidor guardaba la hora de cierre enviada por el navegador aunque fuera anterior a operaciones ya aceptadas. Ahora guarda el máximo entre esa hora y la última operación del turno, en la misma sentencia, bajo L1. La Caja también cierra con el máximo entre su reloj y la última hora que observó. No se rechaza el cierre, para no bloquear colas sin conexión. Los importes no cambian. |
 
 ## Reglas garantizadas por el esquema
 
@@ -76,19 +79,17 @@ Con L1 y L2, cada regla se demuestra por inducción sobre la secuencia de transa
 
 ## Contraejemplos que no se corrigieron
 
-Estas reglas parecen implícitas, pero no se cumplen. Cambiarlas es una decisión de negocio.
+Estas reglas parecen implícitas, pero no se cumplen por diseño. X1 y X2 pasaron a INV-22 e INV-23 por decisión de Leo.
 
 | Id | Regla supuesta | Contraejemplo | Situación |
 | --- | --- | --- | --- |
-| X1 | El saldo de puntos nunca es negativo | Un ajuste negativo del dueño, o devolver una venta cuyos puntos ya se canjearon, deja el saldo bajo cero. | El contrato admite `knownBalance` negativo, así que parece intencional. El canje sí exige saldo suficiente. |
-| X2 | Un turno cierra después de todo lo que registra | Si el reloj del navegador retrocede, el cierre (`occurredAtMs`) puede quedar antes de ventas ya aceptadas del mismo turno. El servidor solo compara con la apertura. | Los importes no cambian (INV-10 se cumple). Solo afecta la hora mostrada. Una opción es guardar como cierre el máximo entre la hora enviada y la última operación del turno. No se aplicó porque cambia lo que Caja acepta sin conexión. |
 | X3 | Las existencias nunca son negativas | Vender sin inventario registrado. | Permitido a propósito (REQ-003-03). |
-| X4 | Una devolución usa los medios de la venta | Se puede devolver en efectivo una venta pagada con tarjeta. | Permitido por el código actual. |
+| X4 | Una devolución usa los medios de la venta | Se puede devolver en efectivo una venta pagada con tarjeta. | Permitido por decisión de Leo (8-12). |
 | X5 | Toda línea valorable sigue siéndolo al dividirla | Con precio 0,5 COP y cantidad 1, cobrar 0,000001 exige más de seis decimales y se rechaza con un mensaje claro. | Solo ocurre con precios con decimales y cantidades fraccionarias. Con precios en pesos enteros, INV-D1 lo demuestra. |
 | X6 | Solo usuarios vigentes registran operaciones | Una operación sin conexión de un usuario desactivado después de autorizarse se acepta con `reviewRequired`. | Diseño de recuperación sin conexión (REQ-007-03). |
 
 ## Sin verificar
 
-- El catálogo todavía no se ejecutó contra la base de producción. Requiere autorización para leerla: `DATABASE_URL=… node scripts/check-invariants.ts`.
+- Contra la base de producción, el resultado queda en los logs del arranque (`invariants.checked`). Esa base solo es accesible por la red privada de Railway.
 - Las transiciones de notificaciones de WhatsApp siguen cubiertas por `npm run audit:states` y sus pruebas, sin una revisión nueva.
 - La auditoría local del 30-11 (`entregables/software/auditoria-invariantes-2026-11-30.md`) no está en el repositorio y no se pudo cotejar.

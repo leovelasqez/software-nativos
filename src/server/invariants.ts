@@ -145,6 +145,14 @@ export const invariantChecks: InvariantCheck[] = [
       WHERE u.kind = 'human' AND u.active AND u.role = 'owner' AND 'settings.manage' = ANY(u.actions) AND b.id = ANY(u.branch_ids))` },
   { id: 'INV-21', rule: 'Un pedido v2 solo se cobra mediante sus propias líneas: ningún cobro v1 usa su identificador.',
     sql: `SELECT s.id, s.order_id FROM pos_sales s JOIN pos_orders_v2 o ON o.id = s.order_id WHERE NOT (s.data ? 'products')` },
+  { id: 'INV-22', rule: 'Ningún saldo de puntos es negativo.',
+    sql: `SELECT customer_id, balance::text FROM loyalty_members WHERE balance < 0` },
+  { id: 'INV-23', rule: 'Un turno cerrado no cierra antes de ninguna de sus ventas, devoluciones o movimientos de caja.',
+    sql: `SELECT s.id, s.closed_at, ops.t AS last_operation FROM pos_shifts s
+      JOIN LATERAL (SELECT max(t) AS t FROM (SELECT occurred_at AS t FROM pos_sales WHERE shift_id = s.id
+        UNION ALL SELECT to_timestamp(pos_refund_occurred_ms(data) / 1000.0) FROM pos_refunds WHERE shift_id = s.id
+        UNION ALL SELECT occurred_at FROM pos_cash_movements WHERE shift_id = s.id) x) ops ON true
+      WHERE s.closed_at IS NOT NULL AND ops.t > s.closed_at` },
 ];
 
 export async function findViolations(db: Pool | PoolClient, limit = 20) {
@@ -154,4 +162,15 @@ export async function findViolations(db: Pool | PoolClient, limit = 20) {
     if (rows.length) found.push({ id: check.id, rule: check.rule, rows });
   }
   return found;
+}
+
+// Una sola instantánea de solo lectura, con límite de tiempo, para revisar una base en uso.
+export async function invariantReport(pool: Pool, limit = 5) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await client.query("SET LOCAL statement_timeout = '60s'");
+    const violations = await findViolations(client, limit);
+    return { checked: invariantChecks.length, violations: violations.map(({ id, rows }) => ({ id, rows })) };
+  } finally { await client.query('ROLLBACK').catch(() => undefined); client.release(); }
 }
