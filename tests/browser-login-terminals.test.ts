@@ -26,6 +26,7 @@ const users={
 const password='synthetic-password-only';
 let proxyFailure=false;
 const syncFailures=[];
+let serverSkew=0;
 let cookie=users.owner,offline=false,deny=false,hijack=false,loseEnrollment=false,noDevices=false;
 const requests=[];
 globalThis.fetch=async(url,init)=>{
@@ -54,7 +55,7 @@ globalThis.fetch=async(url,init)=>{
  if(path==='/pos/authorize'){
   if(deny)return json({code:'forbidden',message:'Destino no autorizado'},403);
   if(init.credentials==='omit'&&init.headers['X-Pos-Token']!=='token-'+body.deviceId)return json({code:'device_revoked',message:'El equipo no está autorizado. Se conservarán las operaciones pendientes.'},403);
-  const user=hijack?users.owner:cookie,branch=body.deviceId.split('-')[0],now=Date.now()-1000;
+  const user=hijack?users.owner:cookie,branch=body.deviceId.split('-')[0],now=Date.now()+serverSkew-1000;
   assert.ok(user.branchIds.includes(branch));assert.equal(init.headers['X-Pos-Installation']!==undefined,true);
   const actions=defaultActions(user.role);
   return json({signed:signAuthorization({actorName:user.login,
@@ -237,6 +238,30 @@ await fc.assert(fc.asyncProperty(
       syncFailures.length=0;
     }
   }), { ...propertyOptions(8), examples: [['centro', [503, 'network'], 5001, true], ['milan', [429], 6000, false]] });
+// Regresión 9-12-2026 (Caja Milán): un PC con la hora atrasada respecto al servidor mostraba
+// "El reloj del equipo cambió" justo después de validar, y revalidar no lo arreglaba.
+const {isWithinGrantClock}=await import('./src/authorization.ts');
+await fc.assert(fc.asyncProperty(
+  fc.constantFrom('centro','milan'),
+  fc.integer({min:-6*3600_000,max:6*3600_000}),
+  async (branch, skew) => {
+    serverSkew=skew;
+    try {
+      const engine = new BrowserEngine({}, blankData());
+      engine.save = async () => {};
+      await engine.login(branch,password);
+      const before=await engine.state();
+      assert.equal(before.canReauthorize,false);
+      assert.equal(before.canCharge,true);
+      const opened=await engine.shiftCommand(randomUUID(),'shift.open','100');
+      assert.ok(opened.shift);
+      const grant=JSON.parse(engine.data.users[branch].signed.document).grant;
+      const event=JSON.parse(engine.data.outbox[0].payload);
+      assert.equal(isWithinGrantClock(event.occurredAtMs,grant.validatedAtMs),true);
+      assert.ok(event.occurredAtMs<=Date.now()+serverSkew+300_000);
+      assert.equal((await engine.reauthorize()).canCharge,true);
+    } finally { serverSkew=0; }
+  }), { ...propertyOptions(8), examples: [['milan', 30_000], ['milan', 3600_000], ['centro', -3600_000]] });
 console.log('verified');
 `;
   const result = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module'], {

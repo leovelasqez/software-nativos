@@ -45,6 +45,7 @@ Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edg
 | S07 | Excel abre con texto Unicode y caracteres válidos conservados. [Serialización Excel](../tests/xlsx.test.ts) |
 | F01, F02, F06 | Contrapartida única, tolerancia de cinco segundos y continuación sin duplicados. [Movimientos](../tests/cash-movement.test.ts), [auditoría](../tests/integration/code-audit.test.ts), [turnos compartidos](../tests/integration/caja-access.test.ts) |
 | F03, F04, F05, F07 | Equivalencia de medios de compra, movimientos de puntos por sucursal y fecha, medianoche de Bogotá y comprobantes históricos. [Auditoría](../tests/integration/code-audit.test.ts), [fechas](../tests/dashboard.test.ts) |
+| C01 (9-12-2026) | Un PC con la hora atrasada o adelantada respecto al servidor (hasta ±6 h) puede cobrar justo después de validar el acceso, sus operaciones quedan dentro del acceso firmado y revalidar no vuelve a bloquear. [Caja: reloj del equipo](../tests/browser-login-terminals.test.ts) |
 
 El alcance de impresión es la paginación digital en Edge. La aceptación de impresoras y cajones continúa en el [protocolo de hardware](operations/hardware-acceptance.md). Los avisos de dependencias externas se verifican mediante el lockfile y `npm audit`.
 
