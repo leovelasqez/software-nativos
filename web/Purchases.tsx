@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
-import { allPages, api, date } from './api.ts';
+import { allPages, api } from './api.ts';
 import { useBranchOperation } from './useBranchOperation.ts';
-import { formText, money } from './format.ts';
+import { formText, money, unitLabel } from './format.ts';
 import type { BranchDetail, Me, Warehouse } from './api.ts';
 import type { Item } from '../src/catalog.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
@@ -45,7 +45,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       {[...purchases].reverse().map(p => {
         const expenses = p.expenseLines ?? [];
         return <article className="catalog-row operation-value-row" key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}</span><h2>{p.supplierName}</h2>
-          <p>{date(p.purchasedOn + 'T12:00:00-05:00')} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p>
+          <p>{new Date(p.purchasedOn + 'T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'numeric', year: 'numeric' })} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p>
           <details>
             <summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}{expenses.length > 0 && ` · ${expenses.length} ${expenses.length === 1 ? 'gasto' : 'gastos'}`}</summary>
             {p.lines.map(l => <p key={l.itemId}>{items.find(i => i.id === l.itemId)?.name ?? 'Artículo'}: {l.quantity} {l.unit} · entrada {l.baseQuantity} base · {money(l.lineTotal, 2)}</p>)}
@@ -73,15 +73,15 @@ function PurchaseForm({ branchId, suppliers, items, warehouses, close, saved }: 
       const set = (next: Partial<Line>) => setLines(lines.map(l => l.id === line.id ? { ...l, ...next } : l));
       return <section className="recipe-line" key={line.id}>
         <div className="fields">
-          <label>Artículo {index + 1}<select value={line.itemId} required onChange={e => { const next = items.find(i => i.id === e.target.value); set({ itemId: e.target.value, unit: next?.baseUnit ?? '' }); }}><option value="">Selecciona un artículo</option>{items.map(i => <option value={i.id} key={i.id}>{i.name} ({i.baseUnit})</option>)}</select></label>
+          <label>Artículo {index + 1}<select value={line.itemId} required onChange={e => { const next = items.find(i => i.id === e.target.value); set({ itemId: e.target.value, unit: next?.baseUnit ?? '' }); }}><option value="">Selecciona un artículo</option>{items.map(i => <option value={i.id} key={i.id}>{i.name} ({unitLabel(i.baseUnit)})</option>)}</select></label>
           <label>Cantidad {index + 1}<input value={line.quantity} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required onChange={e => set({ quantity: e.target.value })} /></label>
-          <label>Unidad<input value={line.unit} readOnly aria-label={`Unidad ${index + 1}`} /></label>
+          <label>Unidad<input value={unitLabel(line.unit)} readOnly aria-label={`Unidad ${index + 1}`} /></label>
           <label>Precio unitario {index + 1} (COP)<input value={line.unitPrice} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required onChange={e => set({ unitPrice: e.target.value })} /></label>
         </div>
         <div className="row-actions">{lines.length > 1 && <button type="button" className="secondary" onClick={() => setLines(lines.filter(l => l.id !== line.id))}>Quitar</button>}</div>
-        {item && <p className="muted">La entrada se registra en {item.baseUnit}; no se calcula costo promedio hasta resolver la regla pendiente.</p>}
+        {item && <p className="muted">La entrada se registra en {unitLabel(item.baseUnit)}; no se calcula costo promedio hasta resolver la regla pendiente.</p>}
       </section>;
     })}
-    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField money label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />
+    <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField key={`paid-${total}`} money label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />
   </SaveForm></Dialog>;
 }

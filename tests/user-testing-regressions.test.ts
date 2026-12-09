@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { normalizeCop, addProductLine, matchesSearch } from '../web/pos-ui.ts';
+import { normalizeCop, addProductLine, matchesSearch, followTotal, pendingPointsText } from '../web/pos-ui.ts';
 import { recentKey, compareRecent } from '../src/server/reports-api.ts';
 import { propertyOptions } from './property-options.ts';
 
@@ -46,4 +46,30 @@ test('UAT-0912-04: la búsqueda de Productos ignora tildes y mayúsculas', () =>
   assert.ok(matchesSearch('Atún y vinagreta de soya PP-204', 'atun'));
   assert.ok(matchesSearch('Atún y vinagreta de soya PP-204', 'pp-204'));
   assert.equal(matchesSearch('Atún y vinagreta de soya PP-204', 'zzqx'), false);
+});
+
+// Segunda ronda (9-12-2026, noche): canje de puntos, devoluciones y cierre.
+test('UAT-0912-05 (propiedad): el importe recibido sigue al total mientras el cajero no lo haya cambiado', () => {
+  const amount = fc.integer({ min: 0, max: 5_000_000 }).map(String);
+  fc.assert(fc.property(amount, amount, amount, (before, next, typed) => {
+    // Sin tocar: un solo pago con el total anterior pasa al total nuevo (p. ej. tras un canje).
+    assert.deepEqual(followTotal([{ method: 'cash', received: before }], before, next), [{ method: 'cash', received: next }]);
+    // Escrito por el cajero (distinto del total anterior y de 0): se conserva.
+    if (typed !== before && typed !== '0' && typed !== next) assert.deepEqual(followTotal([{ method: 'cash', received: typed }], before, next), [{ method: 'cash', received: typed }]);
+    // Pago mixto: nunca se reescribe.
+    const mixed = [{ method: 'cash', received: before }, { method: 'card', received: typed }];
+    assert.equal(followTotal(mixed, before, next), mixed);
+  }), propertyOptions());
+  assert.deepEqual(followTotal([{ method: 'cash', received: '2.000' }], '2000', '1900'), [{ method: 'cash', received: '1900' }]);
+});
+
+test('UAT-0912-06 (propiedad): el aviso de puntos pendientes solo nombra cantidades reales', () => {
+  fc.assert(fc.property(fc.nat(500), fc.nat(500), fc.nat(500), (earned, reversed, restored) => {
+    const text = pendingPointsText(earned, reversed, restored);
+    assert.doesNotMatch(text, /\b0 punto/);
+    if (restored) assert.match(text, new RegExp(`${restored} puntos? a restituir`));
+    if (reversed) assert.match(text, new RegExp(`${reversed} puntos? a revertir`));
+    if (earned) assert.match(text, new RegExp(`${earned} puntos? ganados?`));
+  }), propertyOptions());
+  assert.equal(pendingPointsText(0, 1, 10), 'Pendiente de sincronizar: 10 puntos a restituir y 1 punto a revertir.');
 });

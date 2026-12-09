@@ -60,3 +60,18 @@ export function addProductLine<L extends { productId: string; snapshotId: string
   if (index < 0) return [...lines, next];
   return lines.map((line, i) => i === index ? { ...line, quantity: formatted(decimal(line.quantity) + decimal(next.quantity)) } : line);
 }
+
+/** Aviso de puntos pendientes: solo nombra las cantidades distintas de cero. */
+export function pendingPointsText(earned: number, reversed: number, restored = 0): string {
+  const count = (n: number, one: string, many: string) => n ? `${n} ${n === 1 ? one : many}` : '';
+  const parts = [count(earned, 'punto ganado', 'puntos ganados'), count(restored, 'punto a restituir', 'puntos a restituir'), count(reversed, 'punto a revertir', 'puntos a revertir')].filter(Boolean);
+  return parts.length ? `Pendiente de sincronizar: ${parts.join(' y ')}.` : 'Hay puntos pendientes de sincronizar.';
+}
+
+/** Si el cajero no ha tocado el pago (un solo medio con el total anterior o 0), sigue al total nuevo, p. ej. tras un canje. */
+export function followTotal<P extends { method: string; received: string }>(payments: P[], before: string | undefined, next: string): P[] {
+  if (payments.length !== 1) return payments;
+  const current = normalizeCop(payments[0]!.received);
+  if (current === next || (current !== '0' && current !== '' && (before === undefined || Number(current) !== Number(before)))) return payments;
+  return [{ ...payments[0]!, received: next }];
+}
