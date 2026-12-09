@@ -153,9 +153,9 @@ export async function exerciseCajaUi(page: Page) {
   await page.getByRole('dialog').getByRole('button',{name:'Efectivo',exact:true}).click();
   await dialog.locator('summary').filter({hasText:'Más opciones'}).click();
   await dialog.getByLabel('Propina voluntaria').fill('1000');
-  await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('60000');
+  await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('');
   await expect(dialog.locator('.checkout-summary')).toContainText('1.000');
-  await dialog.getByRole('button',{name:'Importe exacto',exact:true}).click();
+  await dialog.getByRole('button',{name:/^Exacto/}).click();
   await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('61000');
   await dialog.getByRole('button',{name:'Dividir cuenta',exact:true}).click();
   await expect(dialog.getByLabel(/Cantidad a cobrar/)).toHaveCount(12);

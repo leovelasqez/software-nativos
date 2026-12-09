@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesSearch, exactPayment, paymentPreview } from '../web/pos-ui.ts';
+import { matchesSearch, exactPayment, paymentPreview, cashSuggestions } from '../web/pos-ui.ts';
+import fc from 'fast-check';
+import { propertyOptions } from './property-options.ts';
 
 test('AC-016-02: búsqueda por palabras, tildes y espacios', () => {
   assert.ok(matchesSearch('Café frío REF-20', '  CAFE   frio '));
@@ -22,4 +24,20 @@ test('AC-016-05: importe exacto conserva los otros pagos y resta con precisión'
   assert.deepEqual(exactPayment('100.3',payments,0),[{method:'cash',received:'50.1'},payments[1]]);
   assert.equal(payments[0]!.received,'0');
   assert.throws(()=>exactPayment('40',payments,0),/superan/);
+});
+
+test('cashSuggestions: valores redondos, crecientes y siempre mayores que el total', () => {
+  assert.deepEqual(cashSuggestions('17000'), ['20000', '50000', '100000']);
+  assert.deepEqual(cashSuggestions('5200'), ['10000', '20000', '50000']);
+  assert.deepEqual(cashSuggestions('20000'), ['50000', '100000']);
+  assert.deepEqual(cashSuggestions('300000'), []);
+  fc.assert(fc.property(fc.integer({ min: 1, max: 5_000_000 }), total => {
+    const list = cashSuggestions(String(total));
+    assert.ok(list.length <= 3);
+    for (let i = 0; i < list.length; i++) {
+      assert.ok(Number(list[i]) > total);
+      assert.equal(Number(list[i]) % 5000, 0);
+      if (i) assert.ok(Number(list[i]) > Number(list[i - 1]));
+    }
+  }), propertyOptions());
 });

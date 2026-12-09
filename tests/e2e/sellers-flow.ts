@@ -65,7 +65,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   };
   await add(); await expect(dialog.getByRole('button', { name: 'Confirmar cobro' })).toBeDisabled();
   await dialog.getByLabel('Vendedor', { exact: true }).selectOption(ana);
-  await dialog.locator('summary').filter({hasText:'Más opciones'}).click(); await dialog.getByLabel('Propina voluntaria').fill('1000'); await dialog.getByRole('button', { name: 'Importe exacto', exact: true }).click();
+  await dialog.locator('summary').filter({hasText:'Más opciones'}).click(); await dialog.getByLabel('Propina voluntaria').fill('1000'); await dialog.getByRole('button', { name: /^Exacto/ }).click();
   for (const viewport of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 'mobile', width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     for (const dark of [false, true]) {
@@ -85,7 +85,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   await expect(dialog).toContainText('Ana de ventas E2E'); await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();
   await page.reload(); await add(); await expect(dialog.getByLabel('Vendedor', { exact: true })).toHaveValue(ana);
   await dialog.getByLabel('Vendedor', { exact: true }).selectOption(other); await dialog.locator('summary').filter({hasText:'Más opciones'}).click(); await dialog.getByLabel('Propina voluntaria').fill('2000');
-  await dialog.getByRole('button', { name: 'Importe exacto', exact: true }).click(); await dialog.getByRole('button', { name: 'Confirmar cobro' }).click();
+  await dialog.getByRole('button', { name: /^Exacto/ }).click(); await dialog.getByRole('button', { name: 'Confirmar cobro' }).click();
   await expect(dialog.getByRole('heading', { name: 'Comprobante interno', exact: true })).toBeVisible();
   await expect(dialog).toContainText('Vendedor de prueba'); await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible(); await page.reload();
   await add(); await expect(dialog.getByLabel('Vendedor', { exact: true })).toHaveValue(other); await page.keyboard.press('Escape');

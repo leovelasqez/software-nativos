@@ -31,6 +31,18 @@ export function exactPayment(total: string, payments: Payment[], index: number):
   return payments.map((p, i) => i === index ? { ...p, received: formatted(remaining) } : p);
 }
 
+/** Billetes con que suelen pagar en efectivo: hasta tres valores redondos mayores que el total (COP). */
+export function cashSuggestions(total: string, limit = 3): string[] {
+  const due = decimal(total);
+  if (due <= 0n) return [];
+  const out: bigint[] = [];
+  for (const bill of [5000n, 10000n, 20000n, 50000n, 100000n].map(b => decimal(String(b)))) {
+    const rounded = ((due + bill - 1n) / bill) * bill;
+    if (rounded > due && !out.includes(rounded)) out.push(rounded);
+  }
+  return out.sort((a, b) => (a < b ? -1 : 1)).slice(0, limit).map(formatted);
+}
+
 export function checkoutSellers(snapshot: Snapshot | null, lastSellerId: string | null) {
   const sellers = snapshot?.sellers?.filter(seller => seller.active && seller.branchIds.includes(snapshot.branchId)) ?? [];
   const preferred = sellers.find(seller => seller.id === lastSellerId) ?? (sellers.length === 1 ? sellers[0] : undefined);

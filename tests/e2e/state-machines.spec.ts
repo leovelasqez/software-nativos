@@ -145,6 +145,10 @@ test('AC-021-02/03 — formulario único, importación confirmada y recuperació
     await charge.click();
     await expect(dialog.getByRole('button', { name: 'Confirmar cobro', exact: true })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Efectivo', exact: true }).click();
+    await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('');
+    await dialog.getByLabel('Importe 1 (COP)').fill('10000');
+    await expect(dialog.locator('.cash-result')).toContainText('4.800');
+    await dialog.getByRole('button', { name: /^Exacto/ }).click();
     await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('5200');
     await dialog.getByRole('button', { name: 'Confirmar cobro', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Comprobante interno' })).toBeVisible();
