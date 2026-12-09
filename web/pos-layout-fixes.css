@@ -112,7 +112,7 @@
 }
 
 /* Cobro compacto (9-12): lo común (vendedor, medio, importe) arriba; lo opcional plegado en "Más opciones". */
-.checkout-dialog .form fieldset { gap: 12px; }
+.checkout-dialog .form fieldset { gap: 12px; padding: 8px 8px 12px; margin-inline: -6px; } /* deja espacio al anillo de foco (no se corta a la izquierda) */
 .checkout-dialog .payment-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px 12px; align-items: end; }
 .checkout-dialog .payment-row > .exact-payment { min-height: 44px; white-space: nowrap; }
 .checkout-dialog .payment-row > .text-button { grid-column: 1 / -1; justify-self: start; }
