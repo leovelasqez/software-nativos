@@ -4,6 +4,7 @@ import { createApp } from '../src/server/app.ts';
 import { migrate } from '../src/server/db.ts';
 import { productionConfig } from '../src/server/production-config.ts';
 import { invariantReport } from '../src/server/invariants.ts';
+import { testDataReport } from '../src/server/test-data-report.ts';
 
 const config = productionConfig();
 const pool = new Pool({
@@ -32,6 +33,9 @@ try {
   // Revisión de solo lectura en segundo plano: deja en los logs las reglas de docs/invariants.md que la base no cumple.
   void invariantReport(pool).then(report => console.log(JSON.stringify({ event: 'invariants.checked', ...report })),
     error => console.warn(JSON.stringify({ event: 'invariants.check_failed', message: error instanceof Error ? error.message : 'unknown_error' })));
+  // Inventario temporal (solo lectura) de los datos de prueba previos a la puesta en marcha del 9-12-2026.
+  void testDataReport(pool).then(report => console.log(JSON.stringify({ event: 'test_data.inventory', ...report })),
+    error => console.warn(JSON.stringify({ event: 'test_data.inventory_failed', message: error instanceof Error ? error.message : 'unknown_error' })));
   process.once('SIGINT', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });
 } catch (error) {
