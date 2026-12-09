@@ -142,3 +142,5 @@
   .checkout-dialog .payment-row > .exact-payment { grid-column: auto; }
 }
 .checkout-dialog .payment-choose { color: var(--muted); }
+/* La etiqueta "Buscar producto" no queda pegada al borde del panel (se veía cortada). */
+.pos-catalog .panel-toolbar { padding-top: 6px; padding-left: 4px; }
