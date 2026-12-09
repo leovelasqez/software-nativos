@@ -18,7 +18,7 @@ import type { Snapshot, CashMovement } from '../src/pos-domain.ts';
 import * as Forms from './OrderForms.tsx';
 import { decimal, formatted } from '../src/catalog.ts';
 import { canCorrectCashMovement, roundPeso } from '../src/pos-domain.ts';
-import { methods, checkoutSellers, fullOrderSelection, matchesSearch, addProductLine, pendingPointsText } from './pos-ui.ts';
+import { methods, checkoutSellers, matchesSearch, addProductLine, pendingPointsText } from './pos-ui.ts';
 import { emptyLine, upgradeOrder, describeLine } from '../src/orders-domain.ts';
 import type { OrderV2, LineV2, Customer, CommandEvent, SaleV2, RefundV2 } from '../src/orders-domain.ts';
 type State = { offlinePasswordReady:boolean; lastSellerId:string|null; currentShiftPreview:ShiftPreview|null; pendingShiftIds:string[]; shiftReceipts:ShiftReceipt[]; sharedShift:boolean;canResumeShift:boolean;otherBrowserShift:{id:string;actorId:string;actorName:string}|null; noOpenSale:boolean; orderNumbers:Record<string,number>; loyalty:LoyaltyCache|null;loyaltyPending:{id:string;customerId:string;earned:string;reversed:string;restored:string}[];redemptionPending:{id:string;actorId:string;total:string}|null; user: { id: string; name: string }; branchId: string; deviceId: string; online: boolean; connectionChecked: boolean; message: string; canCharge: boolean; canCashMovement:boolean; restriction: string; canReauthorize:boolean; expiresAtMs: number; lastSyncAtMs: number | null; snapshot: Snapshot | null; orderSnapshots: Snapshot[]; order: OrderV2; orders: OrderV2[]; customers: Customer[]; canRefund: boolean; refunds: RefundV2[]; cashMovements:CashMovement[]; events: { id: string; kind: string; result: { comanda?: { label: string; lines: { name: string; quantity: string; newlySent:string; options: string[]; notes: string }[] } | null } }[]; shiftSummary: {tip:string;shipping:string}; preview: OrderPreview | null; shift: { id: string; actorId: string; actorName: string; openedAtMs: number; openingCash: string; expected: string } | null; lastClosedShift: { actorName: string; counted: string; expected: string; difference: string } | null; sales: Record<string, unknown>[]; stock: { itemId: string; quantity: string; negative: boolean }[]; pending: { id: string; sequence:number; state:string; error:string|null; errorCode:string|null }[]; reconciliationRequired:boolean; canReconcileSequence:boolean; canRetryInventoryRejection:boolean; canRetryAuthorizationRejection:boolean; reconciliationMessage:string|null };
@@ -95,9 +95,7 @@ function Pos() {
   const displayedTotal = productsTotal === null ? '—' : money(productsTotal);
   const chargeReason = s.redemptionPending ? 'Resuelve el canje pendiente antes de cobrar.' : busy ? 'Procesando…' : !s.order.lines.length ? 'Agrega productos para cobrar.' : !s.canCharge ? s.restriction || 'El cobro no está disponible.' : !s.shift ? 'Abre un turno para cobrar.' : !ownShift ? `El turno pertenece a ${s.shift.actorName}.` : productsTotal === null ? 'Revisa los productos del pedido.' : '';
   const { preferred } = checkoutSellers(s.snapshot, s.lastSellerId);
-  const quickCash = preferred && s.preview?.total != null && s.snapshot
-    ? { total: formatted(roundPeso(decimal(s.preview.total) + decimal(s.order.shipping))), seller: preferred, snapshotId: s.snapshot.id }
-    : null;
+  const chargeTotal = s.preview?.total != null ? formatted(roundPeso(decimal(s.preview.total) + decimal(s.order.shipping))) : null;
 
   function addProduct(product: Snapshot['products'][number]) {
     if (locked || !s.snapshot || !product.sellable) return;
@@ -110,25 +108,11 @@ function Pos() {
     }
   }
 
-  function chargeExactCash() {
-    if (!quickCash || chargeReason || locked) return;
-    const loyalty = s.loyalty?.members.some(member => member.customerId === s.order.customerId) ? s.loyalty : null;
-    void work(() => send({
-      kind: 'sale.split', orderId: s.order.id, revision: s.order.revision,
-      sellerId: quickCash.seller.id, sellerSnapshotId: quickCash.snapshotId,
-      selection: fullOrderSelection(s.order), customerId: s.order.customerId, tip: { kind: 'amount', value: '0' },
-      shipping: s.order.shipping, payments: [{ method: 'cash', received: quickCash.total }],
-      ...(loyalty ? { points: '0', ruleId: loyalty.rule.id } : {})
-    }));
-  }
-
+  // Un solo botón: abre la pantalla de cobro y el cajero elige ahí el medio de pago (Leo, 9-12).
   const chargeActions = <div className="pos-charge-actions">
-    {quickCash && <button className="primary pos-exact-cash" disabled={Boolean(chargeReason) || locked} onClick={chargeExactCash}>
-      Cobrar {money(quickCash.total)} en efectivo exacto
-      <small>Vendedor: {quickCash.seller.name}</small>
-    </button>}
-    <button className={quickCash ? 'secondary' : 'primary'} disabled={Boolean(chargeReason) || locked} onClick={() => setModal('pay')}>
-      Opciones de cobro
+    <button className="primary pos-charge" disabled={Boolean(chargeReason) || locked} onClick={() => setModal('pay')}>
+      Cobrar{chargeTotal !== null ? ` ${money(chargeTotal)}` : ''}
+      {preferred && <small>Vendedor: {preferred.name}</small>}
     </button>
   </div>;
   const orderAmount = (order:OrderV2) => { try { return money(formatted(order.lines.reduce((sum,l)=>sum+decimal(describeLine(l,s.orderSnapshots).amount),0n)+decimal(order.shipping))); } catch { return 'Por revisar'; } };

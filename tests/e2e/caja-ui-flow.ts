@@ -111,7 +111,7 @@ export async function exerciseCajaUi(page: Page) {
       if((await toggle.getAttribute('aria-checked')==='true')!==dark)await toggle.click();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
       if(viewport.width>800){
-        const charge=page.getByRole('button',{name:'Opciones de cobro',exact:true});
+        const charge=page.getByRole('button',{name:/^Cobrar/});
         // Long orders grow naturally; no lines are trapped in an internal scroller.
         expect(await page.locator('.pos-order-lines').evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBeTruthy();
         await page.locator('.pos-products').evaluate(el=>el.scrollTop=el.scrollHeight);
@@ -125,9 +125,9 @@ export async function exerciseCajaUi(page: Page) {
         await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('Cafetería');
         await expect(page.locator('.pos-product')).toHaveCount(15);
         await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
-        await expect(search).toBeInViewport();await expect(page.getByRole('button',{name:'Opciones de cobro',exact:true})).toBeInViewport();
+        await expect(search).toBeInViewport();await expect(page.getByRole('button',{name:/^Cobrar/})).toBeInViewport();
         const tabs=await page.locator('.pos-order-tabs').boundingBox();
-        const charge=await page.getByRole('button',{name:'Opciones de cobro',exact:true}).boundingBox();
+        const charge=await page.getByRole('button',{name:/^Cobrar/}).boundingBox();
         expect(charge!.y+charge!.height).toBeLessThanOrEqual(tabs!.y);
         await expect(page.getByRole('tab',{selected:true}).locator('..').getByRole('button',{name:/Cerrar/})).toBeInViewport();
         await expect(page.getByRole('button',{name:'+ Nuevo pedido',exact:true})).toBeInViewport();
@@ -144,12 +144,13 @@ export async function exerciseCajaUi(page: Page) {
       }
     }
   }
-  await page.getByRole('button',{name:'Opciones de cobro',exact:true}).click();
+  await page.getByRole('button',{name:/^Cobrar/}).click();
   const dialog=page.getByRole('dialog');
   expect((await dialog.locator('.form-footer').boundingBox())!.height).toBeLessThan((await dialog.boundingBox())!.height / 3);
   await expect(dialog.getByLabel('Vendedor', {exact:true})).toBeFocused();
   await expect(dialog.getByLabel(/Cantidad a cobrar/)).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Confirmar cobro'})).toBeInViewport();
+  await page.getByRole('dialog').getByRole('button',{name:'Efectivo',exact:true}).click();
   await dialog.locator('summary').filter({hasText:'Más opciones'}).click();
   await dialog.getByLabel('Propina voluntaria').fill('1000');
   await expect(dialog.getByLabel('Importe 1 (COP)')).toHaveValue('60000');
@@ -168,7 +169,7 @@ export async function exerciseCajaUi(page: Page) {
   await page.setViewportSize({width:390,height:844});
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('button',{name:'Opciones de cobro',exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:/^Cobrar/})).toBeFocused();
   await page.setViewportSize({width:1366,height:768});
   // Restore original order; unprepared cancellation leaves shift totals unchanged.
   await page.getByRole('tab',{selected:true}).locator('..').getByRole('button',{name:/Cerrar/}).click();
