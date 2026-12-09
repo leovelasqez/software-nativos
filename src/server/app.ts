@@ -6,6 +6,7 @@ import { registerSellers } from './sellers-api.ts';
 import { registerPos } from './pos-api.ts';
 import { registerCatalog } from './catalog-api.ts';
 import { registerReports } from './reports-api.ts';
+import { registerAlegraHistory } from './alegra-history-api.ts';
 import { registerDashboard } from './dashboard-api.ts';
 import { registerBackups } from './backup-api.ts';
 import { registerAgents } from './agent-api.ts';
@@ -43,6 +44,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   registerCatalog(app, pool);
   registerExcelImport(app, pool);
   registerReports(app, pool);
+  registerAlegraHistory(app, pool);
   registerDashboard(app, pool);
   registerBackups(app, pool, backupDirectory, backupRestoreDatabase, backupRestoreConnection);
   registerAgents(app, pool);
