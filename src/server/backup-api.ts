@@ -19,6 +19,7 @@ const tables = [
   'inventory_internal_consumptions', 'inventory_internal_consumption_lines', 'pos_cash_movements',
   'agent_credentials', 'agent_inventory_imports', 'agent_catalog_imports', 'notification_intents', 'notification_attempts', 'notification_operations',
   'notification_delivery_events', 'notification_daily_runs', 'excel_catalog_imports', 'inventory_cost_reconciliations', 'inventory_movements',
+  'alegra_history_batches', 'alegra_sales', 'alegra_sale_lines', 'alegra_sale_payments',
 ] as const;
 
 type Manifest = {

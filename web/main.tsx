@@ -23,11 +23,12 @@ const Purchases = lazy(() => import('./Purchases.tsx').then(m => ({ default: m.P
 const Counts = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Counts })));
 const Transfers = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Transfers })));
 const Reports = lazy(() => import('./Reports.tsx').then(m => ({ default: m.Reports })));
+const AlegraHistory = lazy(() => import('./AlegraHistory.tsx').then(m => ({ default: m.AlegraHistory })));
 const Backups = lazy(() => import('./Backups.tsx').then(m => ({ default: m.Backups })));
 const Notifications = lazy(() => import('./Notifications.tsx').then(m => ({ default: m.Notifications })));
 const Agents = lazy(() => import('./Agents.tsx').then(m => ({ default: m.Agents })));
 
-type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'backups' | 'notifications' | 'agents';
+type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'alegra' | 'backups' | 'notifications' | 'agents';
 const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
   { id: 'summary', name: 'Resumen', icon: '◫' }, { id: 'branches', name: 'Sucursales y bodegas', icon: '⌂' },
   { id: 'products', name: 'Productos', icon: '◇' }, { id: 'recipes', name: 'Recetas', icon: '≋' }, { id: 'inventory', name: 'Inventario', icon: '▤' },
@@ -35,12 +36,13 @@ const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
   { id: 'transfers', name: 'Traslados', icon: '⇄' }, { id: 'counts', name: 'Conteos y ajustes', icon: '±' },
   {id:'customers',name:'Clientes',icon:'♧'}, {id:'loyalty',name:'Fidelización',icon:'☆'},
   {id:'reports',name:'Informes',icon:'▥'},
+  {id:'alegra',name:'Historial Alegra',icon:'▥'},
   {id:'sellers',name:'Vendedores',icon:'♧',admin:true},
   {id:'agents',name:'Agentes de IA',icon:'◌',admin:true},
   { id: 'users', name: 'Usuarios y roles', icon: '♧', admin: true }, { id: 'audit', name: 'Auditoría', icon: '≡', admin: true }, { id: 'notifications', name: 'WhatsApp', icon: '◌', admin: true }, { id: 'backups', name: 'Respaldo y recuperación', icon: '▣', admin: true },
 ];
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
-const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'users', loyalty: 'loyalty', reports: 'reports', sellers: 'users', users: 'users', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'users' };
+const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'users', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'users', users: 'users', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'users' };
 class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -113,6 +115,7 @@ function App() {
         {page === 'transfers' && <Transfers key={branchId} me={me} branchId={branchId} />}
         {page === 'counts' && <Counts key={branchId} me={me} branchId={branchId} />}
         {page === 'reports' && <Reports key={activeBranch} branchId={activeBranch} />}
+        {page === 'alegra' && branchId && <AlegraHistory key={branchId} branchId={branchId} admin={admin} />}
         {page === 'backups' && admin && <Backups />}
         {page === 'notifications' && admin && <Notifications key={branchId} branchId={branchId} />}
         {page === 'notifications' && !admin && <Notice error>Este reporte requiere acceso del dueño. <button className="secondary" onClick={()=>navigate('summary')}>Ir al resumen</button></Notice>}
