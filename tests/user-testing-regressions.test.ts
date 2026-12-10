@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { normalizeCop, addProductLine, matchesSearch, followTotal, pendingPointsText } from '../web/pos-ui.ts';
+import { normalizeCop, addProductLine, matchesSearch, followTotal, pendingPointsText, formatCopInput, copFieldValue } from '../web/pos-ui.ts';
 import { recentKey, compareRecent } from '../src/server/reports-api.ts';
 import { propertyOptions } from './property-options.ts';
 
@@ -78,4 +78,25 @@ test('UAT-0912-07: el cajero solo usa Caja; los demás roles conservan Administr
   const { adminAvailable } = await import('../web/format.ts');
   assert.equal(adminAvailable('cashier'), false);
   for (const role of ['owner', 'manager']) assert.equal(adminAvailable(role), true);
+});
+
+// 10-12-2026: un gasto de $100.000 quedó como $1.000.000 en Caja Centro porque el campo
+// de importe no mostraba separadores de miles mientras se escribía.
+test('UAT-1012-01 (propiedad): el importe se ve con puntos de miles al teclearlo y conserva su valor', () => {
+  fc.assert(fc.property(fc.integer({ min: 0, max: 999_999_999_999 }), n => {
+    const digits = String(n);
+    let typed = '';
+    for (const key of digits) typed = formatCopInput(typed + key);
+    assert.equal(typed, new Intl.NumberFormat('es-CO', { useGrouping: 'always', maximumFractionDigits: 0 }).format(n));
+    assert.equal(normalizeCop(typed), digits);
+    assert.equal(formatCopInput(typed), typed);
+  }), propertyOptions());
+  assert.equal(formatCopInput('1000000'), '1.000.000');
+  assert.equal(formatCopInput('1.0000'), '10.000');
+  assert.equal(formatCopInput('2500,5'), '2.500,5');
+  assert.equal(normalizeCop(formatCopInput('2500,5')), '2500.5');
+  assert.equal(formatCopInput('$ 15.000'), '15.000');
+  assert.equal(copFieldValue('14000.000000'), '14.000');
+  assert.equal(copFieldValue('12.5'), '12,5');
+  assert.equal(copFieldValue(undefined), '');
 });

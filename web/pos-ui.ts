@@ -64,6 +64,24 @@ export function normalizeCop(value: string) {
   return value;
 }
 
+// Campos de dinero: muestra separadores de miles mientras se escribe (1.000.000)
+// para que un cero de más se note antes de guardar. El punto siempre es separador
+// de miles y la coma separa hasta dos decimales; normalizeCop lo vuelve número.
+export function formatCopInput(value: string) {
+  const text = value.replace(/[^\d,]/g, '');
+  const comma = text.indexOf(',');
+  const integer = (comma < 0 ? text : text.slice(0, comma)).replace(/^0+(?=\d)/, '');
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return comma < 0 ? grouped : `${grouped || '0'},${text.slice(comma + 1).replace(/,/g, '').slice(0, 2)}`;
+}
+// Valor inicial que llega del servidor ("14000.000000") en el mismo formato del campo.
+export function copFieldValue(value: string | undefined) {
+  if (!value || !/^\d+(\.\d+)?$/.test(value)) return value ?? '';
+  const [integer, fraction = ''] = value.split('.');
+  const decimals = fraction.replace(/0+$/, '');
+  return formatCopInput(decimals ? `${integer},${decimals}` : integer!);
+}
+
 // Tocar otra vez un producto sin opciones suma una unidad a su línea en lugar de abrir otra,
 // siempre que la línea siga intacta: sin enviar a preparación, sin notas, sin descuento.
 export function addProductLine<L extends { productId: string; snapshotId: string; quantity: string; optionIds: string[]; notes: string; discount: { value: string }; sentQuantity: string }>(lines: L[], next: L): L[] {
