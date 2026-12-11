@@ -580,11 +580,18 @@
                         "type": "string",
                         "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
                       }
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "unchanged": {
+                      "const": true
                     }
                   },
                   "required": [
                     "signed",
-                    "snapshot",
+                    "digest",
                     "openShift"
                   ]
                 }
@@ -643,6 +650,10 @@
                   },
                   "sellerSupport": {
                     "type": "boolean"
+                  },
+                  "knownDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
                   }
                 },
                 "required": [

@@ -90,7 +90,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     return { deviceId: device.id, branchId: device.branch_id, installationId: b.installationId, token, publicKey: (await key(c)).public_key };
   }));
   app.post('/api/pos/authorize', { schema: routeSchema('/api/pos/authorize', 'post') }, req => tx(async c => {
-    const b = req.body as { deviceId: string; previous: Signed | null; sellerSupport?: boolean }; const device = await terminal(c, req, b.deviceId); const keys = await key(c);
+    const b = req.body as { deviceId: string; previous: Signed | null; sellerSupport?: boolean; knownDigest?: string }; const device = await terminal(c, req, b.deviceId); const keys = await key(c);
     let actor: Actor;
     if (req.cookies.nativos_session) actor = await authenticate(c, req);
     else {
@@ -106,7 +106,11 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     const authorization: Authorization = { principal: principal(actor.user), actorName: actor.user.name,
       grant: { version: 1, grantId: randomUUID(), actorId: actor.user.id, branchId: device.branch_id, deviceId: device.device_id, validatedAtMs: now, expiresAtMs: now + WEEK_MS, actions: actor.user.actions.filter(a => ['data.read','order.write','sale.charge','shift.open','shift.close','sale.discount','sale.cancel','sale.refund','cash.movement'].includes(a)) } };
     const openShift = (await c.query('SELECT s.id,s.actor_id AS "actorId",u.name AS "actorName" FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.device_id=$1 AND s.closed_at IS NULL', [device.device_id])).rows[0] ?? null;
-    return { signed: signAuthorization(authorization, keys.private_key), snapshot: await snapshot(c, device, b.sellerSupport === true), customers: (await c.query('SELECT data FROM customers ORDER BY id')).rows.map(r=>r.data), loyalty:await loyaltyCache(c), openShift, sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id) };
+    const catalog = await snapshot(c, device, b.sellerSupport === true), customers = (await c.query('SELECT data FROM customers ORDER BY id')).rows.map(r=>r.data), loyalty = await loyaltyCache(c);
+    // The Caja polls this route every 15 s; when its cached catalog, customers and loyalty already match (asOfMs aside), skip resending them.
+    const digest = payloadHash(JSON.stringify({ snapshotId: catalog.id, customers, loyalty: { rule: loyalty.rule, members: loyalty.members } }));
+    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id) };
+    return b.knownDigest === digest ? { ...state, unchanged: true } : { ...state, snapshot: catalog, customers, loyalty };
   }));
   app.post('/api/pos/shift/resume', {schema:routeSchema('/api/pos/shift/resume','post')}, req=>tx(async c=>{
     const actor=await authenticate(c,req),b=req.body as {deviceId:string;shiftId:string};
