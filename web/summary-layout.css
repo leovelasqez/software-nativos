@@ -204,10 +204,10 @@ dialog code {
 .cash-report-open { justify-self: start; }
 @media print {
   /* Administración: imprimir solo el comprobante del turno. */
-  body:has(.receipt-dialog[open]) .app-shell>:not(.workspace),
-  body:has(.receipt-dialog[open]) .workspace>:not(.content),
-  body:has(.receipt-dialog[open]) .content>:not(.report-results),
-  body:has(.receipt-dialog[open]) .report-results>:not(.receipt-dialog){display:none!important}
-  body:has(.receipt-dialog[open]) .app-shell,body:has(.receipt-dialog[open]) .workspace,body:has(.receipt-dialog[open]) .content,
-  body:has(.receipt-dialog[open]) .report-results{display:block!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;overflow:visible!important}
+  body:has(.report-results>.receipt-dialog[open]) .app-shell>:not(.workspace),
+  body:has(.report-results>.receipt-dialog[open]) .workspace>:not(.content),
+  body:has(.report-results>.receipt-dialog[open]) .content>:not(.report-results),
+  body:has(.report-results>.receipt-dialog[open]) .report-results>:not(.receipt-dialog){display:none!important}
+  body:has(.report-results>.receipt-dialog[open]) .app-shell,body:has(.report-results>.receipt-dialog[open]) .workspace,body:has(.report-results>.receipt-dialog[open]) .content,
+  body:has(.report-results>.receipt-dialog[open]) .report-results{display:block!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;overflow:visible!important}
 }
