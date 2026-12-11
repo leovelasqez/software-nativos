@@ -6,6 +6,8 @@ import { reportNames } from '../src/report-labels.ts';
 import { methods as paymentLabels } from './pos-ui.ts';
 import { SalesReport } from './SalesReport.tsx';
 import type { SalesReportItem } from './SalesReport.tsx';
+import { CashReport } from './CashReport.tsx';
+import type { CashReportItem } from './CashReport.tsx';
 
 const kinds = Object.entries(reportNames).map(([id, name]) => ({ id, name }));
 type Report = { context: { lastSynchronizedAt: Record<string, string | null> }; items: Record<string, unknown>[]; totals: Record<string, string>; nextCursor: string | null };
@@ -61,11 +63,14 @@ export function Reports({ branchId }: { branchId: string }) {
       <div className="row-actions"><button className="secondary" disabled={loading} onClick={() => void load()}>Aplicar filtros</button><button className="primary" onClick={() => void exportXlsx()}>Exportar Excel</button></div>
     </div></section>
     {error && <Notice error>{error}</Notice>}{loading && <p className="empty" role="status">Consultando informe…</p>}
+    {kind === 'cash' && <Notice>Cada turno muestra su cierre completo, igual al comprobante de la Caja: base, ventas por medio de pago, gastos, retiros, efectivo esperado, contado, diferencia y el detalle de movimientos.</Notice>}
     {kind === 'sellers' && <Notice>Productos y propinas netos de devoluciones del período. Las comisiones sin configurar se muestran pendientes; el importe conocido no representa el total mientras existan líneas pendientes. Las ventas anteriores conservan sus valores.</Notice>}
     {report && <section className="panel report-results"><header className="section-heading"><div><h2>{kinds.find(k=>k.id===kind)?.name}</h2><p className="small">Última sincronización: {Object.values(report.context.lastSynchronizedAt).some(Boolean) ? Object.values(report.context.lastSynchronizedAt).filter((value):value is string=>Boolean(value)).map(date).join(' · ') : 'Sin confirmar'}</p></div><span className="badge">{report.items.length} registros</span></header>
-      {Object.values(report.totals).some(value=>value!=='0') && <div className="summary-grid">{Object.entries(report.totals).filter(([,value])=>value!=='0').map(([label,value])=><section className="stat-card" key={label}><span className="eyebrow">{kind === 'sales' && label === 'products' ? 'Ventas de productos' : reportLabel(label)}</span><strong>{reportValue(label,value)}</strong></section>)}</div>}
+      {Object.values(report.totals).some(value=>value!=='0') && <div className="summary-grid">{Object.entries(report.totals).filter(([,value])=>value!=='0').map(([label,value])=><section className="stat-card" key={label}><span className="eyebrow">{kind === 'sales' && label === 'products' ? 'Ventas de productos' : kind === 'cash' && label === 'cash' ? 'Gastos, retiros e ingresos en efectivo' : kind === 'cash' && label === 'digital' ? 'Gastos, retiros e ingresos por otros medios' : reportLabel(label)}</span><strong>{reportValue(label,value)}</strong></section>)}</div>}
       {!report.items.length ? <p className="empty">No hay registros para estos filtros.</p> : kind === 'sales'
         ? <SalesReport items={report.items as SalesReportItem[]} />
+        : kind === 'cash'
+        ? <CashReport items={report.items as CashReportItem[]} />
         : <div className="table-wrap" role="region" aria-label="Resultados del informe" tabIndex={0}><table><thead><tr>{columns.map(key=><th key={key} className={isNumericReportColumn(key) ? 'numeric' : undefined}>{reportLabel(key)}</th>)}<th>Detalle</th></tr></thead><tbody>{report.items.map(item=><tr key={String(item.id)}>{columns.map(key=><td key={key} className={isNumericReportColumn(key) ? 'numeric' : undefined}>{reportValue(key,item[key])}</td>)}<td><details className="report-record"><summary>Ver detalle</summary><RecordDetails value={item}/></details></td></tr>)}</tbody></table></div>}
       {report.nextCursor && <Notice>La pantalla muestra una página; Excel incluye todas las filas autorizadas.</Notice>}
     </section>}</>;

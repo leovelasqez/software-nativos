@@ -179,3 +179,30 @@ test('AC-008-02/04/06 y AC-022-01 (propiedad): ventas y devoluciones conservan s
     assert.equal(sellerData.getRow(2).getCell(columns.get('Productos')!).text, '-333.333333');
   } finally { await app.close(); await db.stop(); }
 });
+
+test('AC-006-10/11 Administración consulta el cierre completo de un turno, igual al comprobante de la Caja', { timeout: 120_000 }, async () => {
+  const db = await startLocalPostgres(resolve('.local/reports-shift-' + randomUUID()), { password: randomBytes(32).toString('hex') }); const app = await createApp({ pool: db.pool, origin: 'http://127.0.0.1:4352' });
+  try {
+    await migrate(db.pool);
+    const setup = await app.inject({ method: 'POST', url: '/api/setup', payload: { name: 'Dueño Turnos', login: 'owner-shifts', password: randomBytes(24).toString('base64url') }, headers: { host: '127.0.0.1:4352', 'x-nativos-request': '1' } }); assert.equal(setup.statusCode, 201, setup.body);
+    const headers = { host: '127.0.0.1:4352', cookie: `nativos_session=${setup.cookies[0]!.value}` }; const actor = setup.json().actorId as string;
+    const opened = new Date('2026-12-10T13:00:00Z'), soldAt = new Date('2026-12-10T14:00:00Z'), movedAt = new Date('2026-12-10T15:00:00Z'), closedAt = new Date('2026-12-10T22:00:00Z');
+    await db.pool.query("INSERT INTO pos_shifts(id,device_id,branch_id,actor_id,opening_cash,opened_at) VALUES('turno-abierto','centro-caja','centro',$1,'100000',$2)", [actor, opened]);
+    const sale = (id: string, cash: string, nequi: string) => ({ id, orderId: 'o-' + id, receiptNumber: 'R-' + id, occurredAtMs: soldAt.getTime(), actorName: 'Dueño Turnos', products: String(Number(cash) + Number(nequi)), total: String(Number(cash) + Number(nequi)), discount: '0', tip: '0', shipping: '0', tipPaid: '0', shippingPaid: '0', change: '0', cashApplied: cash, payments: [{ method: 'cash', applied: cash }, { method: 'nequi', applied: nequi }], lines: [] });
+    await db.pool.query("INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required) VALUES('venta-1','o-venta-1','turno-abierto','centro-caja','centro',$1,'R-venta-1',$2,'20000',$3,false)", [actor, JSON.stringify(sale('venta-1', '20000', '15000')), soldAt]);
+    await db.pool.query("INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reason,occurred_at,data) VALUES('retiro-1','turno-abierto','centro-caja','centro',$1,'withdrawal','cash','5000','-5000','Pago domicilio',$2,'{}')", [actor, movedAt]);
+    const open = await app.inject({ url: '/api/shifts/turno-abierto/report', headers }); assert.equal(open.statusCode, 200, open.body);
+    const preview = open.json(); assert.ok(preview.viewedAtMs >= opened.getTime()); assert.equal(preview.shift.closedAtMs, null);
+    assert.equal(preview.shift.expected, '115000'); assert.equal(preview.totals.sales, '35000'); assert.equal(preview.totals.withdrawal, '5000');
+    assert.deepEqual(preview.movements.map((m: { kind: string }) => m.kind), ['sale', 'withdrawal']);
+    assert.equal(preview.payments.find((p: { method: string }) => p.method === 'nequi').sales, '15000');
+    await db.pool.query("UPDATE pos_shifts SET closed_at=$1,counted='114000',expected='115000',difference='-1000' WHERE id='turno-abierto'", [closedAt]);
+    const closed = await app.inject({ url: '/api/shifts/turno-abierto/report', headers }); assert.equal(closed.statusCode, 200, closed.body);
+    const receipt = closed.json(); assert.equal(receipt.viewedAtMs, undefined); assert.equal(receipt.shift.counted, '114000'); assert.equal(receipt.shift.difference, '-1000'); assert.equal(receipt.shift.closedAtMs, closedAt.getTime());
+    assert.equal(receipt.shift.actorName, 'Dueño Turnos'); assert.equal(receipt.totals.net, '30000');
+    const listed = await app.inject({ url: '/api/reports/cash?branchId=centro', headers }); assert.equal(listed.statusCode, 200, listed.body);
+    assert.equal(listed.json().items.find((item: { id: string }) => item.id === 'turno-abierto').actorName, 'Dueño Turnos');
+    assert.equal((await app.inject({ url: '/api/shifts/no-existe/report', headers })).statusCode, 404);
+    assert.equal((await app.inject({ url: '/api/shifts/turno-abierto/report', headers: { host: '127.0.0.1:4352' } })).statusCode, 401);
+  } finally { await app.close(); await db.stop(); }
+});

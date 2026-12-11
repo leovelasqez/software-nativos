@@ -194,3 +194,20 @@ dialog code {
     text-align: left;
   }
 }
+
+/* Informes → Caja: turnos con su cierre completo. */
+.cash-report-entry { align-items: center; }
+.cash-report-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 16px; }
+.cash-report-figures > div { display: grid; gap: 2px; }
+.cash-report-figures dt { color: var(--muted); font-size: .8rem; }
+.cash-report-figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cash-report-open { justify-self: start; }
+@media print {
+  /* Administración: imprimir solo el comprobante del turno. */
+  body:has(.receipt-dialog[open]) .app-shell>:not(.workspace),
+  body:has(.receipt-dialog[open]) .workspace>:not(.content),
+  body:has(.receipt-dialog[open]) .content>:not(.report-results),
+  body:has(.receipt-dialog[open]) .report-results>:not(.receipt-dialog){display:none!important}
+  body:has(.receipt-dialog[open]) .app-shell,body:has(.receipt-dialog[open]) .workspace,body:has(.receipt-dialog[open]) .content,
+  body:has(.receipt-dialog[open]) .report-results{display:block!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;overflow:visible!important}
+}

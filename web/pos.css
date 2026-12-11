@@ -61,7 +61,7 @@
   @page{size:auto;margin:0}
   /* Remove the POS from layout: visibility:hidden still paginates the catalog. */
   body:has(.receipt-dialog[open])>:not(#root),
-  body:has(.receipt-dialog[open]) #root>:not(.pos-shell),
+  body:has(.receipt-dialog[open]) #root>:not(.pos-shell):not(.app-shell),
   body:has(.receipt-dialog[open]) .pos-shell>:not(.receipt-dialog),
   .receipt-dialog>.dialog-header{display:none!important}
   html:has(.receipt-dialog[open]),body:has(.receipt-dialog[open]),

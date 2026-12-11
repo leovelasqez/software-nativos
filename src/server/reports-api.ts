@@ -8,6 +8,7 @@ import { reportNames } from '../report-labels.ts';
 import type { ReportKind } from '../report-labels.ts';
 import { legacySale } from '../orders-domain.ts';
 import { payloadHash } from '../pos-crypto.ts';
+import { shiftReport } from './notification-reports.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
@@ -198,8 +199,8 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       }
       items.sort((a, b) => a.id.localeCompare(b.id));
     } else if (kind === 'cash') {
-      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT id,branch_id,opening_cash::text,expected::text,counted::text,difference::text,opened_at,closed_at FROM pos_shifts WHERE branch_id=ANY($1::text[])${localRange('opened_at', q, params)} ORDER BY id`, params)).rows;
-      items = rows.map(row => ({ id: row.id, kind: 'shift', branchId: row.branch_id, openingCash: row.opening_cash, expected: row.expected, counted: row.counted, difference: row.difference, openedAt: row.opened_at instanceof Date ? row.opened_at.toISOString() : row.opened_at, closedAt: row.closed_at instanceof Date ? row.closed_at.toISOString() : row.closed_at ?? null }));
+      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT s.id,s.branch_id,s.opening_cash::text,s.expected::text,s.counted::text,s.difference::text,s.opened_at,s.closed_at,u.name AS actor_name FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.branch_id=ANY($1::text[])${localRange('s.opened_at', q, params)} ORDER BY s.id`, params)).rows;
+      items = rows.map(row => ({ id: row.id, kind: 'shift', branchId: row.branch_id, openingCash: row.opening_cash, expected: row.expected, counted: row.counted, difference: row.difference, openedAt: row.opened_at instanceof Date ? row.opened_at.toISOString() : row.opened_at, closedAt: row.closed_at instanceof Date ? row.closed_at.toISOString() : row.closed_at ?? null, actorName: row.actor_name }));
       const movements = await db.query(`SELECT payment_method,cash_delta::text FROM pos_cash_movements WHERE branch_id=ANY($1::text[])${localRange('occurred_at', q, [branches])}`, [branches, ...(q.from ? [q.from] : []), ...(q.to ? [q.to] : [])]); for (const movement of movements.rows) { if (movement.payment_method === 'cash') amount.cash += text(movement.cash_delta.replace('-', '')) * (String(movement.cash_delta).startsWith('-') ? -1n : 1n); else amount.digital += text(movement.cash_delta); }
       const movementParams: unknown[] = [branches]; const movementRows = (await db.query(`SELECT m.id,m.shift_id,m.branch_id,m.class,m.payment_method,m.amount::text,m.cash_delta::text,m.reason,m.occurred_at,u.name AS actor_name FROM pos_cash_movements m JOIN app_users u ON u.id=m.actor_id WHERE m.branch_id=ANY($1::text[])${localRange('m.occurred_at', q, movementParams)} ORDER BY m.id`, movementParams)).rows;
       items.push(...movementRows.map(row => ({ id: row.id, kind: 'movement', shiftId: row.shift_id, branchId: row.branch_id, class: row.class, paymentMethod: row.payment_method, amount: row.amount, cashDelta: row.cash_delta, reason: row.reason, actorName: row.actor_name, occurredAt: row.occurred_at.toISOString() })));
@@ -228,6 +229,22 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
   }
   app.get('/api/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req); return { context, items, totals, nextCursor }; });
   app.get('/api/agent/v1/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req, true); return { context, items, totals, nextCursor }; });
+  // Cierre completo de un turno (el mismo comprobante de la Caja) para consultarlo desde Informes → Caja.
+  app.get('/api/shifts/:shiftId/report', async req => {
+    const { shiftId } = req.params as { shiftId: string };
+    if (!idPattern.test(shiftId)) throw new ApiError(404, 'not_found', 'Turno no encontrado.');
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const actor = await authenticate(db, req);
+      const branch = (await db.query<{ branch_id: string }>('SELECT branch_id FROM pos_shifts WHERE id=$1', [shiftId])).rows[0]?.branch_id;
+      if (!branch) throw new ApiError(404, 'not_found', 'Turno no encontrado.');
+      requireAccess(actor, branch, 'data.read');
+      const report = await shiftReport(db, shiftId, Date.now());
+      await db.query('COMMIT');
+      return report;
+    } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
+  });
   app.get('/api/reports/:kind/export', async (req, reply) => {
     const { context, branchNames, allItems, totals } = await snapshot(req);
     const name = `nativos-${context.kind}-${context.from ?? 'todo'}-${context.to ?? 'actual'}.xlsx`;
