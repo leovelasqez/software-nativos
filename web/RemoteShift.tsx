@@ -23,7 +23,7 @@ export function RemoteShift({ shiftId, actorName, view, onSale }: { shiftId: str
     try { setReport(await api<ShiftReport>(`${path}/report`)); } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
   }
   useEffect(() => { if (view === 'sales') void loadSales(); }, [shiftId, view]);
-  return <section className="panel pos-shift remote-shift" aria-label={`Turno en curso de ${actorName}`}>
+  return <section className={view === 'sales' ? 'panel remote-shift' : 'remote-shift'} aria-label={`Turno en curso de ${actorName}`}>
     <h2>Turno en curso · {actorName}</h2>
     <p>Consulta de administrador desde el servidor. Muestra solo lo que el equipo del cajero ya sincronizó; no permite cobrar ni cerrar el turno.</p>
     {error && <Notice error>{error}</Notice>}
