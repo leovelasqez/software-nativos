@@ -196,6 +196,11 @@ test('AC-006-10/11 Administración consulta el cierre completo de un turno, igua
     assert.equal(preview.shift.expected, '115000'); assert.equal(preview.totals.sales, '35000'); assert.equal(preview.totals.withdrawal, '5000');
     assert.deepEqual(preview.movements.map((m: { kind: string }) => m.kind), ['sale', 'withdrawal']);
     assert.equal(preview.payments.find((p: { method: string }) => p.method === 'nequi').sales, '15000');
+    // Turno abierto en otro navegador: el administrador consulta sus comprobantes sincronizados desde el servidor.
+    const sales = await app.inject({ url: '/api/shifts/turno-abierto/sales', headers }); assert.equal(sales.statusCode, 200, sales.body);
+    assert.deepEqual(sales.json().items.map((item: { id: string; receiptNumber: string; total: string }) => [item.id, item.receiptNumber, item.total]), [['venta-1', 'R-venta-1', '35000']]);
+    assert.equal((await app.inject({ url: '/api/shifts/no-existe/sales', headers })).statusCode, 404);
+    assert.equal((await app.inject({ url: '/api/shifts/turno-abierto/sales', headers: { host: '127.0.0.1:4352' } })).statusCode, 401);
     await db.pool.query("UPDATE pos_shifts SET closed_at=$1,counted='114000',expected='115000',difference='-1000' WHERE id='turno-abierto'", [closedAt]);
     const closed = await app.inject({ url: '/api/shifts/turno-abierto/report', headers }); assert.equal(closed.statusCode, 200, closed.body);
     const receipt = closed.json(); assert.equal(receipt.viewedAtMs, undefined); assert.equal(receipt.shift.counted, '114000'); assert.equal(receipt.shift.difference, '-1000'); assert.equal(receipt.shift.closedAtMs, closedAt.getTime());

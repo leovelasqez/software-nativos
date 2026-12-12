@@ -13,6 +13,7 @@ import { shiftReport } from './notification-reports.ts';
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
 import type { SaleV2, RefundV2 } from '../orders-domain.ts';
+import type { Snapshot } from '../pos-domain.ts';
 
 type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string };
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -243,6 +244,26 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       const report = await shiftReport(db, shiftId, Date.now());
       await db.query('COMMIT');
       return report;
+    } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
+  });
+  // Comprobantes sincronizados de un turno (abierto o cerrado), para que un administrador los consulte
+  // desde otro navegador sin tomar el turno. Solo lectura; requiere data.read en la sucursal del turno.
+  app.get('/api/shifts/:shiftId/sales', async req => {
+    const { shiftId } = req.params as { shiftId: string };
+    if (!idPattern.test(shiftId)) throw new ApiError(404, 'not_found', 'Turno no encontrado.');
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const actor = await authenticate(db, req);
+      const shift = (await db.query<{ branch_id: string; device_id: string }>('SELECT branch_id,device_id FROM pos_shifts WHERE id=$1', [shiftId])).rows[0];
+      if (!shift) throw new ApiError(404, 'not_found', 'Turno no encontrado.');
+      requireAccess(actor, shift.branch_id, 'data.read');
+      const rawSales = (await db.query<{ data: Record<string, unknown> }>('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY occurred_at DESC,id DESC', [shiftId])).rows.map(row => row.data);
+      const snapshotIds = [...new Set(rawSales.filter(sale => !('products' in sale)).flatMap(sale => (sale.lines as { snapshotId: string }[]).map(line => line.snapshotId)))];
+      const snapshots = snapshotIds.length ? (await db.query<{ data: Snapshot }>('SELECT data FROM pos_snapshots WHERE device_id=$1 AND id=ANY($2::text[])', [shift.device_id, snapshotIds])).rows.map(row => row.data) : [];
+      const items = rawSales.map(sale => legacySale(sale, snapshots));
+      await db.query('COMMIT');
+      return { items };
     } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
   });
   app.get('/api/reports/:kind/export', async (req, reply) => {
