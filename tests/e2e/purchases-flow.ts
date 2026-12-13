@@ -32,7 +32,7 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Motivo del cambio').fill('Compra sintética de verificación');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByText('Proveedor E2E', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proveedor E2E', exact: true })).toBeVisible();
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('14');
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litro · entrada 2 ml');
   // Compra mal registrada: se anula con motivo (queda en el historial) y se registra corregida desde sus datos.
@@ -57,6 +57,16 @@ export async function exercisePurchases(page: Page) {
   await expect(purchases.filter({ hasNotText: 'ANULADA' })).toContainText('12');
   // Leo 13-12-2026: un gasto que no es inventario se registra en el mismo formulario, con su medio de pago.
   await register.click();
+  // Un proveedor nuevo se crea sin salir de la compra y queda elegido.
+  await dialog.getByRole('button', { name: '+ Nuevo proveedor', exact: true }).click();
+  const supplierDialog = page.getByRole('dialog', { name: 'Nuevo proveedor' });
+  await supplierDialog.getByLabel('Nombre').fill('Gasera E2E');
+  await supplierDialog.getByLabel('Motivo del cambio').fill('Proveedor creado desde la compra');
+  await supplierDialog.getByRole('button', { name: 'Guardar proveedor', exact: true }).click();
+  await expect(supplierDialog).not.toBeVisible();
+  const purchaseDialog = page.getByRole('dialog', { name: 'Registrar compra o gasto pagado' });
+  await expect(purchaseDialog.getByLabel('Proveedor')).toHaveValue(/.+/);
+  await expect(purchaseDialog.getByLabel('Proveedor').locator('option:checked')).toHaveText('Gasera E2E');
   await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Medio de pago').selectOption({ label: 'Transferencia' });
   await dialog.getByRole('button', { name: '+ Agregar gasto', exact: true }).click();
@@ -66,8 +76,19 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Categoría 1').fill('Servicios');
   await dialog.getByLabel('Valor 1 (COP)').fill('45000');
   await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('45000');
+  await expect(dialog.getByText('Total', { exact: true })).toBeVisible();
   await dialog.getByLabel('Motivo del cambio').fill('Gasto sintético');
-  await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Registrar gasto', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases.filter({ hasText: 'Solo gastos, sin inventario' })).toContainText('TRANSFERENCIA');
+  // Resumen del mes: la compra anulada no suma; los gastos van aparte de la mercancía.
+  await expect(page.locator('.purchase-summary')).toContainText('2 compras · 1 anulada (no suman)');
+  // Filtros: el buscador encuentra el gasto por su concepto y el listado de proveedores lleva a sus compras.
+  await page.getByLabel('Buscar', { exact: true }).fill('pipeta');
+  await expect(purchases).toHaveCount(1);
+  await page.getByLabel('Buscar', { exact: true }).fill('');
+  await page.locator('.purchase-suppliers > summary').click();
+  await page.getByRole('button', { name: 'Ver compras de Proveedor E2E', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Todo', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(purchases).toHaveCount(3);
 }

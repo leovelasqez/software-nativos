@@ -1,0 +1,46 @@
+/* Compras y proveedores: resumen, filtros, detalle y formulario. */
+.purchase-summary { margin-top: 0; }
+.purchase-summary .stat-card > strong { font-size: 28px; }
+.purchase-filters { display: grid; grid-template-columns: auto minmax(160px, 220px) minmax(200px, 1fr); align-items: end; gap: 12px 16px; padding: 4px 24px 18px; border-bottom: 1px solid var(--line); }
+.purchase-filters .report-ranges { display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
+.purchase-empty { display: grid; gap: 10px; justify-items: center; }
+.purchase-empty p { max-width: 520px; }
+.purchase-row .purchase-detail { margin-top: 10px; font-size: 12px; }
+.purchase-detail th, .purchase-detail td { padding: 8px 12px 8px 0; }
+.purchase-detail td small { display: inline; }
+.purchase-detail .numeric, .purchase-suppliers .numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.purchase-row details > p { margin: 8px 0 0; }
+.purchase-suppliers { margin-top: 24px; }
+.purchase-suppliers > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px; list-style: none; color: var(--ink); }
+.purchase-suppliers > summary::-webkit-details-marker { display: none; }
+.purchase-suppliers > summary h2 { font-size: 16px; }
+.purchase-suppliers > summary h2::before { content: '▸'; display: inline-block; width: 1em; margin-right: 6px; color: var(--muted); }
+.purchase-suppliers[open] > summary h2::before { content: '▾'; }
+.purchase-suppliers .text-button { padding: 4px 0; }
+.purchase-supplier-field { display: grid; gap: 2px; align-content: start; }
+.purchase-supplier-field .text-button { justify-self: start; padding: 4px 0; }
+.purchase-line-footer { justify-content: space-between; align-items: center; }
+.purchase-total { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 28px; margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--soft); }
+.purchase-total div { display: grid; gap: 2px; text-align: right; }
+.purchase-total dt { font-size: 11px; color: var(--muted); }
+.purchase-total dd { margin: 0; font-variant-numeric: tabular-nums; }
+.purchase-total div:last-child dd { font-size: 20px; font-weight: 600; }
+@media (max-width: 800px) { .purchase-filters { grid-template-columns: 1fr 1fr; } .purchase-filters .report-ranges { grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+  .purchase-filters { grid-template-columns: 1fr; padding: 4px 16px 16px; }
+  .purchase-suppliers > summary { padding: 18px 16px; }
+  .purchase-line-footer { flex-direction: row; }
+  .purchase-total { justify-content: space-between; }
+}
+.purchase-payment { grid-column: 1 / -1; }
+.purchase-supplier-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.purchase-supplier-list li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.purchase-supplier-list li:last-child { border-bottom: 0; }
+.purchase-supplier-list li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.purchase-supplier-list strong { font-size: 14px; font-weight: 550; }
+.purchase-supplier-stats span { font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .purchase-supplier-list li { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; }
+  .purchase-supplier-list li > .purchase-supplier-stats { grid-column: 1; grid-row: 2; }
+  .purchase-supplier-list li > button, .purchase-supplier-list li > span:last-child { grid-column: 2; grid-row: 1 / 3; width: auto; }
+}

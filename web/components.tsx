@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, FormEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { useAsyncOperation } from './useAsyncOperation.ts';
@@ -17,6 +17,8 @@ export function Notice({ children, error = false }: { children: ReactNode; error
 }
 export function Dialog({ title, onClose, children, eyebrow = 'ADMINISTRACIÓN', className = '', focusSelector, canClose = true }: { canClose?: boolean; focusSelector?: string; className?: string; eyebrow?: string; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Un id por diálogo: un diálogo abierto encima de otro (proveedor nuevo dentro de una compra) conserva su propio nombre.
+  const titleId = useId();
   useEffect(() => {
     const el = ref.current!;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -25,8 +27,8 @@ export function Dialog({ title, onClose, children, eyebrow = 'ADMINISTRACIÓN', 
     el.querySelector<HTMLElement>(focusSelector ?? 'input:not([type="checkbox"]),select,textarea')?.focus({ preventScroll: true });
     return () => { el.close(); queueMicrotask(() => { if (trigger?.isConnected) trigger.focus({preventScroll:true}); }); };
   }, []);
-  return <dialog className={className} ref={ref} aria-labelledby="dialog-title" onCancel={e => { if (!canClose) e.preventDefault(); else onClose(); }} onClose={onClose}>
-    <header className="dialog-header"><div><span className="eyebrow">{eyebrow}</span><h2 id="dialog-title">{title}</h2></div><button type="button" className="icon-button" aria-label="Cerrar formulario" disabled={!canClose} onClick={onClose}><Icon name="close"/></button></header>{children}</dialog>;
+  return <dialog className={className} ref={ref} aria-labelledby={titleId} onCancel={e => { if (!canClose) e.preventDefault(); else onClose(); }} onClose={onClose}>
+    <header className="dialog-header"><div><span className="eyebrow">{eyebrow}</span><h2 id={titleId}>{title}</h2></div><button type="button" className="icon-button" aria-label="Cerrar formulario" disabled={!canClose} onClick={onClose}><Icon name="close"/></button></header>{children}</dialog>;
 }
 export function SaveForm({ children, onSave, label = 'Guardar cambios', footer, disabled = false }: { children: ReactNode; onSave: (data: FormData) => Promise<void>; label?: string; footer?: ReactNode; disabled?: boolean }) {
   const { busy, error, run } = useAsyncOperation('No se pudo guardar.');
