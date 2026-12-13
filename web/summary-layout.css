@@ -211,3 +211,8 @@ dialog code {
   body:has(.report-results>.receipt-dialog[open]) .app-shell,body:has(.report-results>.receipt-dialog[open]) .workspace,body:has(.report-results>.receipt-dialog[open]) .content,
   body:has(.report-results>.receipt-dialog[open]) .report-results{display:block!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;overflow:visible!important}
 }
+
+.quarantine-panel { margin-bottom: 1rem; }
+.quarantine-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.quarantine-list pre { white-space: pre-wrap; word-break: break-all; max-height: 10rem; overflow: auto; }
+.quarantine-list form { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }

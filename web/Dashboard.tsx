@@ -4,6 +4,7 @@ import type { Branch } from './api.ts';
 import { api, date } from './api.ts';
 import { Heading, Notice } from './components.tsx';
 import { Icon } from './Icon.tsx';
+import { QuarantinePanel } from './QuarantinePanel.tsx';
 
 const money = (value: string) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value));
 const quantity = (value: string) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6 }).format(Number(value));
@@ -38,6 +39,7 @@ export function Dashboard({ branchId, branches, firstName, inventory }: { branch
     return () => { active = false; };
   }, [branchId, refresh]);
   return <div className="dashboard"><Heading eyebrow="RESUMEN" title={`Hola, ${firstName}`} action={<button className="secondary" onClick={() => setRefresh(n => n + 1)}><Icon name="refresh"/>Actualizar</button>}>Tu negocio, de un vistazo{data ? ` · ${dateLabel(data.context.today)}` : ''}.</Heading>
+    <QuarantinePanel branchId={branchId} branches={branches}/>
     {error ? <Notice error>{error} Puedes volver a intentarlo con Actualizar.</Notice> : !data ? <section className="panel dashboard-loading" role="status">Consultando ventas e inventario…</section> : <>
       <div className="dashboard-kpis">
         <section className="panel dashboard-kpi"><span className="metric-label"><Icon name="wallet"/>Ventas del día</span><strong className="metric-value" data-testid="sales-today">{money(data.day.sales)}</strong><div className="metric-footer"><span>{data.day.saleCount} {data.day.saleCount === 1 ? 'venta' : 'ventas'}{Number(data.day.refunds) > 0 && <> · devoluciones {money(data.day.refunds)}</>}</span><span>Hoy · neto</span></div></section>

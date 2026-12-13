@@ -63,3 +63,14 @@ export function transition(state: SyncState, operation: Operation, event: SyncEv
   if (state === 'reconciliation_required') return state;
   return event.kind === 'rejected' ? 'reconciliation_required' : 'retry';
 }
+
+// Rechazos de negocio que el servidor ahora aparta para revisión del dueño en lugar de bloquear la
+// caja. Una operación rechazada antes de ese cambio puede reenviarse tal cual: si el servidor la
+// vuelve a rechazar, queda guardada allá y la fila sigue con la siguiente.
+const businessRejections = new Set(['shift_conflict', 'customer_missing', 'snapshot_missing', 'snapshot_invalid',
+  'order_already_charged', 'invalid_time', 'movement_already_corrected', 'invalid_payload', 'member_missing',
+  'rule_changed', 'loyalty_version', 'insufficient_points']);
+export function isRetryableBusinessRejection(issue: ReconciliationIssue): boolean {
+  return issue.state === 'reconciliation_required' && businessRejections.has(issue.errorCode ?? '')
+    && !isRetryableInventoryRejection(issue);
+}

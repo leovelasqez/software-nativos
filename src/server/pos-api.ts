@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, principal, transaction } from './db.ts';
 import type { Actor, UserRow } from './db.ts';
-import { ApiError, authenticate, requireAccess, tokenHash, notFound } from './security.ts';
+import { ApiError, authenticate, requireAccess, requireAdmin, tokenHash, notFound } from './security.ts';
 import { routeSchema } from './api-contract.ts';
 import { isOperation, isId, WEEK_MS } from '../contracts.ts';
 import type { Operation } from '../contracts.ts';
@@ -19,6 +19,15 @@ import { queueShiftClosed } from './notifications-api.ts';
 import { whatsappConfig } from './whatsapp.ts';
 import { isWithinGrantClock } from '../authorization.ts';
 import { sharedShifts, closedShiftIds } from './shift-continuation.ts';
+
+// Rechazos de negocio (409/422) que no ponen en duda la autenticidad ni el orden de la operación.
+const notQuarantinable = new Set(['operation_conflict', 'sequence_conflict', 'predecessor_required', 'redemption_cancelled', 'client_update_required']);
+export function quarantinable(error: unknown, payload: string): { code: string; message: string } | null {
+  try { const p = JSON.parse(payload) as { loyalty?: { redeemedPoints?: unknown } }; if (p.loyalty && p.loyalty.redeemedPoints !== '0') return null; } catch { /* contenido ilegible: se aparta */ }
+  if (error instanceof CatalogError) return { code: 'invalid_payload', message: error.message };
+  if (error instanceof ApiError && (error.statusCode === 409 || error.statusCode === 422) && !notQuarantinable.has(error.code)) return { code: error.code, message: error.message };
+  return null;
+}
 
 async function key(c: PoolClient) {
   let row = (await c.query('SELECT * FROM pos_signing_key')).rows[0] as { public_key: string; private_key: string } | undefined;
@@ -132,7 +141,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     await c.query('INSERT INTO loyalty_cancellations VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[b.operationId,b.deviceId,a.grant.actorId]);return {committed:false};
   }));
   app.post('/api/pos/sync', { schema: routeSchema('/api/pos/sync', 'post'), bodyLimit: 1_100_000 }, req => tx(async c => {
-    const b = req.body as { operation: Operation; payload: string; signed: Signed }; const o = b.operation;
+    const b = req.body as { operation: Operation; payload: string; signed: Signed; quarantine?: boolean }; const o = b.operation;
     if (!isOperation(o) || payloadHash(b.payload) !== o.payloadHash) throw new ApiError(422, 'invalid_payload', 'Hash o envoltura inválida.');
     const device = await terminal(c, req, o.deviceId);
     if ((await c.query('SELECT 1 FROM loyalty_cancellations WHERE operation_id=$1',[o.operationId])).rowCount) throw new ApiError(409,'redemption_cancelled','El canje fue cancelado antes de cobrarse.');
@@ -161,6 +170,8 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     try { authorization = verifyAuthorization(b.signed, (await key(c)).public_key); } catch { throw new ApiError(403, 'invalid_grant', 'Firma de autorización inválida.'); }
     const grant = authorization.grant;
     if (grant.actorId !== o.actorId || grant.deviceId !== o.deviceId || grant.branchId !== o.branchId || device.branch_id !== o.branchId) throw new ApiError(403, 'scope_denied', 'Usuario, caja o sucursal no coinciden.');
+    await c.query('SAVEPOINT pos_business');
+    try { return await (async () => {
     let payload: unknown; try { payload = JSON.parse(b.payload); } catch { throw new ApiError(422, 'invalid_payload', 'Contenido inválido.'); }
     if (o.payloadVersion === 2 || o.payloadVersion === 3 || o.payloadVersion === 4) {
       if(o.payloadVersion>=3&&(payload as {loyalty?:{redeemedPoints:string}}).loyalty?.redeemedPoints!=='0'&&(payload as {loyalty?:unknown}).loyalty){if(Date.now()>=grant.expiresAtMs)throw new ApiError(403,'grant_expired','Revalida el acceso para canjear.');}
@@ -216,6 +227,48 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     await c.query('UPDATE pos_terminals SET last_sequence=$2,last_operation_id=$3,last_sync_at=now() WHERE device_id=$1 AND installation_id=$4', [o.deviceId, o.sequence, o.operationId,device.installation_id]);
     await audit(c, actor, payload.kind, 'Operación confirmada en caja local', { operationId: o.operationId, shiftId: payload.shiftId, reviewRequired, receipt: o }, o.branchId, [o.branchId]);
     return response;
+    })(); } catch (error) {
+      // Una operación auténtica (firma, caja y secuencia válidas) que el negocio rechaza puede apartarse
+      // a pedido de la Caja: se guarda íntegra para revisión del dueño y la fila sigue con la siguiente.
+      // Solo cuando la Caja lo pide (el cajero eligió "Apartar para revisión y continuar").
+      const rejection = b.quarantine === true ? quarantinable(error, b.payload) : null;
+      if (!rejection) throw error;
+      await c.query('ROLLBACK TO SAVEPOINT pos_business');
+      const user = (await c.query<UserRow>('SELECT * FROM app_users WHERE id=$1', [o.actorId])).rows[0]; if (!user) throw error;
+      let kind = 'desconocida', occurredAt: Date | null = null;
+      try { const p = JSON.parse(b.payload) as { kind?: unknown; occurredAtMs?: unknown }; if (typeof p.kind === 'string') kind = p.kind; if (Number.isSafeInteger(p.occurredAtMs)) occurredAt = new Date(Number(p.occurredAtMs)); } catch { /* se conserva el texto tal cual */ }
+      await c.query(`INSERT INTO pos_quarantine(operation_id,device_id,installation_id,branch_id,actor_id,sequence,kind,code,message,operation,payload,signed,occurred_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [o.operationId, o.deviceId, device.installation_id, o.branchId, o.actorId, o.sequence, kind, rejection.code, rejection.message, JSON.stringify(o), b.payload, JSON.stringify(b.signed), occurredAt]);
+      const response = { kind: 'accepted', receipt: o, reviewRequired: true, quarantined: rejection };
+      await c.query('INSERT INTO pos_receipts(operation_id,device_id,sequence,fingerprint,response,installation_id) VALUES($1,$2,$3,$4,$5,$6)', [o.operationId, o.deviceId, o.sequence, fingerprint, JSON.stringify(response), device.installation_id]);
+      await c.query('UPDATE pos_terminals SET last_sequence=$2,last_operation_id=$3,last_sync_at=now() WHERE device_id=$1 AND installation_id=$4', [o.deviceId, o.sequence, o.operationId, device.installation_id]);
+      await audit(c, { user, deviceId: o.deviceId, tokenHash: '' }, 'pos.sync.quarantined', 'Operación de caja apartada para revisión', { operationId: o.operationId, kind, ...rejection }, o.branchId, [o.branchId]);
+      console.warn(JSON.stringify({ event: 'pos.sync.quarantined', branch: o.branchId, device: o.deviceId, kind, code: rejection.code }));
+      return response;
+    }
+  }));
+  app.get('/api/pos/quarantine', { schema: routeSchema('/api/pos/quarantine', 'get') }, async req => {
+    const { branchId } = req.query as { branchId: string }; const actor = await authenticate(pool, req); requireAdmin(actor);
+    const branchIds = branchId === 'all' ? actor.user.branch_ids : [branchId]; for (const id of branchIds) requireAccess(actor, id);
+    const rows = (await pool.query(`SELECT q.*,u.name AS actor_name FROM pos_quarantine q JOIN app_users u ON u.id=q.actor_id
+      WHERE q.branch_id=ANY($1::text[]) AND q.reviewed_at IS NULL ORDER BY q.created_at,q.sequence LIMIT 200`, [branchIds])).rows;
+    return { items: rows.map(r => {
+      let amount: string | null = null;
+      try { const p = JSON.parse(r.payload) as Record<string, unknown>; const v = p.openingCash ?? p.counted ?? p.amount; if (typeof v === 'string') amount = v; } catch { /* sin importe legible */ }
+      return { operationId: r.operation_id, branchId: r.branch_id, deviceId: r.device_id, actorName: r.actor_name, kind: r.kind, code: r.code, message: r.message,
+        amount, occurredAtMs: r.occurred_at ? new Date(r.occurred_at).getTime() : null, createdAtMs: new Date(r.created_at).getTime(), payload: r.payload };
+    }) };
+  });
+  app.post('/api/pos/quarantine/:operationId/review', { schema: routeSchema('/api/pos/quarantine/{operationId}/review', 'post') }, req => tx(async c => {
+    const { operationId } = req.params as { operationId: string }; const { note } = req.body as { note: string };
+    const actor = await authenticate(c, req); requireAdmin(actor);
+    const row = (await c.query('SELECT branch_id,reviewed_at FROM pos_quarantine WHERE operation_id=$1 FOR UPDATE', [operationId])).rows[0];
+    if (!row) throw notFound(); requireAccess(actor, row.branch_id);
+    if (row.reviewed_at) throw new ApiError(409, 'already_reviewed', 'La operación ya fue revisada.');
+    if (note.trim().length < 3) throw new ApiError(422, 'invalid_payload', 'Escribe qué se hizo con la operación.');
+    await c.query('UPDATE pos_quarantine SET reviewed_at=now(),reviewed_by=$2,review_note=$3 WHERE operation_id=$1', [operationId, actor.user.id, note.trim()]);
+    await audit(c, actor, 'pos.quarantine.reviewed', note.trim(), { operationId }, row.branch_id, [row.branch_id]);
+    return { ok: true };
   }));
   app.get('/api/pos/sales', { schema: routeSchema('/api/pos/sales', 'get') }, async req => {
     const { branchId, after } = req.query as { branchId: string; after?: string }; const actor = await authenticate(pool, req); requireAccess(actor, branchId);

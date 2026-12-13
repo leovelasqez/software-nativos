@@ -12,7 +12,7 @@ const tables = [
   'catalog_products', 'product_versions', 'inventory_items', 'recipe_versions',
   'sellers', 'seller_versions', 'product_commissions', 'product_commission_versions',
   'inventory_minimums', 'catalog_operations', 'pos_signing_key', 'pos_terminals', 'pos_snapshots',
-  'pos_shifts', 'pos_sales', 'pos_receipts', 'customers', 'pos_orders_v2', 'pos_order_events', 'pos_refunds',
+  'pos_shifts', 'pos_sales', 'pos_receipts', 'pos_quarantine', 'customers', 'pos_orders_v2', 'pos_order_events', 'pos_refunds',
   'loyalty_rules', 'loyalty_members', 'loyalty_ledger', 'loyalty_cancellations', 'suppliers', 'purchases',
   'purchase_lines', 'inventory_transfers', 'inventory_transfer_lines', 'inventory_transfer_events',
   'inventory_transfer_event_lines', 'inventory_counts', 'inventory_count_lines',
