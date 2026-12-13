@@ -25,7 +25,7 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     await page.getByRole('button', { name: '+ Nueva conexión', exact: true }).click();
     let dialog = page.getByRole('dialog');
     await dialog.getByLabel('Nombre de la conexión').fill('Codex consulta sintética'); await dialog.getByLabel('Centro', { exact: true }).check();
-    await dialog.getByLabel('Motivo del cambio').fill('Prueba sintética de conexión'); await dialog.getByRole('button', { name: 'Crear conexión', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Crear conexión', exact: true }).click();
     dialog = page.getByRole('dialog'); await expect(dialog.getByRole('heading', { name: 'Guarda tu credencial' })).toBeVisible();
     const original = await dialog.getByLabel('Credencial nueva').inputValue();
     await dialog.getByRole('button', { name: 'Ya la guardé' }).click();
@@ -60,7 +60,6 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     await dialog.getByLabel('Actualizar inventario', { exact: true }).check();
     await dialog.getByLabel('Cambiar precios', { exact: true }).check();
     await dialog.getByLabel('Registrar compras', { exact: true }).check();
-    await dialog.getByLabel('Motivo del cambio').fill('Autorizar cambios sintéticos');
     await dialog.getByRole('button', { name: 'Guardar acceso', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios, Registrar compras', exact: true })).toBeVisible();
     const updated = await page.request.get(origin + '/api/agent/v1/me', { headers: agentHeaders });
@@ -70,18 +69,17 @@ test('AC-010-07 — dueño administra conexiones y permisos, temas/móvil y caje
     await page.getByRole('button', { name: 'Editar acceso de Codex consulta sintética' }).click();
     dialog = page.getByRole('dialog');
     await dialog.getByLabel('Registrar compras', { exact: true }).uncheck();
-    await dialog.getByLabel('Motivo del cambio').fill('Retirar registro de compras');
     await dialog.getByRole('button', { name: 'Guardar acceso', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Consultar datos, Actualizar inventario, Cambiar precios', exact: true })).toBeVisible();
     expect(await listTools()).not.toContain('nativos_purchase_confirm');
     await page.getByRole('button', { name: 'Renovar Codex consulta sintética', exact: true }).click();
-    dialog = page.getByRole('dialog'); await dialog.getByLabel('Motivo del cambio').fill('Renovación sintética'); await dialog.getByRole('button', { name: 'Confirmar renovación' }).click();
+    dialog = page.getByRole('dialog'); await dialog.getByRole('button', { name: 'Confirmar renovación' }).click();
     await expect(page.getByRole('heading', { name: 'Guarda tu credencial' })).toBeVisible();
     const replacement = await page.getByLabel('Credencial nueva').inputValue(); expect(replacement === original).toBe(false);
     await page.getByRole('button', { name: 'Ya la guardé' }).click();
     expect((await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${original}` } })).status()).toBe(401);
     await page.getByRole('button', { name: 'Revocar Codex consulta sintética', exact: true }).click();
-    dialog = page.getByRole('dialog'); await dialog.getByLabel('Motivo del cambio').fill('Fin de verificación sintética'); await dialog.getByRole('button', { name: 'Confirmar revocación' }).click();
+    dialog = page.getByRole('dialog'); await dialog.getByRole('button', { name: 'Confirmar revocación' }).click();
     await expect(page.getByRole('cell', { name: 'Revocada', exact: true })).toBeVisible();
     expect((await page.request.get(origin + '/api/agent/v1/me', { headers: { Authorization: `Bearer ${replacement}` } })).status()).toBe(401);
     await page.getByText('Configuración para Codex', { exact: true }).click(); await page.getByText('Configuración para Claude Code', { exact: true }).click();

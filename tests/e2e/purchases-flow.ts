@@ -16,7 +16,6 @@ export async function exercisePurchases(page: Page) {
   await page.getByRole('button', { name: 'Crear proveedor', exact: true }).click();
   await dialog.getByLabel('Nombre').fill('Proveedor E2E');
   await dialog.getByLabel('Documento / NIT (opcional)').fill('900000001');
-  await dialog.getByLabel('Motivo del cambio').fill('Proveedor sintético de compra');
   await dialog.getByRole('button', { name: 'Guardar proveedor', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(register).toBeEnabled();
@@ -29,7 +28,6 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('7000');
   await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · el costo del artículo pasa a $ 7 por ml.');
   await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('14');
-  await dialog.getByLabel('Motivo del cambio').fill('Compra sintética de verificación');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proveedor E2E', exact: true })).toBeVisible();
@@ -49,7 +47,6 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByLabel('Cantidad 1 (litro)')).toHaveValue('0.002');
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('6000');
   await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('12');
-  await dialog.getByLabel('Motivo del cambio').fill('Compra corregida');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases).toHaveCount(2);
@@ -61,7 +58,6 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByRole('button', { name: '+ Nuevo proveedor', exact: true }).click();
   const supplierDialog = page.getByRole('dialog', { name: 'Nuevo proveedor' });
   await supplierDialog.getByLabel('Nombre').fill('Gasera E2E');
-  await supplierDialog.getByLabel('Motivo del cambio').fill('Proveedor creado desde la compra');
   await supplierDialog.getByRole('button', { name: 'Guardar proveedor', exact: true }).click();
   await expect(supplierDialog).not.toBeVisible();
   const purchaseDialog = page.getByRole('dialog', { name: 'Registrar compra o gasto pagado' });
@@ -77,7 +73,6 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Valor 1 (COP)').fill('45000');
   await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('45000');
   await expect(dialog.getByText('Total', { exact: true })).toBeVisible();
-  await dialog.getByLabel('Motivo del cambio').fill('Gasto sintético');
   await dialog.getByRole('button', { name: 'Registrar gasto', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases.filter({ hasText: 'Solo gastos, sin inventario' })).toContainText('TRANSFERENCIA');

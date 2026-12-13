@@ -154,7 +154,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
 function SupplierForm({ branchId, close, saved }: { branchId: string; close: () => void; saved: (supplier: Supplier) => Promise<void> }) {
   const send = useBranchOperation(branchId);
   return <Dialog className="operation-dialog" title="Nuevo proveedor" onClose={close}><SaveForm label="Guardar proveedor" onSave={async d => { await saved(await send('/suppliers', { name: formText(d, 'name'), document: formText(d, 'document'), contact: formText(d, 'contact'), reason: formText(d, 'reason') }) as Supplier); }}>
-    <label>Nombre<input name="name" minLength={2} maxLength={100} required /></label><label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason />
+    <label>Nombre<input name="name" minLength={2} maxLength={100} required /></label><label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason auto="Alta de proveedor" />
   </SaveForm></Dialog>;
 }
 /** Última unidad en que se compró cada artículo, para proponerla en la siguiente compra. */
@@ -250,6 +250,6 @@ function PurchaseForm({ branchId, canPayFromCash, suppliers, items, purchases, w
     <div className="row-actions"><button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button></div>
     <p className="muted">Artículo: mercancía que entra al inventario. Gasto: gas, transporte, reparaciones… no suma inventario y sale en Informes por categoría.</p>
     <dl className="purchase-total">{lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
-    <DecimalField key={`paid-${total}`} money label="Importe pagado (debe coincidir con artículos y gastos)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason />
+    <DecimalField key={`paid-${total}`} money label="Importe pagado (debe coincidir con artículos y gastos)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />
   </SaveForm>{addingSupplier && <SupplierForm branchId={branchId} close={() => setAddingSupplier(false)} saved={async supplier => { await supplierCreated(); setSupplierId(supplier.id); setAddingSupplier(false); }} />}</Dialog>;
 }

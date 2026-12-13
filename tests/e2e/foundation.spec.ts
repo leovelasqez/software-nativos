@@ -39,13 +39,11 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await dialog.getByLabel('Usuario de acceso').fill('e2e-cashier');
   await dialog.getByLabel('Contraseña', { exact: true }).fill(password);
   await dialog.getByLabel('Centro', { exact: true }).check();
-  await dialog.getByLabel('Motivo del cambio').fill('Alta sintética para verificación E2E');
   await dialog.getByRole('button', { name: 'Crear usuario', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Editar Cajero de prueba', exact: true }).click();
   await dialog.getByLabel('Nombre completo').fill('Cajero verificado');
-  await dialog.getByLabel('Motivo del cambio').fill('Cambio sintético de nombre');
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('Cajero verificado', { exact: true })).toBeVisible();
@@ -55,13 +53,12 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await expect(page.getByText('T82E · Activo', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '+ Agregar bodega' }).click();
   await dialog.getByLabel('Nombre', { exact: true }).fill('Bodega E2E');
-  await dialog.getByLabel('Motivo del cambio').fill('Bodega sintética de verificación');
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('Bodega E2E', { exact: true })).toBeVisible();
   await page.getByRole('navigation').getByRole('button', { name: 'Auditoría', exact: true }).click();
-  await expect(page.getByText('Bodega sintética de verificación', { exact: true })).toBeVisible();
-  await expect(page.getByText('Cambio sintético de nombre', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cambio de bodega', { exact: true })).toBeVisible();
+  await expect(page.getByText('Edición de usuario', { exact: true })).toBeVisible();
   // AC-017-08: the unconfigured destination can be checked again without creating a backup.
   await page.route('**/api/backups', route => route.fulfill({
     status: 503, json: { code: 'backup_unavailable', message: 'El respaldo local no está configurado.' },

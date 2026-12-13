@@ -12,7 +12,6 @@ export async function seedSeller(page: Page) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Nombre del vendedor').fill('Vendedor de prueba');
   await dialog.getByLabel('Centro', { exact: true }).check(); await dialog.getByLabel('Milán', { exact: true }).check();
-  await dialog.getByLabel('Motivo del cambio').fill('Vendedor sintético de regresión');
   await dialog.getByRole('button', { name: 'Crear vendedor', exact: true }).click(); await expect(dialog).not.toBeVisible();
 }
 
@@ -25,7 +24,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   await page.getByRole('button', { name: 'Entrar a Nativos', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Hola, Equipo' })).toBeVisible();
   await adminNavigation(page, 'Vendedores'); await page.getByRole('button', { name: '+ Nuevo vendedor', exact: true }).click();
   let dialog = page.getByRole('dialog'); await dialog.getByLabel('Nombre del vendedor').fill('Ana de ventas E2E');
-  await dialog.getByLabel('Milán', { exact: true }).check(); await dialog.getByLabel('Motivo del cambio').fill('Prueba de vendedores bajo una cuenta');
+  await dialog.getByLabel('Milán', { exact: true }).check(); 
   await dialog.getByRole('button', { name: 'Crear vendedor', exact: true }).click(); await expect(dialog).not.toBeVisible();
   await page.getByLabel('Buscar producto', { exact: true }).fill('Batido de prueba');
   await mkdir('test-results/sellers', { recursive: true });
@@ -42,7 +41,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Configurar comisión de Batido de prueba', exact: true }).click();
-  await dialog.getByLabel('Comisión por unidad (COP)').fill('1000'); await dialog.getByLabel('Motivo del cambio').fill('Comisión sintética por unidad');
+  await dialog.getByLabel('Comisión por unidad (COP)').fill('1000'); 
   await dialog.getByRole('button', { name: 'Guardar comisión', exact: true }).click(); await expect(dialog).not.toBeVisible();
   const sellers = await page.evaluate(async () => (await (await fetch('/api/sellers?branchId=milan')).json()).items as { id: string; name: string }[]);
   const ana = sellers.find(s => s.name === 'Ana de ventas E2E')!.id, other = sellers.find(s => s.name === 'Vendedor de prueba')!.id;
@@ -116,7 +115,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   const sales = await page.evaluate(async id => (await (await fetch(`/api/reports/sales?branchId=milan&sellerId=${id}`)).json()).items as { commissionAmount: string; sellerName: string }[], ana);
   expect(sales).toHaveLength(1); expect(sales[0]!.commissionAmount).toBe('900');
   await adminNavigation(page, 'Vendedores'); await page.getByRole('button', { name: 'Editar vendedor Ana de ventas E2E', exact: true }).click();
-  dialog = page.getByRole('dialog'); await dialog.getByLabel('Vendedor activo').uncheck(); await dialog.getByLabel('Motivo del cambio').fill('Fin de prueba sintética');
+  dialog = page.getByRole('dialog'); await dialog.getByLabel('Vendedor activo').uncheck(); 
   await dialog.getByRole('button', { name: 'Guardar vendedor' }).click(); await expect(dialog).not.toBeVisible();
   } finally { await context.close(); }
 }

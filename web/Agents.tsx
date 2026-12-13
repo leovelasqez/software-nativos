@@ -100,7 +100,7 @@ export function Agents({ me }: { me: Me }) {
           </label>)}
           <small>El catálogo se comparte entre sucursales. Los cambios de precio requieren acceso a todas. Para migrar recetas, habilita también la importación de productos.</small>
         </fieldset>
-        <Reason />
+        <Reason auto={editing ? 'Cambio de permisos del asistente' : 'Nueva conexión de asistente'} />
       </SaveForm>
     </Dialog>}
     {change && <Dialog title={change.kind === 'rotate' ? 'Renovar credencial' : 'Revocar acceso'} onClose={() => setChange(null)}><SaveForm label={change.kind === 'rotate' ? 'Confirmar renovación' : 'Confirmar revocación'} onSave={async data => {
@@ -108,7 +108,7 @@ export function Agents({ me }: { me: Me }) {
       const result = await api<{ token?: string }>(`/agents/${agent.id}${kind === 'rotate' ? '/rotate' : ''}`, kind === 'rotate' ? 'POST' : 'PATCH', { reason: String(data.get('reason')), ...(kind === 'revoke' ? { active: false } : {}) });
       setChange(null); if (result.token) { setCredential({ name: agent.name, token: result.token }); setNotice(''); } else setNotice(`Acceso revocado para ${agent.name}.`);
       await load();
-    }}><p>{change.kind === 'rotate' ? `La credencial anterior de ${change.agent.name} dejará de funcionar. Actualiza después la configuración privada de ese asistente.` : `${change.agent.name} dejará de tener acceso a Nativos.`}</p><Reason /></SaveForm></Dialog>}
+    }}><p>{change.kind === 'rotate' ? `La credencial anterior de ${change.agent.name} dejará de funcionar. Actualiza después la configuración privada de ese asistente.` : `${change.agent.name} dejará de tener acceso a Nativos.`}</p><Reason auto={change.kind === 'rotate' ? 'Renovación de credencial' : 'Revocación de acceso'} /></SaveForm></Dialog>}
     {credential && <Dialog title="Guarda tu credencial" onClose={() => setCredential(null)}><p>Conexión: <strong>{credential.name}</strong>. Al cerrar esta ventana no podrás consultar esta credencial de nuevo; podrás renovarla.</p><label>Credencial nueva<input type="password" readOnly value={credential.token} autoComplete="off" onFocus={e => e.currentTarget.select()} /></label><div className="form-footer"><button className="secondary" onClick={() => void copyToken()}>Copiar credencial</button><button className="primary" onClick={() => setCredential(null)}>Ya la guardé</button></div></Dialog>}
   </>;
 }

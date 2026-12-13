@@ -51,7 +51,11 @@ function MoneyField({ label, name, initial, required }: { label: string; name: s
   const [value, setValue] = useState(() => copFieldValue(initial));
   return <label>{label}<input name={name} value={value} onChange={e => setValue(formatCopInput(e.currentTarget.value))} inputMode="decimal" data-money="" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)(,[0-9]{1,2})?" required={required} title="Importe en pesos: escribe 50000 y se mostrará 50.000." autoComplete="off" /></label>;
 }
-export function Reason() { return <label>Motivo del cambio<textarea name="reason" minLength={3} maxLength={500} required placeholder="Describe por qué realizas este cambio" rows={2} /></label>; }
+/** Motivo del cambio. Con `auto` no se pregunta: se envía ese texto fijo para que la auditoría y el servidor lo sigan recibiendo. */
+export function Reason({ auto }: { auto?: string } = {}) {
+  if (auto) return <input type="hidden" name="reason" value={auto} />;
+  return <label>Motivo del cambio<textarea name="reason" minLength={3} maxLength={500} required placeholder="Describe por qué realizas este cambio" rows={2} /></label>;
+}
 export function Heading({ eyebrow, title, children, action }: { eyebrow: string; title: string; children: ReactNode; action?: ReactNode }) {
   return <div className="heading"><div><span className="eyebrow">{eyebrow}</span><h1 tabIndex={-1}>{title}</h1><p>{children}</p></div>{action}</div>;
 }

@@ -12,16 +12,13 @@ export async function exerciseInventoryOperations(page: Page) {
   await dialog.getByLabel('Destino').selectOption({ label: 'Centro · Bodega E2E' });
   await dialog.getByLabel('Artículo 1').selectOption({ label: 'Leche de prueba (ml)' });
   await dialog.getByLabel('Cantidad').fill('100');
-  await dialog.getByLabel('Motivo del cambio').fill('Traslado sintético para verificación');
   await dialog.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: 'Gestionar', exact: true }).click();
-  await dialog.getByLabel('Motivo del cambio').fill('Despacho sintético para verificación');
   await dialog.getByRole('button', { name: 'Despachar traslado', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: 'Gestionar', exact: true }).click();
   await dialog.getByLabel('Recibir ahora').fill('40');
-  await dialog.getByLabel('Motivo del cambio').fill('Recepción parcial sintética');
   await dialog.getByRole('button', { name: 'Registrar recepción', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   if (!await nav.isVisible()) await page.getByRole('button', { name: 'Mostrar navegación' }).click();
