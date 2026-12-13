@@ -51,8 +51,8 @@ const navGroups: { label: string; pages: Page[] }[] = [
 ];
 // UX-1312-03: el selector de sucursal solo aparece donde cambia lo que se ve. Catálogo, recetas, fidelización,
 // Historial Alegra (tiene su filtro Sede), Auditoría (su propio filtro) y la configuración del dueño son de todo el negocio.
-// Cajero con permisos de compras o inventario (Leo, 13-12-2026): solo ve las pantallas de esas tareas, sin Resumen ni Informes.
-const cashierPages: Partial<Record<Page, Action[]>> = { inventory: ['inventory.manage', 'purchase.write'], purchases: ['purchase.write'], transfers: ['inventory.manage'], counts: ['inventory.manage'] };
+// Cajero con permisos de compras o inventario (Leo, 13-12-2026): solo ve las pantallas de esas tareas e Informes (13-12), sin Resumen.
+const cashierPages: Partial<Record<Page, Action[]>> = { inventory: ['inventory.manage', 'purchase.write'], reports: ['inventory.manage', 'purchase.write'], purchases: ['purchase.write'], transfers: ['inventory.manage'], counts: ['inventory.manage'] };
 const pageAllowed = (me: Me, page: Page) => me.user.role !== 'cashier' || (cashierPages[page] ?? []).some(a => me.user.actions.includes(a));
 const firstPage = (me: Me): Page => pageAllowed(me, 'summary') ? 'summary' : (Object.keys(cashierPages) as Page[]).find(p => pageAllowed(me, p)) ?? 'summary';
 const branchScoped = new Set<Page>(['summary', 'branches', 'inventory', 'purchases', 'transfers', 'counts', 'customers', 'reports']);
