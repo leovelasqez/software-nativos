@@ -60,6 +60,12 @@ export function requireAccess(actor: Actor, branchId: string, action: Action = '
   if (!authorize({ principal: principal(actor.user), action, branchId,
     deviceId: actor.deviceId, mode: 'online' }).allowed) throw new ApiError(403, 'forbidden', 'No tienes permiso para esta operación.');
 }
+/** Anular compras y revertir inventario inicial: solo Gerente o Dueño, aunque el cajero tenga el permiso de la
+ * operación (decisión de Leo, 13-12-2026). */
+export function requireSupervisor(actor: Actor) {
+  if (actor.user.kind === 'human' && actor.user.role === 'cashier')
+    throw new ApiError(403, 'supervisor_required', 'Solo un gerente o el dueño puede anular o revertir este registro.');
+}
 export function requireAdmin(actor: Actor) {
   if (actor.user.role !== 'owner' || !actor.user.actions.includes('settings.manage'))
     throw new ApiError(403, 'forbidden', 'Esta administración requiere acceso del dueño.');

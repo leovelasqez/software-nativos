@@ -6,7 +6,7 @@ import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalo
 import { createCatalogPurchase, createSupplier, voidPurchase } from './purchase-operations.ts';
 import type { CatalogPurchase, SupplierInput } from './purchase-operations.ts';
 import type { Actor } from './db.ts';
-import { authenticate, requireAccess, ApiError, notFound } from './security.ts';
+import { authenticate, requireAccess, requireSupervisor, ApiError, notFound } from './security.ts';
 import { routeSchema } from './api-contract.ts';
 import { CatalogError, decimal, formatted, freezeRecipe, toBase, recipeCost } from '../catalog.ts';
 import type { Item, Product, Recipe } from '../catalog.ts';
@@ -193,8 +193,8 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
     await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,unit_cost,reason,entry) VALUES($1,$2,$3,'initial',$4,$5,$6,$7)`, [id, item.id, warehouseId, quantity, b.unitCost, b.reason, JSON.stringify({ quantity: b.quantity, unit: b.unit, conversion: b.conversion })]);
     return (await c.query(movementSelect + ' WHERE id=$1', [id])).rows[0];
   }));
-  app.post('/api/warehouses/:id/reversals', { schema: routeSchema('/api/warehouses/{id}/reversals', 'post') }, req => mutate(req, 'inventory.manage', async c => {
-    const b = req.body as Common & { movementId: string }; const warehouseId = (req.params as Params).id; await warehouse(c, warehouseId, b.branchId);
+  app.post('/api/warehouses/:id/reversals', { schema: routeSchema('/api/warehouses/{id}/reversals', 'post') }, req => mutate(req, 'inventory.manage', async (c, actor) => {
+    requireSupervisor(actor); const b = req.body as Common & { movementId: string }; const warehouseId = (req.params as Params).id; await warehouse(c, warehouseId, b.branchId);
     const old = (await c.query("SELECT * FROM inventory_movements WHERE id=$1 AND warehouse_id=$2 AND kind IN ('initial','import_initial')", [b.movementId, warehouseId])).rows[0]; if (!old) throw notFound();
     if ((await c.query('SELECT 1 FROM inventory_movements WHERE reverses_id=$1', [old.id])).rowCount) throw new ApiError(409, 'already_reversed', 'El movimiento ya fue revertido.');
     const id = randomUUID();
@@ -230,7 +230,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
   });
   app.post('/api/purchases', async req => mutate(req, 'purchase.write', (c, actor) => createCatalogPurchase(c, actor.user.id, req.body as CatalogPurchase)));
   app.post('/api/purchases/:id/void', async req => mutate(req, 'purchase.write', (c, actor) =>
-    voidPurchase(c, actor.user.id, { ...(req.body as Common), purchaseId: (req.params as Params).id })));
+    (requireSupervisor(actor), voidPurchase(c, actor.user.id, { ...(req.body as Common), purchaseId: (req.params as Params).id }))));
   app.get('/api/transfers', async req => {
     const { q, limit, after } = await read(req, 'inventory.manage');
     const rows = (await pool.query(`SELECT t.id,t.source_warehouse_id AS "sourceWarehouseId",t.target_warehouse_id AS "targetWarehouseId",t.data,t.created_at AS "createdAt",

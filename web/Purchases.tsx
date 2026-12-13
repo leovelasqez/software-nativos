@@ -29,6 +29,8 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   const [voiding, setVoiding] = useState<Purchase | null>(null); const [offerCopy, setOfferCopy] = useState<Purchase | null>(null); const [copyFrom, setCopyFrom] = useState<Purchase | null>(null);
   const refreshId = useRef(0);
   const canWrite = me.user.actions.includes('purchase.write');
+  // Anular compras queda para Gerente y Dueño (Leo, 13-12-2026); el cajero solo registra.
+  const canVoid = canWrite && me.user.role !== 'cashier';
   async function refresh() {
     const generation = ++refreshId.current;
     try {
@@ -63,7 +65,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
             })}
             {expenses.map((expense, index) => <p key={index}>{expense.concept} · {expense.category} · {money(expense.lineTotal, 2)}</p>)}
             {/* UX-1312-08: anular es una corrección poco frecuente; vive en el detalle de la compra y no compite con el total. */}
-            {canWrite && !p.voided && <div className="row-actions purchase-detail-actions"><button className="text-button quiet-action" onClick={() => setVoiding(p)}><Icon name="warning"/>Anular compra</button></div>}
+            {canVoid && !p.voided && <div className="row-actions purchase-detail-actions"><button className="text-button quiet-action" onClick={() => setVoiding(p)}><Icon name="warning"/>Anular compra</button></div>}
           </details>
           {p.voided && <p className="muted">Anulada el {date(p.voided.voidedAt)} por {p.voided.actorName}: {p.voided.reason}</p>}
           {canWrite && p.voided && !expenses.length && p.lines.length > 0 && <div className="row-actions"><button className="secondary" onClick={() => { setCopyFrom(p); setDialog('purchase'); }}>Registrar corregida</button></div>}

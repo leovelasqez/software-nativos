@@ -7,6 +7,7 @@ import { api, roles } from './api.ts';
 import type { Me } from './api.ts';
 import { Logo, ThemeToggle, SaveForm, Notice, usePageStart } from './components.tsx';
 import { adminAvailable } from './format.ts';
+import type { Action } from '../src/contracts.ts';
 import { Dashboard } from './Dashboard.tsx';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
@@ -50,6 +51,10 @@ const navGroups: { label: string; pages: Page[] }[] = [
 ];
 // UX-1312-03: el selector de sucursal solo aparece donde cambia lo que se ve. Catálogo, recetas, fidelización,
 // Historial Alegra (tiene su filtro Sede), Auditoría (su propio filtro) y la configuración del dueño son de todo el negocio.
+// Cajero con permisos de compras o inventario (Leo, 13-12-2026): solo ve las pantallas de esas tareas, sin Resumen ni Informes.
+const cashierPages: Partial<Record<Page, Action[]>> = { inventory: ['inventory.manage', 'purchase.write'], purchases: ['purchase.write'], transfers: ['inventory.manage'], counts: ['inventory.manage'] };
+const pageAllowed = (me: Me, page: Page) => me.user.role !== 'cashier' || (cashierPages[page] ?? []).some(a => me.user.actions.includes(a));
+const firstPage = (me: Me): Page => pageAllowed(me, 'summary') ? 'summary' : (Object.keys(cashierPages) as Page[]).find(p => pageAllowed(me, p)) ?? 'summary';
 const branchScoped = new Set<Page>(['summary', 'branches', 'inventory', 'purchases', 'transfers', 'counts', 'customers', 'reports']);
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
 const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'customers', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'sellers', users: 'userAdmin', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'agents' };
@@ -72,7 +77,8 @@ function App() {
   const [me, setMe] = useState<Me | null>(null); const [setup, setSetup] = useState(false);
   const [setupTokenRequired, setSetupTokenRequired] = useState(false);
   const [ready, setReady] = useState(false); const [error, setError] = useState('');
-  const [page, setPage] = useState<Page>(()=>linkedNotification()?'notifications':'summary'); const [branchId, setBranchId] = useState(''); const [menuOpen, setMenuOpen] = useState(false);
+  const [pageState, setPage] = useState<Page>(()=>linkedNotification()?'notifications':'summary');
+  const page = me && !pageAllowed(me, pageState) ? firstPage(me) : pageState; const [branchId, setBranchId] = useState(''); const [menuOpen, setMenuOpen] = useState(false);
   const [overviewBranch, setOverviewBranch] = useState('all'); const [inventoryWarehouse, setInventoryWarehouse] = useState('');
   const main = usePageStart(page);
   function navigate(next: Page, targetBranch?: string, warehouse = '') { if(next!=='notifications'&&new URLSearchParams(location.search).has('notification'))history.replaceState(null,'','/'); setInventoryWarehouse(next === 'inventory' ? warehouse : ''); if (targetBranch) { setBranchId(targetBranch); setOverviewBranch(targetBranch); } setPage(next); setMenuOpen(false); }
@@ -104,7 +110,7 @@ function App() {
         <label>Usuario<input name="login" minLength={3} maxLength={64} required pattern="[a-zA-Z0-9_.\-]+" autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
         <label>Contraseña<input name="password" type="password" aria-label="Contraseña" aria-describedby={setup ? 'password-help' : undefined} minLength={setup ? 12 : 1} maxLength={128} required autoComplete={setup ? 'new-password' : 'current-password'} />{setup && <small id="password-help">Usa al menos 12 caracteres. Tú eliges tus credenciales.</small>}</label>
       </SaveForm>}<p className="auth-footnote"><a href="/caja">Abrir Caja, incluso sin conexión</a></p></div></main></div>;
-  if (!adminAvailable(me.user.role)) return <div className="auth-shell"><div className="auth-story"><Logo /><div className="story-copy"><span className="eyebrow">NATIVOS · VIDA Y BIENESTAR</span><h1>Tu trabajo está en Caja.</h1><p>Administración es para dueños y administradores.</p></div></div>
+  if (!adminAvailable(me.user)) return <div className="auth-shell"><div className="auth-story"><Logo /><div className="story-copy"><span className="eyebrow">NATIVOS · VIDA Y BIENESTAR</span><h1>Tu trabajo está en Caja.</h1><p>Administración es para dueños y administradores.</p></div></div>
     <main className="auth-main"><div className="auth-theme"><ThemeToggle /></div><div className="auth-card"><span className="eyebrow">ACCESO DE CAJERO</span><h2>Hola, {me.user.name.split(' ')[0]}</h2><p>Tu usuario es de cajero: vende, cobra y maneja tu turno desde Caja.</p>{error && <Notice error>{error}</Notice>}
       <div className="cashier-gate"><a className="primary" href="/caja">Abrir Caja</a>
       <button className="secondary" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}>Cerrar sesión</button></div></div></main></div>;
@@ -112,12 +118,12 @@ function App() {
   const allowAll = (page === 'summary') && me.branches.length > 1;
   const activeBranch = allowAll && (overviewBranch === 'all' || me.branches.some(b => b.id === overviewBranch)) ? overviewBranch : branchId;
   return <div className="app-shell"><a className="skip-link" href="#main">Ir al contenido</a><aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}><div className="sidebar-brand"><Logo /><button className="mobile-menu" aria-label="Mostrar navegación" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'}/></button></div>
-    <nav aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span><button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button><a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a><button aria-current={page === 'reports' ? 'page' : undefined} onClick={() => navigate('reports')}><Icon name="reports"/>Informes</button>
-      {navGroups.map(g => { const shown = pages.filter(p => g.pages.includes(p.id) && (!p.admin || admin)).sort((a, b) => g.pages.indexOf(a.id) - g.pages.indexOf(b.id)); return shown.length > 0 && <Fragment key={g.label}><span className="nav-label nav-group-label">{g.label}</span>{shown.map(p => <button key={p.id} aria-current={page === p.id ? 'page' : undefined} onClick={() => navigate(p.id)}><Icon name={pageIcons[p.id]}/>{p.name}</button>)}</Fragment>; })}
+    <nav aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span>{pageAllowed(me, 'summary') && <button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button>}<a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a>{pageAllowed(me, 'reports') && <button aria-current={page === 'reports' ? 'page' : undefined} onClick={() => navigate('reports')}><Icon name="reports"/>Informes</button>}
+      {navGroups.map(g => { const shown = pages.filter(p => g.pages.includes(p.id) && (!p.admin || admin) && pageAllowed(me, p.id)).sort((a, b) => g.pages.indexOf(a.id) - g.pages.indexOf(b.id)); return shown.length > 0 && <Fragment key={g.label}><span className="nav-label nav-group-label">{g.label}</span>{shown.map(p => <button key={p.id} aria-current={page === p.id ? 'page' : undefined} onClick={() => navigate(p.id)}><Icon name={pageIcons[p.id]}/>{p.name}</button>)}</Fragment>; })}
       </nav>
     <div className="sidebar-account"><span className="avatar">{me.user.name.slice(0, 1).toUpperCase()}</span><div><strong>{me.user.name}</strong><small>{roles[me.user.role]}</small></div><button className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}><Icon name="logout"/></button></div></aside>
     <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pages.find(p => p.id === page)?.name}</span><div className="topbar-actions">{branchScoped.has(page) || me.branches.length < 2 ? <label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label> : <span className="topbar-scope" title="Esta sección no cambia según la sucursal.">Todas las sucursales</span>}<ThemeToggle /></div></header>
-      <nav className="mobile-consultations" aria-label="Consultas rápidas"><button aria-pressed={page === 'summary'} onClick={() => navigate('summary')}><Icon name="reports"/>Ventas</button><button aria-pressed={page === 'inventory'} onClick={() => navigate('inventory')}><Icon name="boxes"/>Inventario</button></nav>
+      {pageAllowed(me, 'summary') && <nav className="mobile-consultations" aria-label="Consultas rápidas"><button aria-pressed={page === 'summary'} onClick={() => navigate('summary')}><Icon name="reports"/>Ventas</button><button aria-pressed={page === 'inventory'} onClick={() => navigate('inventory')}><Icon name="boxes"/>Inventario</button></nav>}
       <main id="main" ref={main} tabIndex={-1} className="content">{error && <Notice error>{error}</Notice>}
         <PageErrorBoundary key={page}><Suspense fallback={<Notice>Cargando sección…</Notice>}>
         {page === 'summary' && <Dashboard key={activeBranch} branchId={activeBranch} branches={me.branches} firstName={me.user.name.split(' ')[0]!} inventory={(id, warehouse) => navigate('inventory', id, warehouse)} />}

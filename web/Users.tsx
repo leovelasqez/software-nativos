@@ -54,6 +54,6 @@ function UserForm({ me, user, onClose, onSaved }: { me: Me; user: User | null; o
       <details className="permissions"><summary>Configurar permisos del perfil</summary><div className="checks">{defaultActions('owner').map(action => {
         const exclusive = role !== 'owner' && (action.startsWith('cost.') || action === 'loyalty.adjust');
         return <label className="check" key={action}><input type="checkbox" checked={actions.includes(action)} disabled={exclusive} onChange={e => setActions(e.target.checked ? [...actions, action] : actions.filter(a => a !== action))} />{labels[action]}</label>;
-      })}</div><p className="small">Administrar usuarios y sucursales requiere rol Dueño y permiso de configuración. Las funciones comerciales se habilitarán al completar sus módulos.</p></details><Reason />
+      })}</div><p className="small">Administrar usuarios y sucursales requiere rol Dueño y permiso de configuración. Un cajero con «Registrar compras» o «Administrar inventario» entra a Administración solo a Inventario, Compras, Traslados y Conteos; anular compras y revertir inventario inicial quedan para Gerente y Dueño.</p></details><Reason />
     </SaveForm></Dialog>;
 }

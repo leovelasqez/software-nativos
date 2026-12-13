@@ -74,10 +74,14 @@ test('UAT-0912-06 (propiedad): el aviso de puntos pendientes solo nombra cantida
   assert.equal(pendingPointsText(0, 1, 10), 'Pendiente de sincronizar: 10 puntos a restituir y 1 punto a revertir.');
 });
 
-test('UAT-0912-07: el cajero solo usa Caja; los demás roles conservan Administración', async () => {
+test('UAT-0912-07 / UAT-1312-01: el cajero usa Caja salvo que tenga permiso de compras o inventario; los demás roles conservan Administración', async () => {
   const { adminAvailable } = await import('../web/format.ts');
-  assert.equal(adminAvailable('cashier'), false);
-  for (const role of ['owner', 'manager']) assert.equal(adminAvailable(role), true);
+  const { defaultActions } = await import('../src/permissions.ts');
+  assert.equal(adminAvailable({ role: 'cashier', actions: defaultActions('cashier') }), false);
+  assert.equal(adminAvailable({ role: 'cashier' }), false);
+  for (const extra of ['purchase.write', 'inventory.manage']) assert.equal(adminAvailable({ role: 'cashier', actions: [...defaultActions('cashier'), extra] }), true);
+  assert.equal(adminAvailable({ role: 'cashier', actions: [...defaultActions('cashier'), 'purchase.read'] }), false);
+  for (const role of ['owner', 'manager'] as const) assert.equal(adminAvailable({ role, actions: defaultActions(role) }), true);
 });
 
 // 10-12-2026: un gasto de $100.000 quedó como $1.000.000 en Caja Centro porque el campo

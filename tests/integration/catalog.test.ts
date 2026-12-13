@@ -189,6 +189,22 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       assert.deepEqual(moves, ['10000.000000', '-10000.000000']);
       await assert.rejects(db.pool.query('DELETE FROM purchase_voids'), /history_is_append_only/);
     });
+    await t.test('UAT-1312-01: el cajero con permisos registra compras e inventario, pero no anula compras ni revierte inventario inicial', async () => {
+      const actions = ['data.read', 'order.write', 'sale.charge', 'shift.open', 'shift.close', 'purchase.read', 'purchase.write', 'inventory.manage'];
+      assert.equal((await req('POST', '/api/users', { name: 'Prueba cajero compras', login: 'catalog-cashier-ops', password, role: 'cashier', branchIds: ['centro'], actions, reason: 'Cajero que registra compras' })).statusCode, 201);
+      const stockkeeper = `nativos_session=${(await req('POST', '/api/login', { login: 'catalog-cashier-ops', password }, '')).cookies[0]!.value}`;
+      const stock = async () => (await req('GET', `/api/warehouses/${warehouse}/stock?branchId=centro`, undefined, manager)).json().items.find((i: { itemId: string }) => i.itemId === rawId).quantity;
+      const before = await stock(); const supplier = (await req('GET', '/api/suppliers?branchId=centro', undefined, stockkeeper)).json().items[0].id;
+      const bought = await req('POST', '/api/purchases', { ...common(), supplierId: supplier, warehouseId: warehouse, purchasedOn: '2026-09-17', paymentMethod: 'efectivo', paidAmount: '5',
+        lines: [{ itemId: rawId, quantity: '1', unit: 'kg', conversion: null, unitPrice: '5' }] }, stockkeeper);
+      assert.equal(bought.statusCode, 200, bought.body);
+      const denied = await req('POST', `/api/purchases/${bought.json().id}/void`, { ...common(), reason: 'El cajero intenta anular' }, stockkeeper);
+      assert.equal(denied.statusCode, 403); assert.equal(denied.json().code, 'supervisor_required');
+      const reversal = await req('POST', `/api/warehouses/${warehouse}/reversals`, { ...common(), movementId: moveId }, stockkeeper);
+      assert.equal(reversal.statusCode, 403); assert.equal(reversal.json().code, 'supervisor_required');
+      assert.equal((await req('POST', `/api/purchases/${bought.json().id}/void`, { ...common(), reason: 'Prueba: el gerente anula' }, manager)).statusCode, 200);
+      assert.equal(await stock(), before);
+    });
     await t.test('AC-003-10: despacho y recepción parcial no duplican ni exceden el traslado', async () => {
       const target = randomUUID(); await db.pool.query('INSERT INTO warehouses(id,branch_id,name,is_default) VALUES($1,$2,$3,false)', [target, 'centro', 'Bodega sintética destino']);
       const body = { ...common(), sourceWarehouseId: warehouse, targetWarehouseId: target, lines: [{ itemId: rawId, quantity: '1', unit: 'kg', conversion: null }] };
