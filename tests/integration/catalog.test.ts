@@ -244,6 +244,12 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       const kinds = new Set((history.json().items as { kind: string }[]).map(m => m.kind));
       for (const kind of ['purchase', 'internal_consumption']) assert.ok(kinds.has(kind), kind);
       assert.deepEqual((history.json().items as { kind: string; entry: unknown }[]).find(m => m.kind === 'internal_consumption')!.entry, null);
+      // UX-1312-14: el detalle de un artículo en Inventario pide solo sus movimientos (?itemId=).
+      const own = await req('GET', `/api/warehouses/${warehouse}/movements?branchId=centro&order=recent&limit=100&itemId=${rawId}`, undefined, manager);
+      assert.equal(own.statusCode, 200, own.body);
+      const ownItems = own.json().items as { itemId: string }[];
+      assert.ok(ownItems.length > 0); assert.ok(ownItems.every(m => m.itemId === rawId));
+      assert.deepEqual(ownItems.map(m => m.itemId), (history.json().items as { itemId: string }[]).filter(m => m.itemId === rawId).map(m => m.itemId));
     });
     await t.test('AC-003-09/10/11, NAT-UAT-02 (propiedad): compra, traslado, conteo y consumo de terminados concilian existencias', async () => {
       const supplier = await req('POST', '/api/suppliers', { ...common(), name: 'Proveedor terminados', document: '', contact: '' }, manager);
