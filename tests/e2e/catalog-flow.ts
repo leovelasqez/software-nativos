@@ -16,7 +16,7 @@ export async function exerciseCatalog(page: Page) {
   const dialog = page.getByRole('dialog');
   const findRecipe = async () => {
     await page.getByRole('searchbox', { name: 'Buscar receta' }).fill('E2E-BATIDO');
-    await page.getByRole('button', { name: 'Ver recetas de Batido de prueba · 12 onzas', exact: true }).click();
+    await page.getByRole('button', { name: 'Ver receta de Batido de prueba · 12 onzas', exact: true }).click();
   };
   const reason = async () => dialog.getByLabel('Motivo del cambio').fill('Verificación sintética del incremento 2');
   const save = async (name: string) => { await dialog.getByRole('button', { name, exact: true }).click(); await expect(dialog).not.toBeVisible(); };
@@ -33,8 +33,11 @@ export async function exerciseCatalog(page: Page) {
   await expect(page.getByLabel('Sucursal', { exact: true })).toHaveCount(0);
   await nav('Inventario'); await page.getByLabel('Sucursal', { exact: true }).selectOption('centro'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
   await dialog.getByLabel('Nombre del artículo').fill('Leche de prueba'); await dialog.getByLabel('Referencia').fill('E2E-LECHE'); await dialog.getByLabel('Unidad base', { exact: true }).selectOption('ml'); await reason(); await save('Guardar registro');
-  await page.getByRole('button', { name: 'Registrar inicial · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Cantidad inicial').fill('2'); await dialog.getByLabel('Unidad de entrada').fill('l'); await dialog.getByLabel('Costo por ml (COP, opcional)').fill('3'); await reason(); await save('Guardar registro');
+  // UX-1312-14: las acciones viven en el detalle del artículo (se abre tocando la fila).
+  const openItem = () => page.getByRole('list', { name: /^Artículos/ }).getByRole('button', { name: /^Leche de prueba/ }).click();
+  await openItem(); await page.getByRole('button', { name: 'Registrar inicial · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Cantidad inicial').fill('2'); await dialog.getByLabel('Unidad de entrada').fill('l'); await dialog.getByLabel('Costo por ml (COP, opcional)').fill('3'); await reason(); await save('Guardar registro');
   await expect(page.getByText('2.000 ml', { exact: true })).toBeVisible();
+  await openItem(); await expect(dialog.getByText('Movimientos de este artículo')).toBeVisible(); await expect(dialog.getByRole('heading', { name: 'Inventario inicial', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mínimo · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Mínimo en unidad base').fill('2500'); await reason(); await save('Guardar registro');
   await expect(page.getByText('En mínimo o por debajo', { exact: true })).toBeVisible();
   await nav('Recetas'); await findRecipe(); await page.getByRole('button', { name: 'Nueva receta de Batido de prueba · 12 onzas', exact: true }).click();
@@ -50,11 +53,11 @@ export async function exerciseCatalog(page: Page) {
       const search = page.getByRole('searchbox', { name: 'Buscar receta' });
       await search.fill('');
       await search.fill(query);
-      await page.getByRole('button', { name: 'Ver recetas de Batido de prueba · 12 onzas', exact: true }).click();
+      await page.getByRole('button', { name: 'Ver receta de Batido de prueba · 12 onzas', exact: true }).click();
       const version = page.getByRole('article').filter({ hasText: 'VERSIÓN 2 · ACTIVA VIGENTE' });
-      await version.getByText('Ver ingredientes e instrucciones', { exact: true }).click();
-      await expect(version.getByText(/^Leche de prueba:/)).toHaveText('Leche de prueba: 100 ml');
-      await expect(version.getByText(/^Leche de prueba:/)).toBeVisible();
+      // Los ingredientes de la versión activa se ven sin abrir nada más.
+      const line = version.getByRole('row', { name: /Leche de prueba/ });
+      await expect(line).toBeVisible(); await expect(line.getByRole('cell')).toHaveText('100 ml');
     }), { ...propertyOptions(3), examples: [['E2E-BATIDO', 320], ['12 onzas', 1440]] });
   await nav('Productos'); await expect(page.getByText(/Requiere receta activa/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Editar Batido de prueba', exact: true }).click(); await dialog.getByLabel('Precio final (COP)').fill('13000'); await reason(); await save('Guardar producto'); await expect(page.getByRole('article').filter({ hasText: 'Batido de prueba' })).toContainText('13.000');
@@ -95,7 +98,7 @@ export async function exerciseCatalog(page: Page) {
   const report = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(report.violations.map(v => v.id)).toEqual([]);
   await page.screenshot({ path: 'test-results/unified-web/regression/regression/mobile-product-form.png', fullPage: true }); await page.keyboard.press('Escape');
   await nav('Recetas'); await findRecipe();
-  await page.getByRole('button', { name: 'Crear versión desde v2', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar receta', exact: true }).click();
   await expect(dialog.getByLabel('Nombre de receta')).toBeFocused();
   const recipeReport = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(recipeReport.violations.map(v => v.id)).toEqual([]);
   await page.screenshot({ path: 'test-results/unified-web/regression/regression/mobile-recipe-form.png', fullPage: true });

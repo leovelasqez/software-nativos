@@ -20,7 +20,7 @@ const Audit = lazy(() => import('./Audit.tsx').then(m => ({ default: m.Audit }))
 const Customers = lazy(() => import('./Customers.tsx').then(m => ({ default: m.Customers })));
 const Catalog = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Catalog })));
 const Recipes = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Recipes })));
-const Inventory = lazy(() => import('./Catalog.tsx').then(m => ({ default: m.Inventory })));
+const Inventory = lazy(() => import('./Inventory.tsx').then(m => ({ default: m.Inventory })));
 const Purchases = lazy(() => import('./Purchases.tsx').then(m => ({ default: m.Purchases })));
 const Counts = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Counts })));
 const Transfers = lazy(() => import('./InventoryOperations.tsx').then(m => ({ default: m.Transfers })));
@@ -131,7 +131,7 @@ function App() {
         {page === 'customers' && <Customers key={branchId} branchId={branchId} />}
         {page === 'products' && <Catalog key={branchId} me={me} branchId={branchId} />}
         {page === 'recipes' && <Recipes key={branchId} me={me} branchId={branchId} />}
-        {page === 'inventory' && <Inventory key={`${branchId}:${inventoryWarehouse}`} me={me} branchId={branchId} initialWarehouse={inventoryWarehouse} />}
+        {page === 'inventory' && <Inventory key={`${branchId}:${inventoryWarehouse}`} me={me} branchId={branchId} initialWarehouse={inventoryWarehouse} goCounts={pageAllowed(me, 'counts') ? () => navigate('counts') : undefined} />}
         {page === 'purchases' && <Purchases key={branchId} me={me} branchId={branchId} />}
         {page === 'transfers' && <Transfers key={branchId} me={me} branchId={branchId} />}
         {page === 'counts' && <Counts key={branchId} me={me} branchId={branchId} />}
