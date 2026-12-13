@@ -13,28 +13,59 @@ import { matchesSearch } from './pos-ui.ts';
 const stockStatus = (s: { quantity: string; minimum: string; low: boolean }) => Number(s.quantity) < 0 ? 'Saldo negativo' : s.low ? 'En mínimo o por debajo' : Number(s.minimum) === 0 ? 'Sin mínimo configurado' : 'Sobre el mínimo';
 
 const quantityText = (n: string) => { const [whole, fraction = ''] = n.split('.'); const trimmed = fraction.replace(/0+$/, ''); return whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (trimmed ? ',' + trimmed : ''); };
+type ArchivedProduct = { id: string; name: string; reference: string; version: number; archivedAt: string };
+type TypeFilter = 'all' | 'prepared' | 'finished';
+const typeNames = { prepared: 'Preparado', finished: 'Terminado' } as const;
+const typeHelp = { prepared: 'Se prepara al vender: descuenta los insumos de su receta.', finished: 'Se vende tal cual: tiene existencias propias en Inventario.' } as const;
+const byName = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
+// Agrupa por categoría (orden alfabético) para que 300+ productos se recorran como un menú y no como una sola lista.
+export function groupByCategory(products: Product[]) {
+  const groups = new Map<string, Product[]>();
+  for (const p of [...products].sort((a, b) => byName(a.category, b.category) || byName(a.name, b.name) || byName(a.presentation, b.presentation))) {
+    const list = groups.get(p.category); if (list) list.push(p); else groups.set(p.category, [p]);
+  }
+  return [...groups];
+}
 export function Catalog({ me, branchId }: { me: Me; branchId: string }) {
   const [importOpen, setImportOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]); const [error, setError] = useState(''); const [loaded, setLoaded] = useState(false);
-  const [archived, setArchived] = useState<{ id: string; name: string; reference: string; version: number; archivedAt: string }[]>([]);
-  const [edit, setEdit] = useState<Product | 'new' | null>(null); const [search, setSearch] = useState('');
-  const send = useBranchOperation(branchId);
+  const [archived, setArchived] = useState<ArchivedProduct[]>([]);
+  const [edit, setEdit] = useState<Product | 'new' | null>(null); const [archiving, setArchiving] = useState<Product | null>(null);
+  const [search, setSearch] = useState(''); const [category, setCategory] = useState(''); const [type, setType] = useState<TypeFilter>('all');
+  const send = useBranchOperation(branchId); const canEdit = me.user.actions.includes('product.create');
   const [onlyBlocked, setOnlyBlocked] = useState(false); const blocked = products.filter(p => !p.sellable).length;
-  const shownProducts = products.filter(p => matchesSearch(`${p.name} ${p.reference} ${p.category}`, search) && (!onlyBlocked || !p.sellable));
-  async function loadProducts() { const [active, inactive] = await Promise.all([allPages<Product>(`/products?branchId=${branchId}`), allPages<{ id: string; name: string; reference: string; version: number; archivedAt: string }>(`/products/archived?branchId=${branchId}`)]); setProducts(active); setArchived(inactive); setLoaded(true); setError(''); }
+  const categories = groupByCategory(products).map(([name, list]) => ({ name, count: list.length }));
+  const shownProducts = products.filter(p => matchesSearch(`${p.name} ${p.reference} ${p.category} ${p.presentation}`, search) && (!category || p.category === category) && (type === 'all' || p.type === type) && (!onlyBlocked || !p.sellable));
+  const filtered = Boolean(search.trim() || category || type !== 'all' || onlyBlocked);
+  const clearFilters = () => { setSearch(''); setCategory(''); setType('all'); setOnlyBlocked(false); };
+  async function loadProducts() { const [active, inactive] = await Promise.all([allPages<Product>(`/products?branchId=${branchId}`), allPages<ArchivedProduct>(`/products/archived?branchId=${branchId}`)]); setProducts(active); setArchived(inactive); setLoaded(true); setError(''); }
   async function refresh() { try { await loadProducts(); } catch (e) { setError((e as Error).message); } }
+  async function restore(p: ArchivedProduct) { try { await send(`/products/${p.id}/restore`, { expectedVersion: p.version, reason: 'Restaurado desde catálogo' }); await refresh(); } catch (e) { setError((e as Error).message); } }
   useEffect(() => { void refresh(); }, [branchId]);
-  return <><Heading eyebrow="CATÁLOGO COMPARTIDO" title="Productos" action={me.user.actions.includes('product.create') && <div className="catalog-actions"><button className="secondary" onClick={() => setImportOpen(true)}>Importar Excel</button><button className="primary" onClick={() => setEdit('new')}>+ Nuevo producto</button></div>}>Productos y presentaciones para Milán y Centro.</Heading>
-    {importOpen && <CatalogImport key={branchId} branchId={branchId} close={() => setImportOpen(false)} saved={loadProducts} />}{error && <Notice error>{error}</Notice>}<section className="panel"><div className="panel-toolbar"><label className="search">Buscar producto<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre o referencia" /></label><span className="muted">{search.trim() || onlyBlocked ? `${shownProducts.length} de ${products.length}` : products.length} {products.length === 1 ? 'producto' : 'productos'}</span></div>
-      {blocked > 0 && <div className="notice warning-notice" role="status"><Icon name="warning"/> {blocked === 1 ? '1 producto preparado no se puede vender en Caja porque no tiene receta activa.' : `${blocked} productos preparados no se pueden vender en Caja porque no tienen receta activa.`} <button type="button" className="text-button" aria-pressed={onlyBlocked} onClick={() => setOnlyBlocked(!onlyBlocked)}>{onlyBlocked ? 'Ver todos' : 'Ver solo esos'}</button></div>}
+  useEffect(() => { if (category && loaded && !products.some(p => p.category === category)) setCategory(''); }, [products, category, loaded]);
+  return <><Heading eyebrow="CATÁLOGO COMPARTIDO" title="Productos" action={canEdit && <div className="catalog-actions"><button className="secondary" onClick={() => setImportOpen(true)}>Importar Excel</button><button className="primary" onClick={() => setEdit('new')}>+ Nuevo producto</button></div>}>Lo que se vende en Caja en Milán y Centro, con su precio final.</Heading>
+    {importOpen && <CatalogImport key={branchId} branchId={branchId} close={() => setImportOpen(false)} saved={loadProducts} />}{error && <Notice error>{error}</Notice>}
+    <section className="panel product-catalog"><div className="panel-toolbar product-catalog-toolbar">
+      <label className="search">Buscar producto<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre, referencia o presentación" /></label>
+      <label>Categoría<select aria-label="Categoría" value={category} onChange={e => setCategory(e.target.value)}><option value="">Todas ({products.length})</option>{categories.map(c => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}</select></label>
+      <label>Tipo<select aria-label="Tipo" value={type} onChange={e => setType(e.target.value as TypeFilter)}><option value="all">Todos</option><option value="prepared">Preparados (con receta)</option><option value="finished">Terminados (con existencias)</option></select></label>
+      <p className="muted product-catalog-count" role="status">{filtered ? `${shownProducts.length} de ${products.length}` : products.length} {products.length === 1 ? 'producto' : 'productos'}{!filtered && categories.length > 1 && ` · ${categories.length} categorías`}{filtered && <> · <button type="button" className="text-button" onClick={clearFilters}>Quitar filtros</button></>}</p></div>
+      {blocked > 0 && <div className="notice warning-notice" role="status"><Icon name="warning"/> {blocked === 1 ? '1 producto preparado no se puede vender en Caja porque no tiene receta activa.' : `${blocked} productos preparados no se pueden vender en Caja porque no tienen receta activa.`} Créala en Recetas. <button type="button" className="text-button" aria-pressed={onlyBlocked} onClick={() => setOnlyBlocked(!onlyBlocked)}>{onlyBlocked ? 'Ver todos' : 'Ver solo esos'}</button></div>}
       {!loaded && !error && <Notice>Cargando catálogo…</Notice>}{loaded && !products.length && <p className="empty">Crea el primer producto para comenzar.</p>}
-      {loaded && products.length > 0 && !shownProducts.length && <p className="empty">Ningún producto coincide con «{search.trim()}». Revisa el nombre o la referencia.</p>}
-      {shownProducts.map(p => <article className="catalog-row product-catalog-row" key={p.id}>
-        <div className="product-catalog-info"><span className="eyebrow">{p.type === 'finished' ? 'PRODUCTO TERMINADO' : 'PRODUCTO PREPARADO'}</span><h2>{p.name}</h2><p>{p.reference} · {p.presentation} · {p.category}</p><p>{p.tax ? `${p.tax.label} · ${p.tax.exempt ? 'Exento' : p.tax.rate + '%'}` : 'Sin impuesto asignado'}</p></div>
-        <div className="product-catalog-price"><strong>{money(p.price, 2)}</strong>{p.sellable ? <p className="status-text">Habilitado · v{p.version}</p> : <p className="status-text"><span className="badge danger" title="La Caja no lo puede vender hasta que tenga una receta activa en Recetas.">No se vende · Requiere receta activa · v{p.version}</span></p>}</div>
-        {me.user.actions.includes('product.create') && <div className="product-catalog-actions"><button className="secondary" aria-label={`Editar ${p.name}`} onClick={() => setEdit(p)}>Editar</button><button className="text-button quiet-action" aria-label={`Archivar ${p.name}`} title="Lo quita del catálogo y de la Caja; se puede restaurar" onClick={() => void send(`/products/${p.id}/archive`, { expectedVersion: p.version, reason: 'Archivado desde catálogo' }).then(refresh)}><Icon name="warning"/>Archivar</button></div>}
-      </article>)}
-    </section>{archived.length > 0 && <section className="panel"><header className="section-heading"><div><span className="eyebrow">HISTORIAL CONSERVADO</span><h2>Productos archivados</h2></div></header>{archived.map(p => <article className="catalog-row operation-action-row" key={p.id}><div><h3>{p.name}</h3><p>{p.reference} · Archivado {date(p.archivedAt)}</p></div>{me.user.actions.includes('product.create') && <button className="secondary" aria-label={`Restaurar ${p.name}`} onClick={() => void send(`/products/${p.id}/restore`, { expectedVersion: p.version, reason: 'Restaurado desde catálogo' }).then(refresh)}>Restaurar</button>}</article>)}</section>}{edit && <ProductForm product={edit === 'new' ? null : edit} branchId={branchId} close={() => setEdit(null)} saved={async () => { setEdit(null); await refresh(); }} />}</>;
+      {loaded && products.length > 0 && !shownProducts.length && <p className="empty">Ningún producto coincide con los filtros. <button type="button" className="text-button" onClick={clearFilters}>Quitar filtros</button></p>}
+      {groupByCategory(shownProducts).map(([name, list]) => <section className="product-group" key={name} aria-label={`Categoría ${name}`}>
+        <h2 className="product-group-title">{name} <span>{list.length}</span></h2>
+        {list.map(p => <article className="product-catalog-row" key={p.id}>
+          <div className="product-catalog-info"><h3>{p.name}</h3><p>{p.reference} · {p.presentation}{p.tax && ` · ${p.tax.label} ${p.tax.exempt ? 'exento' : p.tax.rate + '%'}`}</p></div>
+          <div className="product-catalog-state"><span className={`product-type ${p.type}`} title={typeHelp[p.type]}>{typeNames[p.type]}</span>{!p.sellable && <span className="badge danger" title="La Caja no lo puede vender hasta que tenga una receta activa en Recetas.">No se vende · Requiere receta activa</span>}</div>
+          <strong className="product-catalog-price">{money(p.price, 2)}</strong>
+          {canEdit && <div className="product-catalog-actions"><button className="secondary" aria-label={`Editar ${p.name}`} onClick={() => setEdit(p)}><Icon name="edit"/>Editar</button><button className="text-button quiet-action" aria-label={`Archivar ${p.name}`} title="Lo quita del catálogo y de la Caja; se puede restaurar" onClick={() => setArchiving(p)}><Icon name="archive"/>Archivar</button></div>}
+        </article>)}
+      </section>)}
+    </section>
+    {archived.length > 0 && <details className="panel archived-products"><summary><span className="eyebrow">HISTORIAL CONSERVADO</span><span className="archived-title">Productos archivados ({archived.length})</span></summary>{[...archived].sort((a, b) => b.archivedAt.localeCompare(a.archivedAt)).map(p => <article className="catalog-row operation-action-row" key={p.id}><div><h3>{p.name}</h3><p>{p.reference} · Archivado {date(p.archivedAt)}</p></div>{canEdit && <button className="secondary" aria-label={`Restaurar ${p.name}`} onClick={() => void restore(p)}>Restaurar</button>}</article>)}</details>}
+    {archiving && <Dialog title={`Archivar ${archiving.name}`} onClose={() => setArchiving(null)}><SaveForm label="Archivar producto" onSave={async d => { await send(`/products/${archiving.id}/archive`, { expectedVersion: archiving.version, reason: formText(d, 'reason') }); setArchiving(null); await refresh(); }}><p className="muted">{archiving.reference} · {archiving.presentation}. Deja de aparecer en Caja y en este catálogo. Las ventas anteriores no cambian y puedes restaurarlo desde «Productos archivados».</p><Reason /></SaveForm></Dialog>}
+    {edit && <ProductForm product={edit === 'new' ? null : edit} branchId={branchId} close={() => setEdit(null)} saved={async () => { setEdit(null); await refresh(); }} />}</>;
 }
 const blankLine = (): RecipeLine => ({ id: crypto.randomUUID(), itemId: '', quantity: null, unit: 'g', conversion: null, kind: 'ingredient' });
 function LineEditor({ line, set, items, prefix }: { line: RecipeLine; set: (v: RecipeLine) => void; items: Item[]; prefix: string }) {

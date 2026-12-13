@@ -25,7 +25,10 @@ export async function exerciseCatalog(page: Page) {
   await page.keyboard.press('Tab'); await expect(dialog.getByLabel('Referencia', { exact: true })).toBeFocused();
   await dialog.getByLabel('Nombre', { exact: true }).fill('Batido de prueba'); await dialog.getByLabel('Referencia', { exact: true }).fill('E2E-BATIDO');
   await dialog.getByLabel('Tipo', { exact: true }).selectOption('prepared'); await dialog.getByLabel('Categoría').fill('Pruebas'); await dialog.getByLabel('Presentación').fill('12 onzas'); await dialog.getByLabel('Precio final (COP)').fill('12000'); await reason();
-  await save('Guardar producto'); await expect(page.getByText('Sin impuesto asignado', { exact: true })).toBeVisible(); await expect(page.getByText(/Requiere receta activa/)).toBeVisible();
+  await save('Guardar producto'); await expect(page.getByRole('heading', { name: 'Pruebas 1', exact: true })).toBeVisible(); await expect(page.getByText(/Requiere receta activa/)).toBeVisible();
+  // Productos: filtros por categoría y tipo; sin coincidencias ofrece quitar filtros.
+  await page.getByLabel('Tipo', { exact: true }).selectOption('finished'); await expect(page.getByRole('heading', { name: 'Batido de prueba', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quitar filtros' }).first().click(); await page.getByLabel('Categoría', { exact: true }).selectOption('Pruebas'); await expect(page.getByRole('heading', { name: 'Batido de prueba', exact: true })).toBeVisible(); await page.getByLabel('Categoría', { exact: true }).selectOption('');
   // UX-1312-03: Productos es catálogo compartido y no muestra selector de sucursal; Inventario sí.
   await expect(page.getByLabel('Sucursal', { exact: true })).toHaveCount(0);
   await nav('Inventario'); await page.getByLabel('Sucursal', { exact: true }).selectOption('centro'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
@@ -53,9 +56,12 @@ export async function exerciseCatalog(page: Page) {
       await expect(version.getByText(/^Leche de prueba:/)).toHaveText('Leche de prueba: 100 ml');
       await expect(version.getByText(/^Leche de prueba:/)).toBeVisible();
     }), { ...propertyOptions(3), examples: [['E2E-BATIDO', 320], ['12 onzas', 1440]] });
-  await nav('Productos'); await expect(page.getByText(/Habilitado · v1/)).toBeVisible();
-  await page.getByRole('button', { name: 'Editar Batido de prueba', exact: true }).click(); await dialog.getByLabel('Precio final (COP)').fill('13000'); await reason(); await save('Guardar producto'); await expect(page.getByText(/Habilitado · v2/)).toBeVisible();
+  await nav('Productos'); await expect(page.getByText(/Requiere receta activa/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar Batido de prueba', exact: true }).click(); await dialog.getByLabel('Precio final (COP)').fill('13000'); await reason(); await save('Guardar producto'); await expect(page.getByRole('article').filter({ hasText: 'Batido de prueba' })).toContainText('13.000');
   await page.reload(); await nav('Productos'); await expect(page.getByRole('heading', { name: 'Batido de prueba', exact: true })).toBeVisible();
+  // Archivar pide confirmación y motivo; cerrar sin guardar no archiva.
+  await page.getByRole('button', { name: 'Archivar Batido de prueba', exact: true }).click(); await expect(dialog.getByRole('heading', { name: 'Archivar Batido de prueba' })).toBeVisible(); await expect(dialog.getByLabel('Motivo del cambio')).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible(); await expect(page.getByRole('heading', { name: 'Batido de prueba', exact: true })).toBeVisible();
   await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 1600 }), fc.boolean(), async (width, dark) => {
     await page.setViewportSize({ width, height: 844 });
     const theme = page.getByRole('switch', { name: 'Modo oscuro' });
