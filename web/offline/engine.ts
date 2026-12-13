@@ -39,6 +39,8 @@ export interface BrowserData{
  centralOpenShift?:{id:string;actorId:string;actorName:string}|null;
  sharedShifts?:Record<string,SharedShift>;
  shiftReceipts?:Record<string,ShiftReceipt>;
+ /** Turnos que este navegador creía abiertos y el servidor ya no tiene (p. ej. borrados en una limpieza). */
+ orphanedShifts?:{id:string;actorName:string;openedAtMs:number;detectedAtMs:number}[];
  /** Cierres centrales conocidos cuyo detalle conserva el responsable original. */
  closedShiftIds?:string[];
  lastSellers?:Record<string,string>;
@@ -110,6 +112,14 @@ export class BrowserEngine{
   }
   if(!this.data.outbox.length&&!this.data.staged){
    this.data.closedShiftIds=[...new Set([...(this.data.closedShiftIds??[]),...(result.closedShiftIds??[])])].filter(id=>this.data.shifts.some(s=>s.id===id&&s.closedAtMs===null));
+   // Sin pendientes, el servidor ya recibió la apertura de cada turno local. Si no lo tiene abierto
+   // ni cerrado, el turno fue borrado allá: deja de bloquear la caja, sin enviar ninguna operación.
+   if(result.openShift!==undefined&&Array.isArray(result.closedShiftIds)){
+    for(const s of this.data.shifts){
+     if(s.closedAtMs!==null||s.id===result.openShift?.id||this.data.closedShiftIds.includes(s.id)||result.sharedShifts?.some(x=>x.shift.id===s.id)||this.data.orphanedShifts?.some(o=>o.id===s.id))continue;
+     (this.data.orphanedShifts??=[]).push({id:s.id,actorName:s.actorName,openedAtMs:s.openedAtMs,detectedAtMs:Date.now()});
+    }
+   }
    for(const shared of result.sharedShifts??[]){
     this.data.sharedShifts??={};this.data.sharedShifts[shared.shift.id]=shared;
     const old=this.data.shifts.findIndex(s=>s.id===shared.shift.id);
@@ -253,7 +263,7 @@ export class BrowserEngine{
   const terminal=this.data.terminal!;
   return buildShiftReceipt(shift,terminal.branchId,terminal.deviceId,this.ledgerFor(shift));
  }
- shift(){return this.data.shifts.find(s=>s.closedAtMs===null&&!this.data.closedShiftIds?.includes(s.id))??null;}
+ shift(){return this.data.shifts.find(s=>s.closedAtMs===null&&!this.data.closedShiftIds?.includes(s.id)&&!this.data.orphanedShifts?.some(o=>o.id===s.id))??null;}
  async checkShiftOpening(){
   try{await this.refresh();}catch(error){if(!(error instanceof RemoteError)||error.status!==0)throw error;}
   if(this.shift())throw new Error('Esta caja ya tiene un turno abierto. Continúalo desde Turno.');
@@ -289,7 +299,7 @@ export class BrowserEngine{
    lines,
    total: lines.some(line => !line.details) ? null : formatted(lines.reduce((sum, line) => sum + decimal(line.details!.amount), 0n)),
   } : null;
-  return {offlinePasswordReady:Boolean(d.users[this.loginName()]?.passwordHash),lastSellerId:d.lastSellers?.[a.grant.actorId]??null,sharedShift:Boolean(ledger),canResumeShift:d.centralOpenShift?.actorId===a.grant.actorId,otherBrowserShift:d.centralOpenShift&&!d.shifts.some(s=>s.id===d.centralOpenShift!.id)?d.centralOpenShift:null,noOpenSale:d.selected[a.grant.actorId]===''&&!Object.values(d.orders).some(o=>o.actorId===a.grant.actorId&&!o.order.closed),user:{id:a.grant.actorId,name:a.actorName},branchId:a.grant.branchId,deviceId:a.grant.deviceId,expiresAtMs:a.grant.expiresAtMs,online,connectionChecked,message,canCharge:canCharge&&!d.staged,canCashMovement:a.principal.actions.includes('cash.movement')&&!d.staged&&!syncBlocked,restriction,canReauthorize,canRefund,snapshot,orderSnapshots:d.snapshots,snapshots:d.snapshots,order,orderNumbers:orderNumbers(Object.values(d.orders).filter(o=>o.actorId===a.grant.actorId).map(o=>o.order),order),orders:Object.values(d.orders).filter(o=>o.actorId===a.grant.actorId&&!o.order.closed).map(o=>o.order),customers:d.customers,shift,lastClosedShift,currentShiftPreview:shift?buildShiftPreview(shift,a.grant.branchId,a.grant.deviceId,this.ledgerFor(shift),this.now()):null,pendingShiftIds:d.outbox.flatMap(o=>{const event=JSON.parse(o.payload) as PosEvent;return event.kind==='shift.close'?[event.shiftId]:[];}),shiftReceipts:d.shifts.filter(s=>s.closedAtMs!==null).sort((a,b)=>b.closedAtMs!-a.closedAtMs!).map(s=>d.shiftReceipts?.[s.id]??this.receiptFor(s)),shiftSummary:{tip:formatted(tip),shipping:formatted(shipping)},preview,sales:d.sales.slice(-50).reverse(),refunds:d.refunds,cashMovements:[...(ledger?.cashMovements??[]),...localEvents.flatMap(e=>e.result.cashMovement?[e.result.cashMovement]:[])].reverse(),events:d.events.filter(e=>e.actorId===a.grant.actorId).slice(-50).reverse(),stock:[...stock].map(([itemId,q])=>({itemId,quantity:formatted(q),negative:q<0n})),pending:d.outbox.map(o=>({id:o.operation.operationId,sequence:o.operation.sequence,state:o.state,error:o.error,errorCode:o.errorCode??null})),reconciliationRequired:syncBlocked,canReconcileSequence:Boolean(reconciliation&&isSequenceConflict(reconciliation)),canRetryInventoryRejection:Boolean(reconciliation&&isRetryableInventoryRejection(reconciliation)),canRetryAuthorizationRejection:Boolean(reconciliation&&isRetryableClockAuthorizationRejection(reconciliation)),reconciliationMessage:reconciliation?.error??null,lastSyncAtMs:d.lastSyncAtMs,loyalty:d.loyalty,loyaltyPending,redemptionPending:d.staged?{id:d.staged.entry.operation.operationId,actorId:d.staged.actorId,total:d.staged.result.sale?.total}:null};
+  return {offlinePasswordReady:Boolean(d.users[this.loginName()]?.passwordHash),orphanedShift:d.orphanedShifts?.filter(o=>Date.now()-o.detectedAtMs<86400000).at(-1)??null,lastSellerId:d.lastSellers?.[a.grant.actorId]??null,sharedShift:Boolean(ledger),canResumeShift:d.centralOpenShift?.actorId===a.grant.actorId,otherBrowserShift:d.centralOpenShift&&!d.shifts.some(s=>s.id===d.centralOpenShift!.id)?d.centralOpenShift:null,noOpenSale:d.selected[a.grant.actorId]===''&&!Object.values(d.orders).some(o=>o.actorId===a.grant.actorId&&!o.order.closed),user:{id:a.grant.actorId,name:a.actorName},branchId:a.grant.branchId,deviceId:a.grant.deviceId,expiresAtMs:a.grant.expiresAtMs,online,connectionChecked,message,canCharge:canCharge&&!d.staged,canCashMovement:a.principal.actions.includes('cash.movement')&&!d.staged&&!syncBlocked,restriction,canReauthorize,canRefund,snapshot,orderSnapshots:d.snapshots,snapshots:d.snapshots,order,orderNumbers:orderNumbers(Object.values(d.orders).filter(o=>o.actorId===a.grant.actorId).map(o=>o.order),order),orders:Object.values(d.orders).filter(o=>o.actorId===a.grant.actorId&&!o.order.closed).map(o=>o.order),customers:d.customers,shift,lastClosedShift,currentShiftPreview:shift?buildShiftPreview(shift,a.grant.branchId,a.grant.deviceId,this.ledgerFor(shift),this.now()):null,pendingShiftIds:d.outbox.flatMap(o=>{const event=JSON.parse(o.payload) as PosEvent;return event.kind==='shift.close'?[event.shiftId]:[];}),shiftReceipts:d.shifts.filter(s=>s.closedAtMs!==null).sort((a,b)=>b.closedAtMs!-a.closedAtMs!).map(s=>d.shiftReceipts?.[s.id]??this.receiptFor(s)),shiftSummary:{tip:formatted(tip),shipping:formatted(shipping)},preview,sales:d.sales.slice(-50).reverse(),refunds:d.refunds,cashMovements:[...(ledger?.cashMovements??[]),...localEvents.flatMap(e=>e.result.cashMovement?[e.result.cashMovement]:[])].reverse(),events:d.events.filter(e=>e.actorId===a.grant.actorId).slice(-50).reverse(),stock:[...stock].map(([itemId,q])=>({itemId,quantity:formatted(q),negative:q<0n})),pending:d.outbox.map(o=>({id:o.operation.operationId,sequence:o.operation.sequence,state:o.state,error:o.error,errorCode:o.errorCode??null})),reconciliationRequired:syncBlocked,canReconcileSequence:Boolean(reconciliation&&isSequenceConflict(reconciliation)),canRetryInventoryRejection:Boolean(reconciliation&&isRetryableInventoryRejection(reconciliation)),canRetryAuthorizationRejection:Boolean(reconciliation&&isRetryableClockAuthorizationRejection(reconciliation)),reconciliationMessage:reconciliation?.error??null,lastSyncAtMs:d.lastSyncAtMs,loyalty:d.loyalty,loyaltyPending,redemptionPending:d.staged?{id:d.staged.entry.operation.operationId,actorId:d.staged.actorId,total:d.staged.result.sale?.total}:null};
  }
  async archive(a:Authorization){this.data.grants[a.grant.grantId]=this.data.users[this.loginName()]!.signed;this.data.high=Math.max(this.data.high,this.now());}
  ensureWritable(){if(this.data.outbox.some(o=>o.state==='reconciliation_required'))throw new Error('Concilia las operaciones pendientes antes de continuar.');}
