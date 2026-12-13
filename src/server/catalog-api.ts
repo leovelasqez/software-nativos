@@ -16,7 +16,7 @@ import { canonicalJson } from './canonical-json.ts';
 import type { Action } from '../contracts.ts';
 
 interface Common { branchId: string; operationId: string; reason: string }
-interface Query { branchId: string; after?: string; limit?: string; q?: string; order?: string; before?: string }
+interface Query { branchId: string; after?: string; limit?: string; q?: string; order?: string; before?: string; itemId?: string }
 type Params = { id: string; productId: string };
 function page<T>(rows: T[], limit: number, key: (row: T) => string) {
   return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? key(rows[limit - 1]!) : null };
@@ -176,7 +176,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
       const rows = (await pool.query(`SELECT m.*,EXISTS(SELECT 1 FROM inventory_movements r WHERE r.reverses_id=m.id) AS reversed,
           (extract(epoch FROM m."createdAt") * 1000000)::bigint::text AS cursor_micros
         FROM (${movementSelect} WHERE warehouse_id=$1 AND ($2::bigint IS NULL OR (created_at,id) < (to_timestamp(0) + $2::bigint * interval '1 microsecond',$3::text))
-          ORDER BY created_at DESC,id DESC LIMIT $4) m ORDER BY m."createdAt" DESC,m.id DESC`, [id, micros, beforeId, limit + 1])).rows;
+          AND ($5::text IS NULL OR item_id=$5) ORDER BY created_at DESC,id DESC LIMIT $4) m ORDER BY m."createdAt" DESC,m.id DESC`, [id, micros, beforeId, limit + 1, q.itemId ?? null])).rows;
       const items = rows.slice(0, limit).map(({ cursor_micros: _, ...row }) => row);
       return { items, nextCursor: rows.length > limit ? `${rows[limit - 1].cursor_micros}_${rows[limit - 1].id}` : null };
     }

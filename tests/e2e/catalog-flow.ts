@@ -30,8 +30,11 @@ export async function exerciseCatalog(page: Page) {
   await expect(page.getByLabel('Sucursal', { exact: true })).toHaveCount(0);
   await nav('Inventario'); await page.getByLabel('Sucursal', { exact: true }).selectOption('centro'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
   await dialog.getByLabel('Nombre del artículo').fill('Leche de prueba'); await dialog.getByLabel('Referencia').fill('E2E-LECHE'); await dialog.getByLabel('Unidad base', { exact: true }).selectOption('ml'); await reason(); await save('Guardar registro');
-  await page.getByRole('button', { name: 'Registrar inicial · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Cantidad inicial').fill('2'); await dialog.getByLabel('Unidad de entrada').fill('l'); await dialog.getByLabel('Costo por ml (COP, opcional)').fill('3'); await reason(); await save('Guardar registro');
+  // UX-1312-14: las acciones viven en el detalle del artículo (se abre tocando la fila).
+  const openItem = () => page.getByRole('list', { name: /^Artículos/ }).getByRole('button', { name: /^Leche de prueba/ }).click();
+  await openItem(); await page.getByRole('button', { name: 'Registrar inicial · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Cantidad inicial').fill('2'); await dialog.getByLabel('Unidad de entrada').fill('l'); await dialog.getByLabel('Costo por ml (COP, opcional)').fill('3'); await reason(); await save('Guardar registro');
   await expect(page.getByText('2.000 ml', { exact: true })).toBeVisible();
+  await openItem(); await expect(dialog.getByText('Movimientos de este artículo')).toBeVisible(); await expect(dialog.getByRole('heading', { name: 'Inventario inicial', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mínimo · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Mínimo en unidad base').fill('2500'); await reason(); await save('Guardar registro');
   await expect(page.getByText('En mínimo o por debajo', { exact: true })).toBeVisible();
   await nav('Recetas'); await findRecipe(); await page.getByRole('button', { name: 'Nueva receta de Batido de prueba · 12 onzas', exact: true }).click();

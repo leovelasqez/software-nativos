@@ -1123,6 +1123,15 @@
               "type": "string",
               "pattern": "^[0-9]{1,20}_[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
+          },
+          {
+            "in": "query",
+            "name": "itemId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
           }
         ],
         "responses": {

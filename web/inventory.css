@@ -1,0 +1,98 @@
+/* UX-1312-14: Inventario como lista compacta con filtros; acciones y movimientos en el detalle del artículo. */
+.inventory-negative-notice { align-items: flex-start; }
+.inventory-negative-notice > span { flex: 1 1 320px; line-height: 1.5; }
+.inventory-toolbar { gap: 16px; padding: 18px 24px; align-items: end; flex-wrap: wrap; }
+.inventory-toolbar > label { flex: 1 1 200px; }
+.inventory-toolbar .search { max-width: none; flex: 2 1 260px; }
+.inventory-toolbar .inventory-sort { flex: 1 1 220px; max-width: 280px; }
+.inventory-warehouse { display: grid; gap: 7px; font-size: 12px; min-width: 140px; justify-items: start; text-align: left; align-self: stretch; }
+.inventory-warehouse > span { font-weight: 600; }
+.inventory-warehouse > strong { font-size: 14px; font-weight: 500; padding: 9px 0; }
+.inventory-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.inventory-filter-count { font-variant-numeric: tabular-nums; opacity: .75; margin-left: 4px; }
+
+.inventory-list-head,
+.inventory-item {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(90px, 1fr) minmax(80px, .9fr) minmax(150px, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.inventory-list-head.with-cost,
+.inventory-item.with-cost { grid-template-columns: minmax(0, 2.4fr) minmax(90px, 1fr) minmax(80px, .9fr) minmax(90px, .9fr) minmax(150px, 1fr); }
+.inventory-list-head { padding: 10px 24px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .3px; border-bottom: 1px solid var(--line); }
+.inventory-list-head > span:nth-child(n+2):not(:last-child) { text-align: right; }
+.inventory-list { list-style: none; margin: 0; padding: 0; }
+.inventory-list > li + li { border-top: 1px solid var(--line); }
+.inventory-item { width: 100%; background: transparent; text-align: left; padding: 12px 24px; font-size: 13px; color: var(--ink); }
+.inventory-item:hover { background: var(--soft); }
+.inventory-item-name { display: grid; gap: 2px; min-width: 0; }
+.inventory-item-name strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.inventory-item-name small { font-size: 11px; }
+.inventory-item-qty,
+.inventory-item-min,
+.inventory-item-cost { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inventory-item-qty { font-size: 15px; font-weight: 600; }
+.inventory-item.is-negative .inventory-item-qty { color: var(--error); }
+.inventory-item.is-low .inventory-item-qty { color: var(--warning); }
+.inventory-item-min,
+.inventory-item-cost { color: var(--muted); }
+.inventory-cell-label { display: none; }
+.inventory-status { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 4px 8px; background: var(--bg); color: var(--muted); white-space: nowrap; }
+.inventory-status.is-negative { background: var(--errorbg); color: var(--error); }
+.inventory-status.is-low { background: var(--warning-bg); color: var(--warning); }
+.inventory-status.is-ok { background: var(--soft); color: var(--accent); }
+
+.movement-list { list-style: none; margin: 0; padding: 0; }
+.movement-panel .section-heading p { margin-top: 4px; }
+.movement-row { padding: 14px 24px; }
+.movement-row h3 { font-size: 14px; }
+.movement-row p { margin: 4px 0; }
+.movement-qty { font-variant-numeric: tabular-nums; font-weight: 600; }
+.movement-qty.is-out { color: var(--error); }
+.movement-qty.is-in { color: var(--accent); }
+.movement-group { border-top: 1px solid var(--line); }
+.movement-group > summary { display: grid; gap: 4px; padding: 14px 24px; color: var(--ink); font-size: 13px; list-style-position: inside; }
+.movement-group > summary:hover { background: var(--soft); }
+.movement-group-title { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.movement-group-title strong { font-size: 14px; }
+.movement-group-preview { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.movement-group ul { list-style: none; margin: 0; padding: 0 24px 14px 44px; display: grid; gap: 6px; font-size: 13px; }
+.movement-group li { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+
+.inventory-costs { margin-top: 24px; }
+.inventory-costs > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 18px 24px; color: var(--ink); }
+.inventory-costs > summary .eyebrow { margin: 0; }
+.inventory-costs > summary .muted { font-size: 12px; }
+
+.inventory-item-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.inventory-item-facts > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.inventory-item-facts dt { font-size: 11px; color: var(--muted); font-weight: 600; }
+.inventory-item-facts dd { margin: 4px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.inventory-item-facts dd.is-negative { color: var(--error); }
+.inventory-item-facts dd.is-low { color: var(--warning); }
+.inventory-item-actions { margin-bottom: 20px; }
+.inventory-item-history-title { font-size: 14px; margin-bottom: 6px; }
+.inventory-item-dialog .movement-row { padding: 12px 0; }
+
+@media (max-width: 800px) {
+  .inventory-toolbar { padding: 16px; }
+  .inventory-toolbar .inventory-sort { max-width: none; }
+  .inventory-filters { padding: 12px 16px; }
+  .inventory-list-head { display: none; }
+  .inventory-item,
+  .inventory-item.with-cost { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; }
+  .inventory-item-name { grid-column: 1; grid-row: 1; }
+  .inventory-item-qty { grid-column: 2; grid-row: 1; align-self: start; }
+  .inventory-item-min,
+  .inventory-item-cost { grid-column: 1; text-align: left; font-size: 12px; }
+  .inventory-item-status { grid-column: 2; grid-row: 2; justify-self: end; }
+  .inventory-cell-label { display: inline; }
+  .movement-row,
+  .movement-group > summary { padding-inline: 16px; }
+  .movement-group ul { padding: 0 16px 14px 32px; }
+}
+@media print {
+  .inventory-filters, .inventory-toolbar .inventory-sort, .movement-panel .row-actions { display: none; }
+  .inventory-item { padding-block: 6px; }
+}
