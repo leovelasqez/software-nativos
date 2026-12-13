@@ -1,5 +1,5 @@
 import { CatalogImport } from './CatalogImport.tsx';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { allPages, api, date } from './api.ts';
 import { useBranchOperation } from './useBranchOperation.ts';
 import { formText, money, unitLabel } from './format.ts';
@@ -43,11 +43,14 @@ function LineEditor({ line, set, items, prefix }: { line: RecipeLine; set: (v: R
     {!automatic && <><label>{prefix} · Factor a unidad base<input inputMode="decimal" value={line.conversion?.factor ?? ''} pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" onChange={e => set({ ...line, conversion: e.target.value ? { factor: e.target.value, source: line.conversion?.source ?? '' } : null })} /></label><label>{prefix} · Fuente de conversión<input value={line.conversion?.source ?? ''} maxLength={100} onChange={e => set({ ...line, conversion: { factor: line.conversion?.factor ?? '', source: e.target.value } })} /></label></>}
   </div>;
 }
+// Cantidades como en Inventario (miles con punto, decimales con coma) sin depender de sus utilidades.
+const recipeQuantity = (n: string) => { const [whole, fraction = ''] = n.split('.'); const trimmed = fraction.replace(/0+$/, ''); return whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (trimmed ? ',' + trimmed : ''); };
+const recipeUnit = (unit: string) => unit === 'unit' ? 'und.' : unit;
 const recipeCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const percentText = (part: number, whole: number) => (Math.round(part / whole * 1000) / 10).toLocaleString('es-CO') + ' %';
-function RecipeVersion({ recipe, label, items, action, children }: { recipe: Recipe; label: string; items: Item[]; action?: ReactNode; children?: ReactNode }) {
+function RecipeVersion({ recipe, label, items, action, children }: { recipe: Recipe; label: string; items: Item[]; action?: React.ReactNode; children?: React.ReactNode }) {
   const itemName = (id: string) => items.find(i => i.id === id)?.name ?? 'Artículo no disponible';
-  const lineText = (l: RecipeLine) => l.quantity === null ? 'Cantidad pendiente' : `${quantityText(l.quantity)} ${unitLabel(l.unit)}`;
+  const lineText = (l: RecipeLine) => l.quantity === null ? 'Cantidad pendiente' : `${recipeQuantity(l.quantity)} ${recipeUnit(l.unit)}`;
   return <article className="recipe-version" aria-label={`Versión ${recipe.version} · ${recipe.name}`}>
     <header className="recipe-version-heading"><div><span className="eyebrow">{label}</span><h3>{recipe.name}</h3></div>{action}</header>
     {recipe.lines.length > 0 ? <table className="recipe-lines" aria-label={`Ingredientes de la versión ${recipe.version}`}><thead><tr><th scope="col">Insumo</th><th scope="col">Cantidad</th></tr></thead>
