@@ -126,3 +126,19 @@ dialog{border-radius:17px;padding:27px;box-shadow:0 24px 100px #00000035;border-
 @media(max-width:360px){.metric-value{font-size:21px;max-width:155px}.dashboard-kpi{padding:16px 13px;gap:5px}.metric-label{font-size:11px;gap:5px}.metric-label .ui-icon{width:15px;height:15px}.stock-alert-row{gap:7px;padding-inline:13px}.ranking-product .product-symbol{display:none}.pos-mobile-summary>strong{font-size:18px}.theme{min-width:34px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .cashier-gate{display:grid;gap:10px;margin-top:22px}.cashier-gate>a.primary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--brand)}
+/* UX-1312: acciones secundarias de fila sin competir con la principal; estados de receta legibles. */
+.text-button.quiet-action{color:var(--muted);padding:10px 8px;font-weight:500}.text-button.quiet-action:hover:not(:disabled){color:var(--warning)}.quiet-action .ui-icon{width:15px;height:15px}
+.product-catalog-price .badge{display:inline-block;max-width:220px;line-height:1.4;text-align:right}.recipe-state{color:var(--accent);font-weight:500}
+.recipe-product-heading .badge{white-space:nowrap}
+.topbar-scope{font-size:13px;color:var(--muted);padding:0 4px}
+.sidebar nav>.nav-group-label{margin:12px 0 4px;flex-shrink:0}.sidebar nav>button,.sidebar nav>.nav-link{min-height:36px;padding-top:8px;padding-bottom:8px}
+/* Si el menú no cabe, el borde inferior se desvanece para indicar que hay más opciones al bajar. */
+.sidebar nav{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 32px),transparent);padding-bottom:28px}
+.report-filters .report-ranges{display:flex;gap:16px;align-items:center;grid-column:1/-1;flex-wrap:wrap}.report-filters .report-ranges .text-button{padding:2px 0}
+.report-filters .report-more{margin:0 24px 4px}.report-filters .report-more>summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--accent);padding:6px 0}.report-filters .report-more>.fields{margin-top:12px}
+.report-filters>.fields+.fields{margin-top:12px}
+.primary:disabled{background:var(--line);color:var(--muted);border-color:var(--line);opacity:1}
+.alegra-import>summary{cursor:pointer;padding:18px 24px;font-weight:500;font-size:14px}.alegra-import-body{padding:0 24px 22px}.alegra-import-body .fields{margin-top:14px}
+/* UX-1312-11: la guía de agentes ya tiene su propio relleno; el título y el campo no suman otra sangría. */
+.agent-connection-guide>h2{padding:0 0 12px}.agent-connection-guide>label{margin:18px 0 12px}
+.notice.warning-notice{background:var(--warning-bg);color:var(--warning);border-color:var(--warning-bg);display:flex;align-items:center;gap:8px;flex-wrap:wrap}.warning-notice .ui-icon{width:16px;height:16px}.warning-notice .text-button{padding:0}

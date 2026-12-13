@@ -61,6 +61,8 @@ test('AC-008-05 y AC-017-04 (propiedad): los filtros recorren páginas y las tab
     const selection = fc.constantFrom(...selectors);
     await fc.assert(fc.asyncProperty(selection, fc.nat(104), async (filter, index) => {
       await kind.selectOption(filter.kind);
+      // UX-1312-06: los filtros secundarios viven en "Más filtros".
+      await page.locator('details.report-more').evaluate(d => { (d as HTMLDetailsElement).open = true; });
       const options = page.getByRole('combobox', { name: filter.label, exact: true });
       const records = choices[filter.key]!;
       await expect(options.locator('option')).toHaveCount(records.length + 1);

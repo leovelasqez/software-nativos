@@ -277,15 +277,22 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
       } });
     }
   }
+  // UX-1312-05: grupos de la Auditoría por tarea (patrones LIKE sobre audit_events.action).
+  const auditGroups = { sales: ['sale.%', 'order.%', 'shift.%', 'cash.%', 'pos.%', 'customer.%', 'loyalty.%', 'catalog.post./api/customers%', 'catalog.post./api/loyalty%'],
+    inventory: ['catalog.%/api/warehouses%', 'catalog.%/api/transfers%', 'catalog.%/api/purchases%', 'catalog.%/api/suppliers%', 'agent.inventory_imported', 'agent.purchase_registered', 'agent.supplier_created'],
+    catalog: ['catalog.%/api/products%', 'catalog.%/api/items%', 'catalog.excel_imported', 'agent.catalog_imported', 'agent.product_price_updated', 'seller.%'],
+    access: ['session.%', 'user.%', 'setup.%', 'agent.created', 'agent.rotated', 'agent.access_updated'],
+    settings: ['branch.%', 'warehouses.%', 'devices.%', 'backup.%', 'alegra_history.%', 'notification%', 'whatsapp%'] };
   app.get('/api/audit', { schema: routeSchema('/api/audit', 'get') }, async req => {
     const actor = await authenticate(pool, req); requireAdmin(actor);
-    const q = req.query as { branchId?: string; before?: string; limit?: string };
+    const q = req.query as { branchId?: string; before?: string; limit?: string; group?: keyof typeof auditGroups };
     if (q.branchId) requireAccess(actor, q.branchId, 'settings.manage');
     const limit = Number(q.limit ?? '30');
     const result = await pool.query(`SELECT id::text,actor_id AS "actorId",actor_kind AS "actorKind",device_id AS "deviceId",
       branch_id AS "branchId",operation_id AS "operationId",action,occurred_at AS "occurredAt",received_at AS "receivedAt",reason,changes
       FROM audit_events WHERE scope_branch_ids <@ $1::text[] AND ($2::text IS NULL OR branch_id=$2)
-      AND ($3::bigint IS NULL OR id<$3::bigint) ORDER BY id DESC LIMIT $4`, [actor.user.branch_ids, q.branchId ?? null, q.before ?? null, limit + 1]);
+      AND ($3::bigint IS NULL OR id<$3::bigint) AND ($5::text[] IS NULL OR action LIKE ANY($5::text[])) ORDER BY id DESC LIMIT $4`,
+      [actor.user.branch_ids, q.branchId ?? null, q.before ?? null, limit + 1, q.group ? auditGroups[q.group] : null]);
     const items = result.rows.slice(0, limit).map(row => ({ ...row, occurredAt: row.occurredAt.toISOString(), receivedAt: row.receivedAt.toISOString() }));
     return { items, nextCursor: result.rows.length > limit ? items.at(-1)?.id ?? null : null };
   });

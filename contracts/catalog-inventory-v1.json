@@ -1159,7 +1159,18 @@
                               "reversal",
                               "sale",
                               "waste",
-                              "refund"
+                              "refund",
+                              "purchase",
+                              "purchase_void",
+                              "transfer_dispatch",
+                              "transfer_receipt",
+                              "adjustment_in",
+                              "adjustment_out",
+                              "internal_consumption",
+                              "import_initial",
+                              "import_entry",
+                              "import_adjustment_in",
+                              "import_adjustment_out"
                             ]
                           },
                           "quantity": {
@@ -2037,7 +2048,18 @@
               "reversal",
               "sale",
               "waste",
-              "refund"
+              "refund",
+              "purchase",
+              "purchase_void",
+              "transfer_dispatch",
+              "transfer_receipt",
+              "adjustment_in",
+              "adjustment_out",
+              "internal_consumption",
+              "import_initial",
+              "import_entry",
+              "import_adjustment_in",
+              "import_adjustment_out"
             ]
           },
           "quantity": {

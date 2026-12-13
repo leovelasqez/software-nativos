@@ -1,6 +1,6 @@
 import './offline/register.ts';
 import './theme.css';
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, roles } from './api.ts';
@@ -31,19 +31,28 @@ const Agents = lazy(() => import('./Agents.tsx').then(m => ({ default: m.Agents 
 
 type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'alegra' | 'backups' | 'notifications' | 'agents';
 const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
-  { id: 'summary', name: 'Resumen', icon: '◫' }, { id: 'branches', name: 'Sucursales y bodegas', icon: '⌂' },
-  { id: 'products', name: 'Productos', icon: '◇' }, { id: 'recipes', name: 'Recetas', icon: '≋' }, { id: 'inventory', name: 'Inventario', icon: '▤' },
-  { id: 'purchases', name: 'Compras y proveedores', icon: '▧' },
+  { id: 'summary', name: 'Resumen', icon: '◫' }, { id: 'reports', name: 'Informes', icon: '▥' },
+  { id: 'inventory', name: 'Inventario', icon: '▤' }, { id: 'purchases', name: 'Compras y proveedores', icon: '▧' },
   { id: 'transfers', name: 'Traslados', icon: '⇄' }, { id: 'counts', name: 'Conteos y ajustes', icon: '±' },
-  {id:'customers',name:'Clientes',icon:'♧'}, {id:'loyalty',name:'Fidelización',icon:'☆'},
-  {id:'reports',name:'Informes',icon:'▥'},
-  {id:'alegra',name:'Historial Alegra',icon:'▥'},
-  {id:'sellers',name:'Vendedores',icon:'♧',admin:true},
-  {id:'agents',name:'Agentes de IA',icon:'◌',admin:true},
-  { id: 'users', name: 'Usuarios y roles', icon: '♧', admin: true }, { id: 'audit', name: 'Auditoría', icon: '≡', admin: true }, { id: 'notifications', name: 'WhatsApp', icon: '◌', admin: true }, { id: 'backups', name: 'Respaldo y recuperación', icon: '▣', admin: true },
+  { id: 'products', name: 'Productos', icon: '◇' }, { id: 'recipes', name: 'Recetas', icon: '≋' },
+  { id: 'customers', name: 'Clientes', icon: '♧' }, { id: 'loyalty', name: 'Fidelización', icon: '☆' },
+  { id: 'branches', name: 'Sucursales y bodegas', icon: '⌂' }, { id: 'sellers', name: 'Vendedores', icon: '♧', admin: true },
+  { id: 'users', name: 'Usuarios y roles', icon: '♧', admin: true }, { id: 'alegra', name: 'Historial Alegra', icon: '▥' },
+  { id: 'notifications', name: 'WhatsApp', icon: '◌', admin: true }, { id: 'agents', name: 'Agentes de IA', icon: '◌', admin: true },
+  { id: 'audit', name: 'Auditoría', icon: '≡', admin: true }, { id: 'backups', name: 'Respaldo y recuperación', icon: '▣', admin: true },
 ];
+// UX-1312-04: el menú se agrupa por tarea para que las opciones del dueño no queden escondidas al final de una lista larga.
+const navGroups: { label: string; pages: Page[] }[] = [
+  { label: 'INVENTARIO', pages: ['inventory', 'purchases', 'transfers', 'counts'] },
+  { label: 'CATÁLOGO', pages: ['products', 'recipes'] },
+  { label: 'CLIENTES', pages: ['customers', 'loyalty'] },
+  { label: 'CONFIGURACIÓN', pages: ['branches', 'sellers', 'users', 'alegra', 'notifications', 'agents', 'audit', 'backups'] },
+];
+// UX-1312-03: el selector de sucursal solo aparece donde cambia lo que se ve. Catálogo, recetas, fidelización,
+// Historial Alegra (tiene su filtro Sede), Auditoría (su propio filtro) y la configuración del dueño son de todo el negocio.
+const branchScoped = new Set<Page>(['summary', 'branches', 'inventory', 'purchases', 'transfers', 'counts', 'customers', 'reports']);
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
-const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'users', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'users', users: 'users', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'users' };
+const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'customers', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'sellers', users: 'userAdmin', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'agents' };
 class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -103,10 +112,11 @@ function App() {
   const allowAll = (page === 'summary') && me.branches.length > 1;
   const activeBranch = allowAll && (overviewBranch === 'all' || me.branches.some(b => b.id === overviewBranch)) ? overviewBranch : branchId;
   return <div className="app-shell"><a className="skip-link" href="#main">Ir al contenido</a><aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}><div className="sidebar-brand"><Logo /><button className="mobile-menu" aria-label="Mostrar navegación" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'}/></button></div>
-    <nav aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span><button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button><a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a>{pages.filter(p => p.id !== 'summary' && (!p.admin || admin)).map(p => <button key={p.id} aria-current={page === p.id ? 'page' : undefined} onClick={() => navigate(p.id)}><Icon name={pageIcons[p.id]}/>{p.name}</button>)}
+    <nav aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span><button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button><a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a><button aria-current={page === 'reports' ? 'page' : undefined} onClick={() => navigate('reports')}><Icon name="reports"/>Informes</button>
+      {navGroups.map(g => { const shown = pages.filter(p => g.pages.includes(p.id) && (!p.admin || admin)).sort((a, b) => g.pages.indexOf(a.id) - g.pages.indexOf(b.id)); return shown.length > 0 && <Fragment key={g.label}><span className="nav-label nav-group-label">{g.label}</span>{shown.map(p => <button key={p.id} aria-current={page === p.id ? 'page' : undefined} onClick={() => navigate(p.id)}><Icon name={pageIcons[p.id]}/>{p.name}</button>)}</Fragment>; })}
       </nav>
     <div className="sidebar-account"><span className="avatar">{me.user.name.slice(0, 1).toUpperCase()}</span><div><strong>{me.user.name}</strong><small>{roles[me.user.role]}</small></div><button className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}><Icon name="logout"/></button></div></aside>
-    <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pages.find(p => p.id === page)?.name}</span><div className="topbar-actions"><label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><ThemeToggle /></div></header>
+    <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pages.find(p => p.id === page)?.name}</span><div className="topbar-actions">{branchScoped.has(page) || me.branches.length < 2 ? <label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label> : <span className="topbar-scope" title="Esta sección no cambia según la sucursal.">Todas las sucursales</span>}<ThemeToggle /></div></header>
       <nav className="mobile-consultations" aria-label="Consultas rápidas"><button aria-pressed={page === 'summary'} onClick={() => navigate('summary')}><Icon name="reports"/>Ventas</button><button aria-pressed={page === 'inventory'} onClick={() => navigate('inventory')}><Icon name="boxes"/>Inventario</button></nav>
       <main id="main" ref={main} tabIndex={-1} className="content">{error && <Notice error>{error}</Notice>}
         <PageErrorBoundary key={page}><Suspense fallback={<Notice>Cargando sección…</Notice>}>

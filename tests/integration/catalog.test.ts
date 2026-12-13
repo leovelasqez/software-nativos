@@ -221,6 +221,13 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       assert.deepEqual(replies.map(r => r.statusCode), [200, 200]); assert.deepEqual(replies[0]!.json(), replies[1]!.json());
       assert.equal((await req('GET', `/api/warehouses/${warehouse}/stock?branchId=centro`, undefined, manager)).json().items.find((i: { itemId: string }) => i.itemId === rawId).quantity, '700.000000');
       assert.equal((await db.pool.query("SELECT count(*) FROM inventory_movements WHERE kind='internal_consumption'" )).rows[0].count, '1');
+      // UX-1312-01: compras, traslados, conteos y consumos guardan referencias internas en entry; el historial
+      // de Inventario debe seguir respondiendo (antes daba 500 y la pantalla quedaba en "0 artículos").
+      const history = await req('GET', `/api/warehouses/${warehouse}/movements?branchId=centro&order=recent&limit=100`, undefined, manager);
+      assert.equal(history.statusCode, 200, history.body);
+      const kinds = new Set((history.json().items as { kind: string }[]).map(m => m.kind));
+      for (const kind of ['purchase', 'internal_consumption']) assert.ok(kinds.has(kind), kind);
+      assert.deepEqual((history.json().items as { kind: string; entry: unknown }[]).find(m => m.kind === 'internal_consumption')!.entry, null);
     });
     await t.test('AC-003-09/10/11, NAT-UAT-02 (propiedad): compra, traslado, conteo y consumo de terminados concilian existencias', async () => {
       const supplier = await req('POST', '/api/suppliers', { ...common(), name: 'Proveedor terminados', document: '', contact: '' }, manager);

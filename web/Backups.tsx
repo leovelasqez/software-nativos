@@ -24,13 +24,13 @@ export function Backups() {
   }
   async function verify(item: Backup) { setBusy(true); setError(''); try { await api(`/backups/${item.id}/verify`, 'POST', {}); setNotice('Integridad verificada con SHA-256.'); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
   async function restore() { if (!restoring || confirmation !== `RESTORE ${restoring.id}`) return; setBusy(true); setError(''); try { const result = await api<{ destination: string; reconciled: boolean }>(`/backups/${restoring.id}/restore-check`, 'POST', { confirm: confirmation }); setNotice(`Restauración aislada conciliada en ${result.destination}. La base activa no fue modificada.`); setRestoring(null); setConfirmation(''); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
-  return <><Heading eyebrow="RECUPERACIÓN LOCAL" title="Respaldo y recuperación" action={<div className="prerequisite-actions">
+  return <><Heading eyebrow="SEGURIDAD DE LOS DATOS" title="Respaldo y recuperación" action={<div className="prerequisite-actions">
     <button className="primary" disabled={busy || list.status !== 'ready'} aria-describedby={list.status !== 'ready' ? 'backup-availability' : undefined} onClick={() => void create()}>Crear respaldo</button>
     {list.status !== 'ready' && <small id="backup-availability" role="status">{list.status === 'loading' ? 'Consultando el destino del respaldo…' : list.message}</small>}
     {list.status === 'unavailable' && <button className="text-button" onClick={() => { setError(''); void load(); }}>Volver a comprobar</button>}
   </div>}>Incluye solo hechos confirmados por el servidor. No reemplaza una copia externa ni protege operaciones pendientes de Caja.</Heading>
     {error && (list.status !== 'unavailable' || list.message !== error) && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
-    <section className="panel"><p className="footnote">Los respaldos se guardan localmente. La retención, ubicación externa, RPO y RTO requieren la decisión DEC-012.</p>
+    <section className="panel"><p className="footnote">Estos respaldos quedan en el disco del servidor de Nativos, no en otro lugar: sirven para revisar o probar una restauración. La protección principal es la de la base de datos en Railway, que permite volver a un momento anterior.</p>
       {list.status === 'ready' && <AdminTable label="Respaldos locales" rows={list.items} empty="Aún no hay respaldos locales." columns={[
         { heading: 'Creado', cell: item => date(item.createdAt) },
         { heading: 'Esquema', cell: item => item.schemaVersion },

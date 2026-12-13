@@ -1467,6 +1467,21 @@
               "type": "string",
               "pattern": "^([1-9][0-9]?|100)$"
             }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sales",
+                "inventory",
+                "catalog",
+                "access",
+                "settings"
+              ]
+            }
           }
         ]
       }

@@ -37,6 +37,7 @@ export async function exercisePurchases(page: Page) {
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litro · entrada 2 ml');
   // Compra mal registrada: se anula con motivo (queda en el historial) y se registra corregida desde sus datos.
   const purchases = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) });
+  await purchases.locator('summary').first().click(); // UX-1312-08: Anular compra está en el detalle de la compra.
   await purchases.getByRole('button', { name: 'Anular compra', exact: true }).click();
   await expect(dialog).toContainText('Leche de prueba: −2 ml');
   await dialog.getByLabel('Motivo del cambio').fill('Precio unitario mal digitado');

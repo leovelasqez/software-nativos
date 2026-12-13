@@ -26,8 +26,9 @@ export async function exerciseCatalog(page: Page) {
   await dialog.getByLabel('Nombre', { exact: true }).fill('Batido de prueba'); await dialog.getByLabel('Referencia', { exact: true }).fill('E2E-BATIDO');
   await dialog.getByLabel('Tipo', { exact: true }).selectOption('prepared'); await dialog.getByLabel('Categoría').fill('Pruebas'); await dialog.getByLabel('Presentación').fill('12 onzas'); await dialog.getByLabel('Precio final (COP)').fill('12000'); await reason();
   await save('Guardar producto'); await expect(page.getByText('Sin impuesto asignado', { exact: true })).toBeVisible(); await expect(page.getByText(/Requiere receta activa/)).toBeVisible();
-  await page.getByLabel('Sucursal', { exact: true }).selectOption('centro');
-  await nav('Inventario'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
+  // UX-1312-03: Productos es catálogo compartido y no muestra selector de sucursal; Inventario sí.
+  await expect(page.getByLabel('Sucursal', { exact: true })).toHaveCount(0);
+  await nav('Inventario'); await page.getByLabel('Sucursal', { exact: true }).selectOption('centro'); await page.getByRole('button', { name: '+ Nuevo artículo' }).click();
   await dialog.getByLabel('Nombre del artículo').fill('Leche de prueba'); await dialog.getByLabel('Referencia').fill('E2E-LECHE'); await dialog.getByLabel('Unidad base', { exact: true }).selectOption('ml'); await reason(); await save('Guardar registro');
   await page.getByRole('button', { name: 'Registrar inicial · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Cantidad inicial').fill('2'); await dialog.getByLabel('Unidad de entrada').fill('l'); await dialog.getByLabel('Costo por ml (COP, opcional)').fill('3'); await reason(); await save('Guardar registro');
   await expect(page.getByText('2.000 ml', { exact: true })).toBeVisible();

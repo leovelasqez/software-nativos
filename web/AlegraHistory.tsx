@@ -36,11 +36,11 @@ function Import({ onDone }: { onDone: () => void }) {
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="panel"><header className="section-heading"><div><h2>Cargar historial</h2><p className="small">Archivo de facturas extraído de Alegra (invoices.ndjson). Repetir la carga no duplica facturas; las que cambiaron en Alegra se reportan sin sobrescribir.</p></div></header>
+  return <div className="alegra-import-body"><p className="small">Archivo de facturas extraído de Alegra (invoices.ndjson). Repetir la carga no duplica facturas; las que cambiaron en Alegra se reportan sin sobrescribir.</p>
     <div className="fields"><label>Archivo<input type="file" accept=".ndjson,.jsonl,application/x-ndjson" onChange={e => setFile(e.target.files?.[0] ?? null)} disabled={busy} /></label>
       <label>Fecha de corte<input type="date" value={cutoff} onChange={e => setCutoff(e.target.value)} disabled={busy} /></label>
       <div className="row-actions"><button className="primary" disabled={!file || !cutoff || busy} onClick={() => void run()}>{busy ? 'Cargando…' : 'Cargar facturas'}</button></div></div>
-    {progress && <p className="small" role="status">{progress}</p>}{error && <Notice error>{error}</Notice>}</section>;
+    {progress && <p className="small" role="status">{progress}</p>}{error && <Notice error>{error}</Notice>}</div>;
 }
 
 export function AlegraHistory({ branchId, admin }: { branchId: string; admin: boolean }) {
@@ -69,7 +69,6 @@ export function AlegraHistory({ branchId, admin }: { branchId: string; admin: bo
   useEffect(() => { void load(); return () => { generation.current++; }; }, [scope]);
   const scopes = admin ? [{ id: 'all', name: 'Todas las sedes' }, { id: 'milan', name: 'Milán' }, { id: 'centro', name: 'Centro' }, { id: 'unassigned', name: 'Sin sede identificada' }] : [{ id: branchId, name: 'Sucursal actual' }];
   return <><Heading eyebrow="SOLO CONSULTA" title="Historial Alegra">Ventas registradas en Alegra antes de usar Nativos. No afectan inventario, caja, turnos, puntos ni comisiones.</Heading>
-    {admin && <Import onDone={() => void load()} />}
     <section className="panel report-filters"><div className="fields">
       <label>Sede<select value={scope} onChange={e => setScope(e.target.value)}>{scopes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Desde<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
@@ -86,6 +85,8 @@ export function AlegraHistory({ branchId, admin }: { branchId: string; admin: bo
         <tbody>{summary.months.map(m => <tr key={m.month}><td>{monthName(m.month)}</td><td className="numeric">{m.documents.toLocaleString('es-CO')}</td><td className="numeric">{m.voided}</td><td className="numeric">{m.open ? `${m.open} · ${money(m.balance, 0)}` : '0'}</td><td className="numeric">{money(m.discount, 0)}</td><td className="numeric">{money(m.total, 0)}</td></tr>)}</tbody></table></div>}
       {admin && summary.batches.length > 0 && <details><summary>Cargas realizadas</summary><ul>{summary.batches.map(b => <li key={b.id}>{date(b.createdAt)} · {b.fileName} · corte {b.cutoff} · {b.inserted} nuevas, {b.duplicates} repetidas, {b.conflicts} con diferencias</li>)}</ul></details>}
     </section>}
+    {/* UX-1312-12: la carga del archivo es ocasional; va al final y plegada cuando ya hay historial. */}
+    {admin && <details className="panel alegra-import" open={summary ? !summary.coverage.documents || undefined : undefined}><summary>Cargar historial desde un archivo de Alegra</summary><Import onDone={() => void load()} /></details>}
     {products.length > 0 && <section className="panel"><header className="section-heading"><div><h2>Productos más vendidos</h2><p className="small">Período y vendedor filtrados, sin facturas anuladas.</p></div></header>
       <div className="table-wrap" role="region" aria-label="Productos vendidos" tabIndex={0}><table><thead><tr><th>Producto</th><th className="numeric">Cantidad</th><th className="numeric">Facturas</th><th className="numeric">Total</th></tr></thead>
         <tbody>{products.slice(0, 30).map(p => <tr key={p.name}><td>{p.name}</td><td className="numeric">{Number(p.quantity).toLocaleString('es-CO')}</td><td className="numeric">{p.documents.toLocaleString('es-CO')}</td><td className="numeric">{money(p.total, 0)}</td></tr>)}</tbody></table></div></section>}

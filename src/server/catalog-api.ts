@@ -27,7 +27,11 @@ function auditSafe(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !['unitCost', 'cost', 'margin'].includes(key)).map(([key, item]) => [key, auditSafe(item)]));
 }
 const itemSelect = 'SELECT id,name,reference,kind,base_unit AS "baseUnit" FROM inventory_items';
-const movementSelect = `SELECT id,item_id AS "itemId",warehouse_id AS "warehouseId",kind,quantity::text,entry,sale_id AS "saleId",purchase_id AS "purchaseId",transfer_event_id AS "transferEventId",count_id AS "countId",internal_consumption_id AS "internalConsumptionId","reverses_id" AS "reversesId",reason,created_at AS "createdAt" FROM inventory_movements`;
+const movementSelect = `SELECT id,item_id AS "itemId",warehouse_id AS "warehouseId",kind,quantity::text,
+  -- La forma de captura (cantidad, unidad, conversión) es lo único de entry que expone el contrato;
+  -- compras, traslados, conteos y consumos guardan ahí también sus referencias internas.
+  CASE WHEN entry ? 'quantity' AND entry ? 'unit' THEN jsonb_build_object('quantity',entry->>'quantity','unit',entry->>'unit',
+    'conversion',CASE WHEN jsonb_typeof(entry->'conversion')='object' THEN jsonb_build_object('factor',entry->'conversion'->>'factor','source',entry->'conversion'->>'source') END) END AS entry,sale_id AS "saleId",purchase_id AS "purchaseId",transfer_event_id AS "transferEventId",count_id AS "countId",internal_consumption_id AS "internalConsumptionId","reverses_id" AS "reversesId",reason,created_at AS "createdAt" FROM inventory_movements`;
 const costReconciliationSelect = `SELECT id,item_id AS "itemId",warehouse_id AS "warehouseId",unit_cost::text AS "unitCost",effective_from::text AS "effectiveFrom",reason,created_at AS "createdAt" FROM inventory_cost_reconciliations`;
 function validateNames(value: unknown) {
   if (!value || typeof value !== 'object') return;

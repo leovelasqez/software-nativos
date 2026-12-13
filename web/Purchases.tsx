@@ -1,3 +1,4 @@
+import { Icon } from './Icon.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
 import { allPages, api, date } from './api.ts';
@@ -54,19 +55,18 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
         return <article className={`catalog-row operation-value-row${p.voided ? ' purchase-voided' : ''}`} key={p.id}><div><span className="eyebrow">{p.paymentMethod.toUpperCase()}{p.voided && ' · ANULADA'}</span><h2>{p.supplierName}</h2>
           <p>{new Date(p.purchasedOn + 'T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'numeric', year: 'numeric' })} · {warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega'}</p>
           <details>
-            <summary>{p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}{expenses.length > 0 && ` · ${expenses.length} ${expenses.length === 1 ? 'gasto' : 'gastos'}`}</summary>
+            <summary>Ver {p.lines.length} {p.lines.length === 1 ? 'artículo' : 'artículos'}{expenses.length > 0 && ` · ${expenses.length} ${expenses.length === 1 ? 'gasto' : 'gastos'}`}</summary>
             {p.lines.map(l => {
               const item = items.find(i => i.id === l.itemId);
               const bought = item ? purchaseUnitName(l.unit, item.baseUnit) : l.unit;
               return <p key={l.itemId}>{item?.name ?? 'Artículo'}: {amount(l.quantity)} {bought}{l.conversion && ` de ${amount(l.conversion.factor)} ${item ? baseUnitName(item.baseUnit) : ''}`} · entrada {amount(l.baseQuantity)} {item ? baseUnitName(item.baseUnit) : 'base'} · {money(l.lineTotal, 2)}</p>;
             })}
             {expenses.map((expense, index) => <p key={index}>{expense.concept} · {expense.category} · {money(expense.lineTotal, 2)}</p>)}
+            {/* UX-1312-08: anular es una corrección poco frecuente; vive en el detalle de la compra y no compite con el total. */}
+            {canWrite && !p.voided && <div className="row-actions purchase-detail-actions"><button className="text-button quiet-action" onClick={() => setVoiding(p)}><Icon name="warning"/>Anular compra</button></div>}
           </details>
           {p.voided && <p className="muted">Anulada el {date(p.voided.voidedAt)} por {p.voided.actorName}: {p.voided.reason}</p>}
-          {canWrite && <div className="row-actions">
-            {!p.voided && <button className="secondary" onClick={() => setVoiding(p)}>Anular compra</button>}
-            {p.voided && !expenses.length && p.lines.length > 0 && <button className="secondary" onClick={() => { setCopyFrom(p); setDialog('purchase'); }}>Registrar corregida</button>}
-          </div>}
+          {canWrite && p.voided && !expenses.length && p.lines.length > 0 && <div className="row-actions"><button className="secondary" onClick={() => { setCopyFrom(p); setDialog('purchase'); }}>Registrar corregida</button></div>}
         </div><strong className="operation-value">{p.voided ? <s>{money(p.paidAmount, 2)}</s> : money(p.paidAmount, 2)}</strong>
         </article>;
       })}

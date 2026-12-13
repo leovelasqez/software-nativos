@@ -107,7 +107,7 @@ export async function exerciseSellers(parent: Page, password: string) {
   await dialog.getByRole('button', { name: 'Cerrar formulario', exact: true }).click(); await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click(); await expect(page.locator('.pos-sync')).toContainText('0 pendientes');
   await page.goto('/'); await page.getByLabel('Sucursal', { exact: true }).selectOption('milan'); await adminNavigation(page, 'Informes');
-  await page.getByRole('combobox', { name: 'Informe', exact: true }).selectOption('sellers'); await page.getByLabel('Vendedor del informe').selectOption(ana);
+  await page.getByRole('combobox', { name: 'Informe', exact: true }).selectOption('sellers'); await page.locator('summary').filter({ hasText: 'Más filtros' }).click(); await page.getByLabel('Vendedor del informe').selectOption(ana);
   await page.getByRole('button', { name: 'Aplicar filtros' }).click();
   const row = page.getByRole('region', { name: 'Resultados del informe' }); await expect(row).toContainText('Ana de ventas E2E');
   await expect(row).toContainText('900'); await expect(row).toContainText('1.000');

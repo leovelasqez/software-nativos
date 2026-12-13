@@ -20,13 +20,17 @@ function RecordDetails({ value }: { value: Record<string, unknown> }) {
     : reportValue(key,item)}</dd></div>)}</dl>;
 }
 
+// UX-1312-06: los informes abren con el mes en curso (hora de Colombia) en lugar de todo el historial,
+// y los filtros secundarios quedan en "Más filtros" para que los resultados se vean sin bajar.
+const bogotaDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(date);
+const monthStart = () => bogotaDay().slice(0, 8) + '01';
 export function Reports({ branchId }: { branchId: string }) {
-  const [kind, setKind] = useState('sales'); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  const [kind, setKind] = useState('sales'); const [from, setFrom] = useState(monthStart); const [to, setTo] = useState('');
   const emptyFilters = { productId: '', customerId: '', supplierId: '' };
   const [selection, setSelection] = useState({ branchId, ...emptyFilters });
   const { productId, customerId, supplierId } = selection.branchId === branchId ? selection : emptyFilters;
   function selectFilter(key: keyof typeof emptyFilters, value: string) { setSelection(previous => ({ ...(previous.branchId === branchId ? previous : emptyFilters), branchId, [key]: value })); }
-  const [paymentMethod, setPaymentMethod] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState(''); const [rangeTick, setRangeTick] = useState(0);
   const [sellerId, setSellerId] = useState('');
   const [sellers, setSellers] = useState<Choice[]>([]);
   useEffect(() => { let active=true; setSellerId(''); setSellers([]); void api<{items:Choice[]}>(`/seller-options?branchId=${branchId}`).then(result=>{if(active)setSellers(result.items);}).catch(()=>{}); return()=>{active=false;}; },[branchId]);
@@ -47,19 +51,23 @@ export function Reports({ branchId }: { branchId: string }) {
     } catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { void load(); return()=>{generation.current++;}; }, [branchId, kind]);
+  useEffect(() => { if (rangeTick) void load(); }, [rangeTick]);
   useEffect(() => { let active=true; setProducts([]); setCustomers([]); void Promise.all([allPages<Choice>(`/products?branchId=${branchId}`), allPages<Choice>(`/customers?branchId=${branchId}`, null)]).then(([product, customer]) => { if(active){setProducts(product); setCustomers(customer);} }).catch(() => { if(active){setProducts([]); setCustomers([]);} }); return()=>{active=false;}; }, [branchId]);
   useEffect(() => { let active=true; setSuppliers([]); void allPages<Choice>(`/suppliers?branchId=${branchId}`).then(result => {if(active)setSuppliers(result);}).catch(() => {if(active)setSuppliers([]);}); return()=>{active=false;}; }, [branchId]);
   const columns=(reportColumns[kind]??[]).filter(key=>report?.items.some(item=>item[key]!==undefined));
   return <><Heading eyebrow="CONSULTA ONLINE" title="Informes">Consulta ventas, inventario y movimientos confirmados. Las operaciones offline aparecen después de sincronizarse.</Heading>
     <section className="panel report-filters"><div className="fields">
       <label>Informe<select value={kind} onChange={e => { setKind(e.target.value); setPaymentMethod(''); }}>{kinds.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
-      {(kind === 'sales' || kind === 'sellers') && <label>Vendedor<select aria-label="Vendedor del informe" value={sellerId} onChange={e=>setSellerId(e.target.value)}><option value="">Todos</option><option value="unassigned">Sin vendedor registrado</option>{sellers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
       <label>Desde<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Hasta<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+      <div className="report-ranges" role="group" aria-label="Rango rápido"><button type="button" className="text-button" onClick={() => { setFrom(bogotaDay()); setTo(bogotaDay()); setRangeTick(t => t + 1); }}>Hoy</button><button type="button" className="text-button" onClick={() => { setFrom(monthStart()); setTo(''); setRangeTick(t => t + 1); }}>Este mes</button><button type="button" className="text-button" onClick={() => { setFrom(''); setTo(''); setRangeTick(t => t + 1); }}>Todo el historial</button></div>
+    </div>{(kind === 'sales' || kind === 'sellers' || kind === 'waste' || kind === 'loyalty' || kind === 'purchases') && <details className="report-more" open={Boolean((sellerId || productId || customerId || supplierId || paymentMethod)) || undefined}><summary>Más filtros{(sellerId || productId || customerId || supplierId || paymentMethod) ? ' · con filtros activos' : ''}</summary><div className="fields">
+      {(kind === 'sales' || kind === 'sellers') && <label>Vendedor<select aria-label="Vendedor del informe" value={sellerId} onChange={e=>setSellerId(e.target.value)}><option value="">Todos</option><option value="unassigned">Sin vendedor registrado</option>{sellers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'waste') && <label>Producto<select value={productId} onChange={e => selectFilter('productId', e.target.value)}><option value="">Todos</option>{products.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'loyalty') && <label>Cliente<select value={customerId} onChange={e => selectFilter('customerId', e.target.value)}><option value="">Todos</option>{customers.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {kind === 'purchases' && <label>Proveedor<select value={supplierId} onChange={e => selectFilter('supplierId', e.target.value)}><option value="">Todos</option>{suppliers.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'purchases') && <label>Medio<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="">Todos</option>{(kind === 'purchases' ? [...methods, { id: 'other', name: 'Otro' }] : methods).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
+    </div></details>}<div className="fields">
       <div className="row-actions"><button className="secondary" disabled={loading} onClick={() => void load()}>Aplicar filtros</button><button className="primary" onClick={() => void exportXlsx()}>Exportar Excel</button></div>
     </div></section>
     {error && <Notice error>{error}</Notice>}{loading && <p className="empty" role="status">Consultando informe…</p>}
