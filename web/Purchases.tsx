@@ -29,6 +29,9 @@ type Line = { id: string; itemId: string; quantity: string; unit: string; packag
 const decimalText = (value: string) => value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 type ExpenseDraft = { id: string; concept: string; category: string; lineTotal: string };
 const newExpense = (): ExpenseDraft => ({ id: crypto.randomUUID(), concept: '', category: '', lineTotal: '' });
+/** Primero se elige qué se registra: compra (entra al inventario) o gasto (no suma inventario). "mixta" solo para corregir una compra vieja que traía ambos. */
+type PurchaseKind = 'compra' | 'gasto' | 'mixta';
+const copyKind = (p: Purchase): PurchaseKind => p.lines.length && p.expenseLines?.length ? 'mixta' : p.lines.length ? 'compra' : 'gasto';
 const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: '', unit: '', packageContent: '', unitPrice: '' });
 const decimalPattern = '(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?';
 const amount = (value: number | string) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6 }).format(Number(value));
@@ -91,7 +94,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   return <><Heading eyebrow="ABASTECIMIENTO" title="Compras y proveedores" action={canWrite && <div className="prerequisite-actions">
     <div className="row-actions">
       <button className={needsSupplier ? 'primary' : 'secondary'} onClick={() => setDialog('supplier')}>{needsSupplier ? 'Crear proveedor' : '+ Proveedor'}</button>
-      <button className={needsSupplier ? 'secondary' : 'primary'} disabled={!suppliers?.length} aria-describedby={needsSupplier ? 'purchase-prerequisite' : undefined} onClick={openPurchase}>+ Registrar compra</button>
+      <button className={needsSupplier ? 'secondary' : 'primary'} disabled={!suppliers?.length} aria-describedby={needsSupplier ? 'purchase-prerequisite' : undefined} onClick={openPurchase}>+ Registrar compra o gasto</button>
     </div>
     {needsSupplier && <small id="purchase-prerequisite">Crea un proveedor antes de registrar una compra.</small>}
   </div>}>Lo que se compra y se paga en esta sucursal: mercancía que entra al inventario y gastos (gas, transporte, reparaciones…).</Heading>
@@ -185,11 +188,22 @@ function CashShiftField({ branchId }: { branchId: string }) {
     ? <><p className="muted">El efectivo sale del turno de {describe(shifts[0]!)}. La salida aparece en la Caja como «Compra» y se descuenta del efectivo esperado; no la registres otra vez como gasto.</p><input type="hidden" name="cashShiftId" value={shifts[0]!.id} /></>
     : <label>Turno de caja<select name="cashShiftId" required defaultValue=""><option value="">Selecciona el turno</option>{shifts.map(s => <option value={s.id} key={s.id}>{describe(s)}</option>)}</select></label>}</>;
 }
-function PurchaseForm({ branchId, canPayFromCash, suppliers, items, purchases, warehouses, copyFrom, close, saved, supplierCreated }: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void> }) {
+function PurchaseForm(props: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void> }) {
+  const [kind, setKind] = useState<PurchaseKind | null>(props.copyFrom ? copyKind(props.copyFrom) : null);
+  if (!kind) return <Dialog className="operation-dialog" title="¿Qué vas a registrar?" onClose={props.close} focusSelector=".purchase-kind button">
+    <div className="purchase-kind">
+      <button type="button" aria-label="Compra" aria-describedby="purchase-kind-compra" onClick={() => setKind('compra')}><Icon name="package" /><strong>Compra</strong><span id="purchase-kind-compra">Mercancía o insumos que entran al inventario (leche, café, vasos…).</span></button>
+      <button type="button" aria-label="Gasto" aria-describedby="purchase-kind-gasto" onClick={() => setKind('gasto')}><Icon name="receipt" /><strong>Gasto</strong><span id="purchase-kind-gasto">Gas, transporte, reparaciones, servicios… No suma inventario y sale en Informes por categoría.</span></button>
+    </div>
+  </Dialog>;
+  return <PurchaseDetailsForm {...props} kind={kind} changeKind={props.copyFrom ? null : () => setKind(null)} />;
+}
+function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purchases, warehouses, copyFrom, close, saved, supplierCreated, kind, changeKind }: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void>; kind: PurchaseKind; changeKind: (() => void) | null }) {
+  const withItems = kind !== 'gasto'; const withExpenses = kind !== 'compra';
   const [supplierId, setSupplierId] = useState(copyFrom?.supplierId ?? ''); const [addingSupplier, setAddingSupplier] = useState(false);
   const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>(() => copyFrom?.lines.length ? copyFrom.lines.map(l => ({ id: crypto.randomUUID(), itemId: l.itemId, quantity: decimalText(l.quantity),
-    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', unitPrice: decimalText(l.unitPrice) })) : copyFrom?.expenseLines?.length ? [] : [newLine()]);
-  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => (copyFrom?.expenseLines ?? []).map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: e.category, lineTotal: decimalText(e.lineTotal) })));
+    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', unitPrice: decimalText(l.unitPrice) })) : withItems ? [newLine()] : []);
+  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: e.category, lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [newExpense()] : []);
   const categories = [...new Set(purchases.flatMap(p => (p.expenseLines ?? []).map(e => e.category)))].sort();
   const lineCount = lines.length + expenses.length;
   const defaultWarehouse = copyFrom?.warehouseId ?? warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
@@ -199,13 +213,16 @@ function PurchaseForm({ branchId, canPayFromCash, suppliers, items, purchases, w
   const total = itemsTotal + expensesTotal;
   const onlyExpenses = lines.length === 0 && expenses.length > 0;
   const [paymentMethod, setPaymentMethod] = useState(copyFrom?.paymentMethod === CASH_DRAWER && !canPayFromCash ? 'efectivo' : copyFrom?.paymentMethod ?? 'efectivo');
-  return <Dialog className="operation-dialog" title={copyFrom ? 'Registrar compra corregida' : 'Registrar compra o gasto pagado'} onClose={close}><SaveForm label={onlyExpenses ? 'Registrar gasto' : 'Registrar compra'} onSave={async d => {
+  const title = kind === 'gasto' ? (copyFrom ? 'Registrar gasto corregido' : 'Registrar gasto pagado') : copyFrom ? 'Registrar compra corregida' : 'Registrar compra';
+  const paidLabel = kind === 'compra' ? 'Importe pagado (debe coincidir con los artículos)' : kind === 'gasto' ? 'Importe pagado (debe coincidir con los gastos)' : 'Importe pagado (debe coincidir con artículos y gastos)';
+  return <Dialog className="operation-dialog" title={title} onClose={close}><SaveForm label={onlyExpenses ? 'Registrar gasto' : 'Registrar compra'} onSave={async d => {
     await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
       const base = items.find(i => i.id === l.itemId)?.baseUnit;
       return { itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: base ? purchaseConversion(l.unit, base, l.packageContent) : null, unitPrice: l.unitPrice };
     }) }); await saved();
   }}>
-    <div className="fields"><div className="purchase-supplier-field"><label>Proveedor<select name="supplierId" value={supplierId} onChange={e => setSupplierId(e.target.value)} required><option value="">Selecciona un proveedor</option>{suppliers.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="text-button" onClick={() => setAddingSupplier(true)}>+ Nuevo proveedor</button></div><label>Fecha de compra<input name="purchasedOn" type="date" defaultValue={copyFrom?.purchasedOn ?? dashboardDates(new Date()).today} required /></label><label className="purchase-payment">Medio de pago<select name="paymentMethod" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>{canPayFromCash && <option value={CASH_DRAWER}>Efectivo de la caja (turno abierto)</option>}<option value="efectivo">Efectivo guardado (no sale de la caja)</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label>
+    {changeKind && <p className="purchase-kind-current">{kind === 'gasto' ? <>Gasto: <span className="muted">no suma inventario.</span></> : <>Compra: <span className="muted">entra al inventario.</span></>} <button type="button" className="text-button" onClick={changeKind}>{kind === 'gasto' ? 'Es una compra' : 'Es un gasto'}</button></p>}
+    <div className="fields"><div className="purchase-supplier-field"><label>{kind === 'gasto' ? 'Proveedor (a quién se pagó)' : 'Proveedor'}<select name="supplierId" value={supplierId} onChange={e => setSupplierId(e.target.value)} required><option value="">Selecciona un proveedor</option>{suppliers.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="text-button" onClick={() => setAddingSupplier(true)}>+ Nuevo proveedor</button></div><label>{kind === 'gasto' ? 'Fecha del gasto' : 'Fecha de compra'}<input name="purchasedOn" type="date" defaultValue={copyFrom?.purchasedOn ?? dashboardDates(new Date()).today} required /></label><label className="purchase-payment">Medio de pago<select name="paymentMethod" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>{canPayFromCash && <option value={CASH_DRAWER}>Efectivo de la caja (turno abierto)</option>}<option value="efectivo">Efectivo guardado (no sale de la caja)</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label>
       {/* Una bodega por sucursal: solo se pregunta cuando hay más de una. */}
       {lines.length > 0 && (warehouses.length > 1 ? <label>Bodega de entrada<select name="warehouseId" defaultValue={defaultWarehouse} required>{warehouses.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select></label> : <input type="hidden" name="warehouseId" value={defaultWarehouse} />)}</div>
     {paymentMethod === CASH_DRAWER && <CashShiftField branchId={branchId} />}
@@ -247,9 +264,8 @@ function PurchaseForm({ branchId, canPayFromCash, suppliers, items, purchases, w
       </section>;
     })}
     <datalist id="expense-categories">{categories.map(c => <option value={c} key={c} />)}</datalist>
-    <div className="row-actions"><button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button></div>
-    <p className="muted">Artículo: mercancía que entra al inventario. Gasto: gas, transporte, reparaciones… no suma inventario y sale en Informes por categoría.</p>
-    <dl className="purchase-total">{lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
-    <DecimalField key={`paid-${total}`} money label="Importe pagado (debe coincidir con artículos y gastos)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />
+    <div className="row-actions">{withItems && <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button>}{withExpenses && <button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button>}</div>
+    <dl className="purchase-total">{kind === 'mixta' && lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{kind === 'mixta' && expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
+    <DecimalField key={`paid-${total}`} money label={paidLabel} name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />
   </SaveForm>{addingSupplier && <SupplierForm branchId={branchId} close={() => setAddingSupplier(false)} saved={async supplier => { await supplierCreated(); setSupplierId(supplier.id); setAddingSupplier(false); }} />}</Dialog>;
 }

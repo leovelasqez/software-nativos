@@ -10,7 +10,7 @@ export async function exercisePurchases(page: Page) {
   await expect(page.getByRole('heading', { name: 'Compras y proveedores', exact: true })).toBeVisible();
   const dialog = page.getByRole('dialog');
   // AC-017-08: the first purchase starts with a supplier in this branch.
-  const register = page.getByRole('button', { name: '+ Registrar compra', exact: true });
+  const register = page.getByRole('button', { name: '+ Registrar compra o gasto', exact: true });
   await expect(register).toBeDisabled();
   await expect(register).toHaveAccessibleDescription('Crea un proveedor antes de registrar una compra.');
   await page.getByRole('button', { name: 'Crear proveedor', exact: true }).click();
@@ -20,6 +20,11 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog).not.toBeVisible();
   await expect(register).toBeEnabled();
   await register.click();
+  // Leo 13-12-2026: primero se elige si es compra o gasto; luego sale solo ese formulario.
+  await expect(dialog.getByRole('heading', { name: '¿Qué vas a registrar?', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Compra', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Registrar compra', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '+ Agregar gasto', exact: true })).toHaveCount(0);
   await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Artículo 1').selectOption({ label: 'Leche de prueba (ml)' });
   // Compras en la unidad del proveedor: 0,002 litros a $7.000/litro entran como 2 ml ($7 por ml).
@@ -27,7 +32,7 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Cantidad 1 (litro)').fill('0.002');
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('7000');
   await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · el costo del artículo pasa a $ 7 por ml.');
-  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('14');
+  await dialog.getByLabel('Importe pagado (debe coincidir con los artículos)').fill('14');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proveedor E2E', exact: true })).toBeVisible();
@@ -46,32 +51,33 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByLabel('Proveedor')).toHaveValue(/.+/);
   await expect(dialog.getByLabel('Cantidad 1 (litro)')).toHaveValue('0.002');
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('6000');
-  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('12');
+  await dialog.getByLabel('Importe pagado (debe coincidir con los artículos)').fill('12');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases).toHaveCount(2);
   await expect(purchases.filter({ hasText: 'ANULADA' })).toContainText('Precio unitario mal digitado');
   await expect(purchases.filter({ hasNotText: 'ANULADA' })).toContainText('12');
-  // Leo 13-12-2026: un gasto que no es inventario se registra en el mismo formulario, con su medio de pago.
+  // Leo 13-12-2026: un gasto que no es inventario se elige como Gasto y se registra con su medio de pago.
   await register.click();
+  await dialog.getByRole('button', { name: 'Gasto', exact: true }).click();
+  await expect(dialog.getByLabel('Artículo 1')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '+ Agregar artículo', exact: true })).toHaveCount(0);
   // Un proveedor nuevo se crea sin salir de la compra y queda elegido.
   await dialog.getByRole('button', { name: '+ Nuevo proveedor', exact: true }).click();
   const supplierDialog = page.getByRole('dialog', { name: 'Nuevo proveedor' });
   await supplierDialog.getByLabel('Nombre').fill('Gasera E2E');
   await supplierDialog.getByRole('button', { name: 'Guardar proveedor', exact: true }).click();
   await expect(supplierDialog).not.toBeVisible();
-  const purchaseDialog = page.getByRole('dialog', { name: 'Registrar compra o gasto pagado' });
-  await expect(purchaseDialog.getByLabel('Proveedor')).toHaveValue(/.+/);
-  await expect(purchaseDialog.getByLabel('Proveedor').locator('option:checked')).toHaveText('Gasera E2E');
-  await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
+  const purchaseDialog = page.getByRole('dialog', { name: 'Registrar gasto pagado' });
+  await expect(purchaseDialog.getByLabel('Proveedor (a quién se pagó)')).toHaveValue(/.+/);
+  await expect(purchaseDialog.getByLabel('Proveedor (a quién se pagó)').locator('option:checked')).toHaveText('Gasera E2E');
+  await dialog.getByLabel('Proveedor (a quién se pagó)').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Medio de pago').selectOption({ label: 'Transferencia' });
-  await dialog.getByRole('button', { name: '+ Agregar gasto', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Quitar', exact: true }).first().click();
   await expect(dialog.getByLabel('Bodega de entrada')).toHaveCount(0);
   await dialog.getByLabel('Gasto 1: concepto').fill('Pipeta de gas');
   await dialog.getByLabel('Categoría 1').fill('Servicios');
   await dialog.getByLabel('Valor 1 (COP)').fill('45000');
-  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('45000');
+  await dialog.getByLabel('Importe pagado (debe coincidir con los gastos)').fill('45000');
   await expect(dialog.getByText('Total', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Registrar gasto', exact: true }).click();
   await expect(dialog).not.toBeVisible();
