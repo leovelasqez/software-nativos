@@ -27,7 +27,6 @@ test('AC-021-02/03 — formulario único, importación confirmada y recuperació
     const dialog = page.getByRole('dialog'); const form = dialog.locator('form');
     await dialog.getByLabel('Nombre completo').fill('Cajero estados'); await dialog.getByLabel('Usuario de acceso').fill('states-cashier');
     await dialog.getByLabel('Contraseña', { exact: true }).fill(password); await dialog.getByLabel('Centro', { exact: true }).check();
-    await dialog.getByLabel('Motivo del cambio').fill('Alta sintética de estados');
     let requests = 0;
     const gate = new Promise<void>(resolveGate => { release = resolveGate; });
     await page.route('**/api/users', async route => {

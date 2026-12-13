@@ -58,7 +58,7 @@ function CommissionForm({ item, close, saved }: { item: CommissionSetting; close
   }}><p>{item.name} · {item.presentation}</p><label>Comisión por unidad (COP)<input name="amount" defaultValue={item.amount ?? ''} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" autoFocus />
     <small>Déjalo vacío si está pendiente. Usa 0 para indicar que este producto no genera comisión.</small></label>
     <Notice>Una comisión de $1.000 con descuento del 10% genera $900. Las devoluciones revierten la comisión correspondiente. Las ventas ya cobradas conservan su valor original.</Notice>
-    <Reason /></SaveForm></Dialog>;
+    <Reason auto="Cambio de comisión" /></SaveForm></Dialog>;
 }
 
 function SellerForm({ me, seller, close, saved }: { me: Me; seller: Seller | null; close: () => void; saved: () => Promise<void> }) {
@@ -77,7 +77,7 @@ function SellerForm({ me, seller, close, saved }: { me: Me; seller: Seller | nul
       <fieldset className="choice-group"><legend>Sucursales donde vende</legend>{me.branches.map(b => <label className="check" key={b.id}>
         <input type="checkbox" name="branchIds" value={b.id} defaultChecked={seller?.branchIds.includes(b.id)} />{b.name}</label>)}</fieldset>
       <label className="check"><input type="checkbox" name="active" defaultChecked={seller?.active ?? true} />Vendedor activo</label>
-      <Reason />
+      <Reason auto={seller ? 'Edición de vendedor' : 'Alta de vendedor'} />
     </SaveForm>
   </Dialog>;
 }

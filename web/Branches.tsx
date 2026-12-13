@@ -31,7 +31,7 @@ export function Branches({ me, branchId, refresh }: { me: Me; branchId: string; 
       }}><label>Nombre<input name="name" minLength={2} maxLength={100} required autoFocus defaultValue={editor.kind === 'branch' ? editor.isNew ? '' : detail?.branch.name : editor.value?.name} /></label>
         {editor.kind === 'branch' && editor.isNew && <p className="small">Se creará una bodega de venta y una caja para este local. Quedará asignado a tu usuario.</p>}
         {editor.kind === 'warehouse' && <label className="check"><input type="checkbox" name="isDefault" defaultChecked={editor.value?.isDefault} />Usar como bodega predeterminada de venta</label>}
-        {editor.kind === 'device' && <><label>Modelo de impresora<input name="printerModel" maxLength={100} defaultValue={editor.value?.printerModel ?? ''} placeholder="Sin configurar" /></label><label className="check"><input type="checkbox" name="active" defaultChecked={editor.value?.active ?? false} />Equipo activo</label><p className="small">Desactiva la caja anterior antes de activar otra en este local.</p></>}<Reason />
+        {editor.kind === 'device' && <><label>Modelo de impresora<input name="printerModel" maxLength={100} defaultValue={editor.value?.printerModel ?? ''} placeholder="Sin configurar" /></label><label className="check"><input type="checkbox" name="active" defaultChecked={editor.value?.active ?? false} />Equipo activo</label><p className="small">Desactiva la caja anterior antes de activar otra en este local.</p></>}<Reason auto={editor.kind === 'branch' ? 'Cambio de sucursal' : editor.kind === 'warehouse' ? 'Cambio de bodega' : 'Cambio de equipo de caja'} />
       </SaveForm></Dialog>}
   </>;
 }
