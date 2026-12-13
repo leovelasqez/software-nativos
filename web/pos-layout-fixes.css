@@ -156,3 +156,26 @@
 .cash-result strong { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .cash-result.is-missing { background: var(--errorbg); color: var(--error); }
 @media (max-width: 560px) { .cash-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Turno abierto en otro navegador, consultado por un administrador desde el servidor. */
+.remote-shift { margin-bottom: 22px; }
+.remote-shift .section-heading { padding-bottom: 10px; }
+.remote-shift .section-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.remote-shift-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 24px 18px; }
+.remote-shift-toolbar p { margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.remote-shift-toolbar .row-actions { margin: 0; }
+.remote-shift > .notice { margin: 0 24px 16px; }
+.remote-shift-sale { padding: 16px 24px; }
+.remote-shift-sale h2 { font-size: 17px; font-variant-numeric: tabular-nums; }
+.remote-shift-sale p { margin: 4px 0 2px; }
+.remote-shift-sale small { color: var(--muted); font-size: 12px; }
+.remote-shift-summary { display: grid; gap: 12px; justify-items: start; }
+.remote-shift-summary p { margin: 0; }
+.remote-shift-summary .notice { margin: 0; justify-self: stretch; }
+@media (max-width: 600px) {
+  .remote-shift-toolbar { padding: 0 16px 16px; }
+  .remote-shift-toolbar .row-actions { width: 100%; }
+  .remote-shift > .notice { margin: 0 16px 14px; }
+  .remote-shift-sale { padding: 14px 16px; }
+}
+.pos-content:not(.is-sale) > .pos-alerts:not(:empty) { margin-bottom: 16px; }
