@@ -10,7 +10,7 @@ const actions: Record<string, string> = { 'setup.completed': 'Configuración ini
   'agent.supplier_created': 'Proveedor creado por un agente', 'agent.purchase_registered': 'Factura de proveedor registrada por un agente',
   'catalog.post./api/purchases': 'Compra registrada', 'catalog.post./api/purchases/:id/void': 'Compra anulada',
   // UX-1312-05: operaciones de Caja y de catálogo/inventario en lenguaje del negocio (antes se veía el código interno).
-  'sale.split': 'Venta cobrada', 'sale.charge': 'Venta cobrada', 'sale.refund': 'Devolución registrada', 'order.save': 'Pedido guardado',
+  'sale.split': 'Venta cobrada', 'sale.charge': 'Venta cobrada', 'sale.refund': 'Devolución registrada', 'sale.payment_correction': 'Medio de pago corregido', 'order.save': 'Pedido guardado',
   'order.prepare': 'Pedido enviado a preparación', 'order.cancel': 'Productos cancelados de un pedido', 'shift.open': 'Turno abierto',
   'shift.close': 'Turno cerrado', 'cash.movement': 'Movimiento de caja (gasto, retiro, ingreso o corrección)', 'pos.enrolled': 'Caja conectada al servidor',
   'pos.quarantine.reviewed': 'Rechazo de Caja revisado', 'customer.created': 'Cliente creado', 'agent.created': 'Agente de IA conectado',

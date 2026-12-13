@@ -6,7 +6,7 @@ import type { ShiftReport } from '../src/shift-receipt.ts';
 import { Dialog, Logo, Notice } from './components.tsx';
 
 const salesLabels = { cash: 'Ventas en efectivo', card: 'Ventas por tarjeta', transfer: 'Ventas por transferencias', breb: 'Ventas por Bre-B', daviplata: 'Ventas por Daviplata', nequi: 'Ventas por Nequi' };
-const kinds = { sale: 'Venta', refund: 'Devolución', income: 'Ingreso', expense: 'Gasto', withdrawal: 'Retiro', correction: 'Corrección' };
+const kinds = { sale: 'Venta', refund: 'Devolución', payment_correction: 'Cambio de medio de pago', income: 'Ingreso', expense: 'Gasto', withdrawal: 'Retiro', correction: 'Corrección' };
 
 export function ShiftReceiptDialog({ receipt: r, pending, shared = false, onClose }: { receipt: ShiftReport; pending: boolean; shared?: boolean; onClose: () => void }) {
   const preview = 'viewedAtMs' in r;

@@ -10,3 +10,4 @@ export const isOrderEvent = ajv.compile<OrderEvent>(dereference(v2).event);
 export const isOrderEventV3 = ajv.compile<OrderEvent>(schemaV3.event);
 export const isCommandEventV3 = ajv.compile<CommandEvent>(schemaV3.commandEvent);
 export const isOrderEventV4 = ajv.compile<OrderEvent>(schemaV4.event);
+export const isCommandEventV4 = ajv.compile<CommandEvent>(schemaV4.commandEvent);

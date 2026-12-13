@@ -15,14 +15,15 @@ export type CommandEvent = { kind: 'order.save'; order: OrderV2 }
   | { kind: 'order.prepare'; orderId: string; revision: number }
   | { kind: 'order.cancel'; orderId: string; revision: number; lines: (Selection & { preparedQuantity: string })[]; reason: string }
   | { kind: 'sale.split'; orderId: string; revision: number; selection: Selection[]; customerId: string | null; tip: Adjustment; shipping: string; payments: Payment[]; points?:string; ruleId?:string; loyalty?:LoyaltyMeta; sellerId?:string; sellerSnapshotId?:string }
-  | { kind: 'sale.refund'; saleId: string; lines: (Selection & { recoverable: boolean })[]; tip: string; shipping: string; payments: Payment[]; reason: string };
+  | { kind: 'sale.refund'; saleId: string; lines: (Selection & { recoverable: boolean })[]; tip: string; shipping: string; payments: Payment[]; reason: string }
+  | { kind: 'sale.payment_correction'; saleId: string; payments: Payment[]; reason: string };
 export type OrderEvent = CommandEvent & { occurredAtMs: number; shiftId: string | null };
 function fail(message: string): never { throw new CatalogError(message); }
 const min = (a: bigint, b: bigint) => a < b ? a : b;
 const ratio = (a: bigint, b: bigint, c: bigint) => c === 0n ? 0n : (a * b + c / 2n) / c;
 export const emptyLine = (l: OrderLine): LineV2 => ({ ...l, notes: '', discount: { kind: 'amount', value: '0' }, sentQuantity: '0' });
 export function upgradeOrder(o: Order): OrderV2 { return { ...o, lines: o.lines.map(emptyLine), customerId: null, mode: 'counter', label: '', address: '', rider: '', deliveryStatus: 'pending', shipping: '0', closed: false }; }
-export function eventAction(e: CommandEvent): Action { return e.kind === 'sale.split' ? 'sale.charge' : e.kind === 'sale.refund' ? 'sale.refund' : e.kind === 'order.cancel' ? 'sale.cancel' : 'order.write'; }
+export function eventAction(e: CommandEvent): Action { return e.kind === 'sale.split' || e.kind === 'sale.payment_correction' ? 'sale.charge' : e.kind === 'sale.refund' ? 'sale.refund' : e.kind === 'order.cancel' ? 'sale.cancel' : 'order.write'; }
 export function discountValue(gross: bigint, a: Adjustment) {
   const value = decimal(a.value); const result = a.kind === 'percent' ? ratio(gross, value, decimal('100')) : value;
   if (value < 0n || result > gross || a.kind === 'percent' && value > decimal('100')) fail('El descuento no puede superar el importe de la línea.'); return result;
@@ -89,6 +90,26 @@ export function legacySale(data: Record<string, unknown>, snapshots: Snapshot[])
   const assigned = allocate(decimal(old.total),old.lines.map(l=>decimal(l.amount)));
   return { ...old, orderId:'legacy-'+old.id,customer:null,products:old.subtotal,discount:'0',tip:'0',shipping:'0',tipPaid:'0',shippingPaid:'0',warehouseId:snapshots.find(s=>s.id===old.lines[0]?.snapshotId)?.warehouseId??'',payments:[{...old.payment,applied:old.cashApplied==='0'?old.total:old.cashApplied}],lines:old.lines.map((l,i)=>({...l,notes:'',productType:snapshots.find(s=>s.id===l.snapshotId)?.products.find(p=>p.id===l.productId)?.type??'prepared',gross:l.amount,discount:'0',paidAmount:assigned[i]!})) };
 }
+/** Registro inmutable de un cambio de medio de pago de una venta (la venta original no se modifica). */
+export interface PaymentCorrection { id: string; saleId: string; receiptNumber: string; total: string; previousPayments: SaleV2['payments']; payments: SaleV2['payments']; previousCashApplied: string; cashApplied: string; cashDelta: string; reason: string; occurredAtMs: number; actorName: string }
+const byTime = (a: PaymentCorrection, b: PaymentCorrection) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id);
+/** La venta tal como quedó pagada después de sus correcciones, con el historial de cambios para mostrarlo. */
+export function effectiveSale<T extends Pick<SaleV2, 'id' | 'payments' | 'cashApplied' | 'change'>>(sale: T, corrections: PaymentCorrection[]): T & { paymentCorrections?: PaymentCorrection[] } {
+  const own = corrections.filter(c => c.saleId === sale.id).sort(byTime); const last = own.at(-1);
+  return last ? { ...sale, payments: last.payments, cashApplied: last.cashApplied, change: '0', paymentCorrections: own } : sale;
+}
+// Cambia el medio con que se pagó una venta del turno abierto. El total no cambia; solo cambia cuánto entró por cada medio.
+export function correctPayments(sale: SaleV2, refunds: RefundV2[], corrections: PaymentCorrection[], e: Extract<CommandEvent,{kind:'sale.payment_correction'}>) {
+  if (refunds.some(r => r.saleId === sale.id)) fail('Esta venta ya tiene devoluciones. Corrige el medio de pago antes de devolver.');
+  if (e.reason.trim().length < 3) fail('Registra el motivo de la corrección.');
+  const current = effectiveSale(sale, corrections);
+  const pay = paymentTotals(sale.total, e.payments);
+  if (decimal(pay.change) !== 0n) fail('Los importes deben sumar exactamente el total de la venta.');
+  const payments = pay.payments.filter(p => decimal(p.applied) > 0n).map(p => ({ ...p, received: p.applied }));
+  const key = (list: SaleV2['payments']) => JSON.stringify([...list].map(p => [p.method, formatted(decimal(p.applied))]).sort());
+  if (key(payments) === key(current.payments)) fail('Elige un medio de pago distinto al registrado.');
+  return { total: sale.total, receiptNumber: sale.receiptNumber, previousPayments: current.payments, payments, previousCashApplied: current.cashApplied, cashApplied: pay.cashApplied, cashDelta: formatted(decimal(pay.cashApplied) - decimal(current.cashApplied)), reason: e.reason.trim() };
+}
 export function refund(sale: SaleV2, previous: RefundV2[], e: Extract<CommandEvent,{kind:'sale.refund'}>, verifyPayments = true) {
   if (new Set(e.lines.map(l => l.lineId)).size !== e.lines.length) fail('Línea de devolución repetida.');
   const restored: { itemId: string; quantity: string }[] = [];
@@ -145,14 +166,17 @@ export function cancelLines(order: OrderV2, event: Extract<CommandEvent,{kind:'o
   const source = snapshots.find(s => s.id === order.snapshotId) ?? fail('Falta la bodega del pedido.');
   return { order: { ...order, lines: remaining, revision: order.revision+1, closed: remaining.length === 0 }, consumption: wasted.length ? calculateSale(source,wasted,undefined,snapshots).consumption : [], warehouseId: source.warehouseId };
 }
-export interface OrderContext { id: string; receiptNumber: string; actorName: string; actorId: string; branchId: string; deviceId: string; order: OrderV2 | null; snapshots: Snapshot[]; customer: Customer | null; originalSale: SaleV2 | null; refunds: RefundV2[] }
+export interface OrderContext { id: string; receiptNumber: string; actorName: string; actorId: string; branchId: string; deviceId: string; order: OrderV2 | null; snapshots: Snapshot[]; customer: Customer | null; originalSale: SaleV2 | null; refunds: RefundV2[]; corrections?: PaymentCorrection[] }
 export function applyOrderEvent(e: OrderEvent, c: OrderContext) {
   let order: OrderV2 | null = c.order; let sale: SaleV2 | null = null; let refundRecord: RefundV2 | null = null; let comanda: Record<string, unknown> | null = null;
-  let movements: { itemId: string; quantity: string }[] = []; let warehouseId = ''; let cashDelta = '0';
+  let movements: { itemId: string; quantity: string }[] = []; let warehouseId = ''; let cashDelta = '0'; let correction: PaymentCorrection | null = null;
   if (e.kind === 'order.save') order = validateSave(order, e.order, c.snapshots);
   else if (e.kind === 'sale.refund') {
     if (!c.originalSale || c.originalSale.deviceId !== c.deviceId || c.originalSale.branchId !== c.branchId) fail('Comprobante no disponible en esta caja.');
     const result = refund(c.originalSale, c.refunds, e); refundRecord = { ...result, ...attributeRefund(c.originalSale, c.refunds, result.lines), id: c.id, saleId: e.saleId, occurredAtMs: e.occurredAtMs, actorName: c.actorName }; movements = result.consumption; warehouseId = c.originalSale.warehouseId; cashDelta = result.cashApplied;
+  } else if (e.kind === 'sale.payment_correction') {
+    if (!c.originalSale || c.originalSale.deviceId !== c.deviceId || c.originalSale.branchId !== c.branchId) fail('Comprobante no disponible en esta caja.');
+    correction = { ...correctPayments(c.originalSale, c.refunds, c.corrections ?? [], e), id: c.id, saleId: e.saleId, occurredAtMs: e.occurredAtMs, actorName: c.actorName }; cashDelta = correction.cashDelta;
   } else {
     if (!order || order.closed || order.id !== e.orderId || order.revision !== e.revision) fail('El pedido cambió o ya no está abierto.');
     if (e.kind === 'order.prepare') {
@@ -171,5 +195,5 @@ export function applyOrderEvent(e: OrderEvent, c: OrderContext) {
       movements = sale.consumption.map(l => ({ ...l,quantity:'-'+l.quantity })); warehouseId = sale.warehouseId; cashDelta = sale.cashApplied;
     }
   }
-  return { order, sale, refund:refundRecord, comanda, movements, warehouseId, cashDelta };
+  return { order, sale, refund:refundRecord, correction, comanda, movements, warehouseId, cashDelta };
 }

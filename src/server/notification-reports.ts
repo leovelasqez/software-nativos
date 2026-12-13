@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { legacySale } from '../orders-domain.ts';
-import type { RefundV2 } from '../orders-domain.ts';
+import type { RefundV2, PaymentCorrection } from '../orders-domain.ts';
 import type { CashMovement } from '../pos-domain.ts';
 import { signedDecimal } from '../pos-domain.ts';
 import { formatted } from '../catalog.ts';
@@ -8,7 +8,7 @@ import { buildShiftPreview, buildShiftReceipt } from '../shift-receipt.ts';
 import type { ShiftReport } from '../shift-receipt.ts';
 import type { Shift } from '../pos/store.ts';
 import { colombiaDate, sumSales } from '../notification-report.ts';
-import { shiftCashMovements } from './shift-continuation.ts';
+import { shiftCashMovements, shiftPaymentCorrections } from './shift-continuation.ts';
 import type { BranchSales, NotificationReport, StockRow } from '../notification-report.ts';
 
 export async function reportBranches(c:PoolClient) { return (await c.query<{id:string;name:string}>('SELECT id,name FROM branches ORDER BY id')).rows; }
@@ -19,11 +19,12 @@ async function shiftLedger(c:PoolClient,shiftId:string) {
   const sales=(await c.query('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY id',[shiftId])).rows.map(r=>legacySale(r.data,[]));
   const refunds=(await c.query<{data:RefundV2}>('SELECT data FROM pos_refunds WHERE shift_id=$1 ORDER BY id',[shiftId])).rows.map(r=>r.data);
   const cashMovements:CashMovement[]=await shiftCashMovements(c,shiftId);
-  return {sales,refunds,cashMovements};
+  const paymentCorrections=await shiftPaymentCorrections(c,shiftId);
+  return {sales,refunds,cashMovements,paymentCorrections};
 }
 // Administración: el mismo comprobante que ve el cajero (cierre o revisión del turno abierto), con lo sincronizado.
 export async function shiftReport(c:PoolClient,shiftId:string,viewedAtMs:number):Promise<ShiftReport|null> {
-  const row=(await c.query(`SELECT s.*,u.name AS actor_name,s.opening_cash+(SELECT coalesce(sum(cash_applied),0) FROM pos_sales WHERE shift_id=s.id)+(SELECT coalesce(sum(cash_applied),0) FROM pos_refunds WHERE shift_id=s.id)+(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id) AS running_expected FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.id=$1`,[shiftId])).rows[0];
+  const row=(await c.query(`SELECT s.*,u.name AS actor_name,s.opening_cash+(SELECT coalesce(sum(cash_applied),0) FROM pos_sales WHERE shift_id=s.id)+(SELECT coalesce(sum(cash_applied),0) FROM pos_refunds WHERE shift_id=s.id)+(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id)+(SELECT coalesce(sum(cash_applied),0) FROM pos_payment_corrections WHERE shift_id=s.id) AS running_expected FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.id=$1`,[shiftId])).rows[0];
   if(!row)return null;
   const ledger=await shiftLedger(c,shiftId);
   const closed=row.closed_at!==null;
@@ -33,15 +34,16 @@ export async function shiftReport(c:PoolClient,shiftId:string,viewedAtMs:number)
 export async function closeReport(c:PoolClient,shiftId:string):Promise<NotificationReport|null> {
   const row=(await c.query(`SELECT s.*,u.name AS actor_name FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.id=$1 AND s.closed_at IS NOT NULL`,[shiftId])).rows[0];
   if(!row)return null;
-  const {sales,refunds,cashMovements}=await shiftLedger(c,shiftId);
+  const {sales,refunds,cashMovements,paymentCorrections}=await shiftLedger(c,shiftId);
   const shift:Shift={id:row.id,actorId:row.actor_id,actorName:row.actor_name,openingCash:formatted(signedDecimal(row.opening_cash)),expected:formatted(signedDecimal(row.expected)),openedAtMs:new Date(row.opened_at).getTime(),closedAtMs:new Date(row.closed_at).getTime(),counted:formatted(signedDecimal(row.counted)),difference:formatted(signedDecimal(row.difference))};
-  const close=buildShiftReceipt(shift,row.branch_id,row.device_id,{sales,refunds,cashMovements});
+  const close=buildShiftReceipt(shift,row.branch_id,row.device_id,{sales,refunds,cashMovements,paymentCorrections});
   const date=colombiaDate(new Date(row.closed_at));
   const branches:BranchSales[]=[];
   for(const branch of await reportBranches(c)) {
     const dailySales=(await c.query(`SELECT data FROM pos_sales WHERE branch_id=$1 AND (occurred_at AT TIME ZONE 'America/Bogota')::date=$2::date ORDER BY id`,[branch.id,date])).rows.map(r=>legacySale(r.data,[]));
     const dailyRefunds=(await c.query<{data:RefundV2}>(`SELECT r.data FROM pos_refunds r JOIN pos_shifts s ON s.id=r.shift_id WHERE s.branch_id=$1 AND (to_timestamp((r.data->>'occurredAtMs')::numeric/1000) AT TIME ZONE 'America/Bogota')::date=$2::date ORDER BY r.id`,[branch.id,date])).rows.map(r=>r.data);
-    const daily=buildShiftReceipt(shift,branch.id,'summary',{sales:dailySales,refunds:dailyRefunds,cashMovements:[]});
+    const dailyCorrections=(await c.query<{data:PaymentCorrection}>(`SELECT data FROM pos_payment_corrections WHERE branch_id=$1 AND (occurred_at AT TIME ZONE 'America/Bogota')::date=$2::date ORDER BY occurred_at,id`,[branch.id,date])).rows.map(r=>r.data);
+    const daily=buildShiftReceipt(shift,branch.id,'summary',{sales:dailySales,refunds:dailyRefunds,cashMovements:[],paymentCorrections:dailyCorrections});
     const status=(await c.query(`SELECT EXISTS(SELECT 1 FROM pos_shifts WHERE branch_id=$1 AND closed_at IS NULL) AS open,EXISTS(SELECT 1 FROM pos_shifts WHERE branch_id=$1 AND (closed_at AT TIME ZONE 'America/Bogota')::date=$2::date) AS closed`,[branch.id,date])).rows[0];
     const synced=(await c.query(`SELECT max(t.last_sync_at) AS at FROM pos_terminals t JOIN devices d ON d.id=t.device_id WHERE d.branch_id=$1`,[branch.id])).rows[0]?.at;
     // queueShiftClosed runs before the final receipt timestamp is written in the same transaction.

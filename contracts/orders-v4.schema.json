@@ -181,6 +181,38 @@
           "payments",
           "reason"
         ]
+      },
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "sale.payment_correction"
+          },
+          "saleId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "payments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/payment"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "kind",
+          "saleId",
+          "payments",
+          "reason"
+        ]
       }
     ]
   },
@@ -606,6 +638,47 @@
           "lines",
           "tip",
           "shipping",
+          "payments",
+          "reason",
+          "occurredAtMs",
+          "shiftId"
+        ]
+      },
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "sale.payment_correction"
+          },
+          "saleId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+          },
+          "payments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/payment"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "occurredAtMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shiftId": {
+            "$ref": "#/$defs/nullableId"
+          }
+        },
+        "required": [
+          "kind",
+          "saleId",
           "payments",
           "reason",
           "occurredAtMs",

@@ -6,7 +6,7 @@ import { payloadHash } from '../pos-crypto.ts';
 import { formatted } from '../catalog.ts';
 import { signedDecimal } from '../pos-domain.ts';
 import { applyOrderEvent, upgradeOrder, legacySale } from '../orders-domain.ts';
-import type { Customer, OrderV2, OrderEvent, SaleV2, RefundV2 } from '../orders-domain.ts';
+import type { Customer, OrderV2, OrderEvent, SaleV2, RefundV2, PaymentCorrection } from '../orders-domain.ts';
 export class OrdersStore {
   readonly base: PosStore;
   constructor(base: PosStore) {
@@ -41,23 +41,26 @@ CREATE TABLE IF NOT EXISTS customers_cache(id TEXT PRIMARY KEY,data TEXT NOT NUL
     }
     return {tip:formatted(tip),shipping:formatted(shipping)};
   }
+  paymentCorrections(saleId:string):PaymentCorrection[]{return this.base.db.prepare('SELECT data FROM order_events_v2 ORDER BY rowid').all().map(r=>JSON.parse(String(r.data)) as {result:{correction?:PaymentCorrection|null}}).flatMap(e=>e.result.correction&&e.result.correction.saleId===saleId?[e.result.correction]:[]);}
   events(actorId:string){return this.base.db.prepare('SELECT data FROM order_events_v2 WHERE actor_id=? ORDER BY rowid DESC LIMIT 50').all(actorId).map(r=>JSON.parse(String(r.data)));}
   command(id:string,intent:unknown,auth:Authorization,event:OrderEvent,installationId:string,failure?:(result:ReturnType<typeof applyOrderEvent>)=>void){
     const replay=this.base.replay(id,intent,auth.grant.actorId);if(replay)return replay;
     return this.tx(()=>{
       const actorId=auth.grant.actorId;const orderId=event.kind==='order.save'?event.order.id:'orderId' in event?event.orderId:null; const order=orderId?this.get(orderId):null;
       if(orderId&&order&&this.owner(orderId)!==actorId)throw new Error('El pedido pertenece a otro usuario.');
-      const shift=this.base.shift();if(['sale.split','sale.refund'].includes(event.kind)&&(!shift||shift.actorId!==actorId||event.shiftId!==shift.id))throw new Error('Abre un turno propio para cobrar o devolver.');
+      const shift=this.base.shift();if(['sale.split','sale.refund','sale.payment_correction'].includes(event.kind)&&(!shift||shift.actorId!==actorId||event.shiftId!==shift.id))throw new Error('Abre un turno propio para cobrar o devolver.');
+      if(event.kind==='sale.payment_correction'&&!this.base.db.prepare('SELECT 1 FROM cash_entries WHERE id=? AND shift_id=?').get(event.saleId,shift!.id))throw new Error('Solo puedes corregir ventas del turno abierto.');
+      const saleId=event.kind==='sale.refund'||event.kind==='sale.payment_correction'?event.saleId:null;
       const customerId=event.kind==='sale.split'?event.customerId:event.kind==='order.save'?event.order.customerId:null;
       const customer=customerId?this.customers().find(c=>c.id===customerId):null;if(customerId&&!customer)throw new Error('Selecciona un cliente sincronizado.');
       const sequence=(this.base.meta<number>('sequence')??0)+1;const payload=JSON.stringify(event);
-      const operation:Operation={version:1,operationId:id,deviceId:auth.grant.deviceId,branchId:auth.grant.branchId,actorId,sequence,previousOperationId:this.base.meta<string>('previous'),payloadHash:payloadHash(payload),payloadVersion:event.kind==='sale.split'&&event.loyalty||event.kind==='sale.refund'&&this.receipt(event.saleId)?.loyalty?3:2};
-      const result=applyOrderEvent(event,{id,receiptNumber:`${operation.branchId}-${operation.deviceId}-${installationId}-${sequence}`,actorId,actorName:auth.actorName,branchId:operation.branchId,deviceId:operation.deviceId,order,snapshots:this.snapshots(),customer:customer??null,originalSale:event.kind==='sale.refund'?this.receipt(event.saleId):null,refunds:event.kind==='sale.refund'?this.refunds(event.saleId):[]});
+      const operation:Operation={version:1,operationId:id,deviceId:auth.grant.deviceId,branchId:auth.grant.branchId,actorId,sequence,previousOperationId:this.base.meta<string>('previous'),payloadHash:payloadHash(payload),payloadVersion:event.kind==='sale.payment_correction'?4:event.kind==='sale.split'&&event.loyalty||event.kind==='sale.refund'&&this.receipt(event.saleId)?.loyalty?3:2};
+      const result=applyOrderEvent(event,{id,receiptNumber:`${operation.branchId}-${operation.deviceId}-${installationId}-${sequence}`,actorId,actorName:auth.actorName,branchId:operation.branchId,deviceId:operation.deviceId,order,snapshots:this.snapshots(),customer:customer??null,originalSale:saleId?this.receipt(saleId):null,refunds:saleId?this.refunds(saleId):[],corrections:saleId?this.paymentCorrections(saleId):[]});
       if(result.order){this.base.db.prepare('INSERT INTO orders_v2 VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(result.order.id,actorId,JSON.stringify(result.order));this.meta('order-active-'+actorId,result.order.id);}
       if(result.sale)this.base.db.prepare('INSERT INTO sales_v2 VALUES(?,?)').run(id,JSON.stringify(result.sale));
       if(result.refund)this.base.db.prepare('INSERT INTO refunds_v2 VALUES(?,?,?)').run(id,result.refund.saleId,JSON.stringify(result.refund));
       const entry={id,kind:event.kind,occurredAtMs:event.occurredAtMs,event,result};this.base.db.prepare('INSERT INTO order_events_v2 VALUES(?,?,?)').run(id,actorId,JSON.stringify(entry));
-      if(result.sale||result.refund){this.base.db.prepare('INSERT INTO cash_entries VALUES(?,?,?)').run(id,shift!.id,result.cashDelta);const changed:Shift={...shift!,expected:formatted(signedDecimal(shift!.expected)+signedDecimal(result.cashDelta))};this.base.db.prepare('UPDATE shifts SET data=? WHERE id=?').run(JSON.stringify(changed),shift!.id);}
+      if(result.sale||result.refund||result.correction){this.base.db.prepare('INSERT INTO cash_entries VALUES(?,?,?)').run(id,shift!.id,result.cashDelta);const changed:Shift={...shift!,expected:formatted(signedDecimal(shift!.expected)+signedDecimal(result.cashDelta))};this.base.db.prepare('UPDATE shifts SET data=? WHERE id=?').run(JSON.stringify(changed),shift!.id);}
       const merged=new Map<string,bigint>();for(const m of result.movements)merged.set(m.itemId,(merged.get(m.itemId)??0n)+signedDecimal(m.quantity));
       for(const[itemId,quantity]of merged)this.base.db.prepare('INSERT INTO stock_entries VALUES(?,?,?,?)').run(id,itemId,sequence,formatted(quantity));
       this.base.db.prepare("INSERT INTO outbox(id,sequence,envelope,payload,signed,state) VALUES(?,?,?,?,?,'pending')").run(id,sequence,JSON.stringify(operation),payload,auth.grant.grantId);

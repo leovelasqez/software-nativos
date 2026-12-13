@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import type { Operation } from '../contracts.ts';
 import type { Authorization, Snapshot } from '../pos-domain.ts';
 import { eventAction, applyOrderEvent, legacySale } from '../orders-domain.ts';
-import type { OrderV2, Customer, RefundV2, SaleV2 } from '../orders-domain.ts';
+import type { OrderV2, Customer, RefundV2, SaleV2, PaymentCorrection } from '../orders-domain.ts';
 import type { Actor, UserRow } from './db.ts';
 import { ApiError, notFound } from './security.ts';
 import { audit } from './db.ts';
@@ -23,15 +23,18 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
   // INV-21: a new v2 order cannot reuse the id of an order already charged by a v1 operation.
   if(!row&&payload.kind==='order.save'&&(await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1',[orderId])).rowCount)throw new ApiError(409,'order_already_charged','Este pedido ya tiene un cobro confirmado.');
   const order=row?.data as OrderV2|null;
-  if(['sale.split','sale.refund'].includes(payload.kind)){
+  if(['sale.split','sale.refund','sale.payment_correction'].includes(payload.kind)){
     const shift=(await c.query('SELECT * FROM pos_shifts WHERE id=$1 AND device_id=$2 AND actor_id=$3 AND (installation_id=$4 OR $4=ANY(resumed_installations)) AND closed_at IS NULL',[payload.shiftId,o.deviceId,o.actorId,installationId])).rows[0];
     if(!shift||!isWithinGrantClock(payload.occurredAtMs,new Date(shift.opened_at).getTime()))throw new ApiError(409,'shift_conflict','El turno no está abierto o no te pertenece.');
   }
   const customerId=payload.kind==='sale.split'?payload.customerId:payload.kind==='order.save'?payload.order.customerId:null;
   const customer=customerId?(await c.query('SELECT data FROM customers WHERE id=$1',[customerId])).rows[0]?.data as Customer: null;if(customerId&&!customer)throw new ApiError(422,'customer_missing','Cliente desconocido.');
-  const original=payload.kind==='sale.refund'?(await c.query<{ data: Record<string, unknown> }>('SELECT data FROM pos_sales WHERE id=$1',[payload.saleId])).rows[0]?.data:null;
+  const saleRow=payload.kind==='sale.refund'||payload.kind==='sale.payment_correction'?(await c.query<{ data: Record<string, unknown>; shift_id: string }>('SELECT data,shift_id FROM pos_sales WHERE id=$1',[payload.saleId])).rows[0]:undefined;
+  const original=saleRow?.data??null;
+  // Solo se corrige el medio de una venta del mismo turno abierto, para que el cierre cuadre con lo que hay en caja.
+  if(payload.kind==='sale.payment_correction'&&saleRow&&saleRow.shift_id!==payload.shiftId)throw new ApiError(409,'shift_conflict','Solo puedes corregir ventas del turno abierto.');
   const snapshotIds = new Set<string>();
-  if (payload.kind === 'sale.refund') {
+  if (payload.kind === 'sale.refund' || payload.kind === 'sale.payment_correction') {
     if (original && !('products' in original)) {
       for (const line of original.lines as SaleV2['lines']) snapshotIds.add(line.snapshotId);
     }
@@ -48,14 +51,16 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
       [[...snapshotIds], o.deviceId])).rows.map(row => row.data)
       .filter(s => s.branchId === o.branchId && isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))
     : [];
-  const refunds=payload.kind==='sale.refund'?(await c.query('SELECT data FROM pos_refunds WHERE sale_id=$1',[payload.saleId])).rows.map(r=>r.data as RefundV2):[];
-  const result=applyOrderEvent(payload,{id:o.operationId,receiptNumber:`${o.branchId}-${o.deviceId}-${installationId}-${o.sequence}`,actorId:o.actorId,actorName:a.actorName,branchId:o.branchId,deviceId:o.deviceId,order:order??null,snapshots,customer:customer??null,originalSale:original?legacySale(original,snapshots):null,refunds});
+  const refunds=payload.kind==='sale.refund'||payload.kind==='sale.payment_correction'?(await c.query('SELECT data FROM pos_refunds WHERE sale_id=$1',[payload.saleId])).rows.map(r=>r.data as RefundV2):[];
+  const corrections=payload.kind==='sale.refund'||payload.kind==='sale.payment_correction'?(await c.query('SELECT data FROM pos_payment_corrections WHERE sale_id=$1 ORDER BY occurred_at,id',[payload.saleId])).rows.map(r=>r.data as PaymentCorrection):[];
+  const result=applyOrderEvent(payload,{id:o.operationId,receiptNumber:`${o.branchId}-${o.deviceId}-${installationId}-${o.sequence}`,actorId:o.actorId,actorName:a.actorName,branchId:o.branchId,deviceId:o.deviceId,order:order??null,snapshots,customer:customer??null,originalSale:original?legacySale(original,snapshots):null,refunds,corrections});
   if(result.order)await c.query('INSERT INTO pos_orders_v2 VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET data=excluded.data',[result.order.id,o.deviceId,o.actorId,JSON.stringify(result.order)]);
   await c.query('INSERT INTO pos_order_events VALUES($1,$2,$3,$4)',[o.operationId,o.deviceId,o.actorId,JSON.stringify({event:payload,result})]);
   if(result.sale)await c.query('INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[o.operationId,result.sale.orderId,payload.shiftId,o.deviceId,o.branchId,o.actorId,result.sale.receiptNumber,JSON.stringify(result.sale),result.cashDelta,new Date(payload.occurredAtMs),reviewRequired]);
   if(result.refund)await c.query('INSERT INTO pos_refunds VALUES($1,$2,$3,$4,$5)',[o.operationId,result.refund.saleId,payload.shiftId,JSON.stringify(result.refund),result.cashDelta]);
+  if(result.correction)await c.query('INSERT INTO pos_payment_corrections(id,sale_id,shift_id,device_id,branch_id,actor_id,reason,data,cash_applied,occurred_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[o.operationId,result.correction.saleId,payload.shiftId,o.deviceId,o.branchId,o.actorId,result.correction.reason,JSON.stringify(result.correction),result.cashDelta,new Date(payload.occurredAtMs)]);
   for(const[i,m]of result.movements.entries())await c.query('INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reason,sale_id,event_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[`${o.operationId}-v2-${i}`,m.itemId,result.warehouseId,result.sale?'sale':result.refund?'refund':'waste',m.quantity,'reason'in payload?payload.reason:'Consumo por cobro',result.sale?.id??result.refund?.saleId??null,o.operationId,new Date(payload.occurredAtMs)]);
   await settleLoyalty(c,o.operationId,result.sale,result.refund,actor,o.branchId,payload.occurredAtMs);
-  await audit(c,actor,payload.kind,'reason'in payload?payload.reason:'Operación de pedido',{operationId:o.operationId,orderId,reviewRequired},o.branchId,[o.branchId]);
+  await audit(c,actor,payload.kind,'reason'in payload?payload.reason:'Operación de pedido',{operationId:o.operationId,orderId,reviewRequired,...(result.correction?{saleId:result.correction.saleId,previousPayments:result.correction.previousPayments,payments:result.correction.payments}:{})},o.branchId,[o.branchId]);
   return {kind:'accepted',receipt:o,reviewRequired};
 }
