@@ -39,16 +39,39 @@ function LineEditor({ line, set, items, prefix }: { line: RecipeLine; set: (v: R
     {!automatic && <><label>{prefix} · Factor a unidad base<input inputMode="decimal" value={line.conversion?.factor ?? ''} pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" onChange={e => set({ ...line, conversion: e.target.value ? { factor: e.target.value, source: line.conversion?.source ?? '' } : null })} /></label><label>{prefix} · Fuente de conversión<input value={line.conversion?.source ?? ''} maxLength={100} onChange={e => set({ ...line, conversion: { factor: line.conversion?.factor ?? '', source: e.target.value } })} /></label></>}
   </div>;
 }
+// Cantidades como en Inventario (miles con punto, decimales con coma) sin depender de sus utilidades.
+const recipeQuantity = (n: string) => { const [whole, fraction = ''] = n.split('.'); const trimmed = fraction.replace(/0+$/, ''); return whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (trimmed ? ',' + trimmed : ''); };
+const recipeUnit = (unit: string) => unit === 'unit' ? 'und.' : unit;
+const recipeCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const percentText = (part: number, whole: number) => (Math.round(part / whole * 1000) / 10).toLocaleString('es-CO') + ' %';
+function RecipeVersion({ recipe, label, items, action, children }: { recipe: Recipe; label: string; items: Item[]; action?: React.ReactNode; children?: React.ReactNode }) {
+  const itemName = (id: string) => items.find(i => i.id === id)?.name ?? 'Artículo no disponible';
+  const lineText = (l: RecipeLine) => l.quantity === null ? 'Cantidad pendiente' : `${recipeQuantity(l.quantity)} ${recipeUnit(l.unit)}`;
+  return <article className="recipe-version" aria-label={`Versión ${recipe.version} · ${recipe.name}`}>
+    <header className="recipe-version-heading"><div><span className="eyebrow">{label}</span><h3>{recipe.name}</h3></div>{action}</header>
+    {recipe.lines.length > 0 ? <table className="recipe-lines" aria-label={`Ingredientes de la versión ${recipe.version}`}><thead><tr><th scope="col">Insumo</th><th scope="col">Cantidad</th></tr></thead>
+      <tbody>{recipe.lines.map(l => <tr key={l.id}><th scope="row">{itemName(l.itemId)}{l.kind === 'packaging' && <span className="recipe-kind">Empaque</span>}</th><td className={l.quantity === null ? 'recipe-pending' : ''}>{lineText(l)}</td></tr>)}</tbody></table>
+      : <p className="empty">Esta versión no tiene ingredientes.</p>}
+    {recipe.options.length > 0 && <div className="recipe-options"><h4>Adicionales y sustituciones</h4><ul>{recipe.options.map(o => <li key={o.id}><strong>{o.name}</strong> · {o.kind === 'addition' ? 'Adicional' : `Sustituye ${itemName(recipe.lines.find(l => l.id === o.replacesLineId)?.itemId ?? '')}`} · {itemName(o.line.itemId)} {lineText(o.line)} · {o.price === null ? 'Precio pendiente' : `+${money(o.price, 2)}`}</li>)}</ul></div>}
+    {recipe.instructions.trim() && <div className="recipe-instructions"><h4>Preparación</h4><p>{recipe.instructions}</p></div>}
+    {children}
+  </article>;
+}
 export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
   const [products, setProducts] = useState<Product[]>([]); const [items, setItems] = useState<Item[]>([]); const [selected, setSelected] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(''); const [onlyMissing, setOnlyMissing] = useState(false); const [loaded, setLoaded] = useState(false);
   const [recipes, setRecipes] = useState<Recipe[]>([]); const [error, setError] = useState(''); const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [cost, setCost] = useState<{ cost: string | null; recipeVersion: number; warehouse: string } | null>(null);
+  const canCreate = me.user.actions.includes('recipe.create');
   const normalizeSearch = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-  const filteredProducts = products.filter(p => normalizeSearch(`${p.name} ${p.reference} ${p.presentation}`).includes(normalizeSearch(search)));
-  async function refresh() { const p = await allPages<Product>(`/products?branchId=${branchId}`); setProducts(p.filter(p => p.type === 'prepared')); setItems((await allPages<Item>(`/items?branchId=${branchId}`)).filter(i => i.kind !== 'finished')); }
+  const missing = products.filter(p => !p.activeRecipeVersion).length;
+  // Orden alfabético (con números naturales) para que las presentaciones de un producto queden juntas.
+  const filteredProducts = products.filter(p => normalizeSearch(`${p.name} ${p.reference} ${p.presentation}`).includes(normalizeSearch(search)) && (!onlyMissing || !p.activeRecipeVersion))
+    .sort((a, b) => recipeCollator.compare(a.name, b.name) || recipeCollator.compare(a.presentation, b.presentation));
+  async function refresh() { const p = await allPages<Product>(`/products?branchId=${branchId}`); setProducts(p.filter(p => p.type === 'prepared')); setItems((await allPages<Item>(`/items?branchId=${branchId}`)).filter(i => i.kind !== 'finished')); setLoaded(true); }
   useEffect(() => { void refresh().catch(e => setError(e.message)); }, [branchId]);
+  useEffect(() => { if (!missing && onlyMissing) setOnlyMissing(false); }, [missing, onlyMissing]);
   useEffect(() => { let cancelled = false; setRecipes([]); setRecipesLoaded(false); if (selected) void allPages<Recipe>(`/products/${selected}/recipes?branchId=${branchId}`).then(r => { if (!cancelled) { setRecipes(r); setRecipesLoaded(true); } }).catch(e => { if (!cancelled) setError(e.message); }); return () => { cancelled = true; }; }, [selected, products, branchId]);
   const product = products.find(p => p.id === selected);
   useEffect(() => {
@@ -63,14 +86,35 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
     }
     return () => { cancelled = true; };
   }, [product, branchId, me]);
-  return <><Heading eyebrow="PREPARACIÓN" title="Recetas">Versiones compartidas, ingredientes y opciones por presentación.</Heading>{error && <Notice error>{error}</Notice>}
-    <section className="panel operation-panel"><div className="panel-toolbar"><label className="search">Buscar receta<input type="search" value={search} onChange={e => { setSearch(e.target.value); setSelected(''); }} placeholder="Nombre, referencia o presentación" /></label></div>{!products.length && <p className="empty">Crea un Producto Preparado en Productos para agregar su receta.</p>}{products.length > 0 && !filteredProducts.length && <p className="empty" role="status">No se encontraron productos preparados con esa búsqueda.</p>}
-      {filteredProducts.map(p => <section key={p.id} aria-label={`Recetas de ${p.name} · ${p.presentation}`}>
-        <div className="catalog-row operation-action-row recipe-product-heading"><div><h2>{p.name}</h2><p>{p.reference} · {p.presentation} · {p.activeRecipeVersion ? <span className="recipe-state">Receta activa v{p.activeRecipeVersion}</span> : <span className="badge danger">Sin receta activa · no se vende</span>}</p></div><div className="row-actions"><button className="secondary" aria-label={`Ver recetas de ${p.name} · ${p.presentation}`} aria-expanded={selected === p.id} onClick={() => { setSelected(selected === p.id ? '' : p.id); setRecipes([]); setRecipesLoaded(false); setCost(null); setError(''); }}>{selected === p.id ? 'Ocultar recetas' : 'Ver recetas'}</button>{me.user.actions.includes('recipe.create') && <button className={p.activeRecipeVersion ? 'secondary' : 'primary'} aria-label={`Nueva receta de ${p.name} · ${p.presentation}`} onClick={() => { setSelected(p.id); setEditing('new'); }}>+ Nueva receta</button>}</div></div>
-        {selected === p.id && <div className="recipe-product-details">
-          {!recipesLoaded && !error && <p className="empty" role="status">Cargando recetas…</p>}{recipesLoaded && !recipes.length && <p className="empty">Todavía no hay recetas para esta presentación.</p>}{[...recipes].reverse().map(r => <article className="catalog-row operation-action-row" key={r.id}><div><span className="eyebrow">VERSIÓN {r.version} · {p.activeRecipeVersion === r.version ? 'ACTIVA VIGENTE' : r.state === 'draft' ? 'BORRADOR' : 'HISTÓRICA'}</span><h3>{r.name}</h3><p>{r.lines.length} {r.lines.length === 1 ? 'línea' : 'líneas'} · {r.options.length} {r.options.length === 1 ? 'opción' : 'opciones'}</p><details><summary>Ver ingredientes e instrucciones</summary>{r.lines.map(l => <p key={l.id}>{items.find(i => i.id === l.itemId)?.name}: {l.quantity ?? 'Pendiente'} {l.unit}</p>)}{r.options.map(o => <p key={o.id}>{o.name}: {o.kind === 'addition' ? 'Adicional' : 'Sustitución'} · {o.price === null ? 'Precio pendiente' : money(o.price, 2)}</p>)}<p>{r.instructions}</p></details></div>{me.user.actions.includes('recipe.create') && <button className="secondary" onClick={() => setEditing(r)}>Crear versión desde v{r.version}</button>}</article>)}
-          {cost && <Notice>Costo de receta v{cost.recipeVersion} · {cost.warehouse}: {cost.cost === null ? 'Pendiente: faltan costos iniciales fiables.' : money(cost.cost, 2)}. Corresponde a la receta base, sin opciones.</Notice>}
-        </div>}
+  const toggle = (id: string) => { setSelected(selected === id ? '' : id); setRecipes([]); setRecipesLoaded(false); setCost(null); setError(''); };
+  const details = (p: Product) => {
+    const activeVersion = p.activeRecipeVersion ?? 0; const sorted = [...recipes].sort((a, b) => b.version - a.version);
+    const active = sorted.find(r => r.version === activeVersion); const pending = sorted.filter(r => r.version > activeVersion); const older = sorted.filter(r => r.version < activeVersion);
+    const label = (r: Recipe) => `VERSIÓN ${r.version} · ${activeVersion === r.version ? 'ACTIVA VIGENTE' : r.state === 'draft' ? 'BORRADOR' : 'HISTÓRICA'}`;
+    const copy = (r: Recipe, text: string, primary = false) => canCreate ? <button className={primary ? 'primary' : 'secondary'} onClick={() => setEditing(r)}>{text}</button> : undefined;
+    const costShare = cost?.cost != null && Number(p.price) > 0 ? ` · ${percentText(Number(cost.cost), Number(p.price))} del precio de venta (${money(p.price, 2)})` : '';
+    return <div className="recipe-product-details">
+      {!recipesLoaded && !error && <p className="empty" role="status">Cargando receta…</p>}
+      {recipesLoaded && !recipes.length && <p className="empty">Todavía no hay recetas para esta presentación.{canCreate && ' Usa «+ Nueva receta» para crear la primera.'}</p>}
+      {pending.map(r => <RecipeVersion key={r.id} recipe={r} label={label(r)} items={items} action={copy(r, `Crear versión desde v${r.version}`, !active)}><p className="muted recipe-note">Borrador sin activar: la Caja {active ? `sigue usando la versión ${activeVersion}` : 'todavía no puede vender este producto'}. Crea una versión desde aquí para completarla y activarla.</p></RecipeVersion>)}
+      {active && <RecipeVersion recipe={active} label={label(active)} items={items} action={copy(active, 'Editar receta')}>
+        <p className="muted recipe-note">La Caja descuenta estas cantidades de la bodega principal en cada venta. Editar crea la versión {Math.max(activeVersion, sorted[0]?.version ?? 0) + 1}; esta queda en el historial.</p>
+        {cost && <Notice>Costo de receta v{cost.recipeVersion} · {cost.warehouse}: {cost.cost === null ? 'Pendiente: faltan costos iniciales fiables.' : money(cost.cost, 2) + costShare}. Corresponde a la receta base, sin opciones.</Notice>}
+      </RecipeVersion>}
+      {older.length > 0 && <details className="recipe-history"><summary>Versiones anteriores ({older.length})</summary>{older.map(r => <RecipeVersion key={r.id} recipe={r} label={label(r)} items={items} action={copy(r, `Crear versión desde v${r.version}`)} />)}</details>}
+      {recipesLoaded && active && canCreate && <button type="button" className="text-button recipe-from-scratch" onClick={() => setEditing('new')}>Empezar una receta nueva desde cero</button>}
+    </div>;
+  };
+  return <><Heading eyebrow="PREPARACIÓN" title="Recetas">Ingredientes que la Caja descuenta de la bodega principal en cada venta de un producto preparado.</Heading>{error && <Notice error>{error}</Notice>}
+    <section className="panel operation-panel recipes-panel"><div className="panel-toolbar"><label className="search">Buscar receta<input type="search" value={search} onChange={e => { setSearch(e.target.value); setSelected(''); }} placeholder="Nombre, referencia o presentación" /></label>{loaded && products.length > 0 && <span className="muted">{search.trim() || onlyMissing ? `${filteredProducts.length} de ${products.length}` : products.length} {products.length === 1 ? 'producto preparado' : 'productos preparados'}</span>}</div>
+      {missing > 0 && <div className="notice warning-notice" role="status"><Icon name="warning"/> {missing === 1 ? '1 producto preparado no tiene receta activa y la Caja no lo puede vender.' : `${missing} productos preparados no tienen receta activa y la Caja no los puede vender.`} <button type="button" className="text-button" aria-pressed={onlyMissing} onClick={() => { setOnlyMissing(!onlyMissing); setSelected(''); }}>{onlyMissing ? 'Ver todos' : 'Ver solo esos'}</button></div>}
+      {!loaded && !error && <p className="empty" role="status">Cargando recetas…</p>}
+      {loaded && !products.length && <p className="empty">Crea un Producto Preparado en Productos para agregar su receta.</p>}{products.length > 0 && !filteredProducts.length && <p className="empty" role="status">No se encontraron productos preparados con esa búsqueda.</p>}
+      {filteredProducts.map(p => <section key={p.id} className={selected === p.id ? 'recipe-product open' : 'recipe-product'} aria-label={`Recetas de ${p.name} · ${p.presentation}`}>
+        <div className="recipe-product-row"><div className="recipe-product-info"><h2>{p.name}</h2><p>{p.reference} · {p.presentation} · {money(p.price, 2)}</p></div>
+          <div className="recipe-product-status">{p.activeRecipeVersion ? <span className="recipe-state">Receta activa v{p.activeRecipeVersion}</span> : <span className="badge danger">Sin receta activa · no se vende</span>}</div>
+          <div className="recipe-product-actions">{!p.activeRecipeVersion && canCreate && <button className="primary" aria-label={`Nueva receta de ${p.name} · ${p.presentation}`} onClick={() => { if (selected !== p.id) toggle(p.id); setEditing('new'); }}>+ Nueva receta</button>}<button className="secondary" aria-label={`Ver receta de ${p.name} · ${p.presentation}`} aria-expanded={selected === p.id} onClick={() => toggle(p.id)}>{selected === p.id ? 'Ocultar' : 'Ver receta'}</button></div></div>
+        {selected === p.id && details(p)}
       </section>)}
     </section>
     {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}</>;
@@ -78,11 +122,12 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
 function RecipeForm({ product, original, items, branchId, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; close: () => void; saved: () => Promise<void> }) {
   const [lines, setLines] = useState<RecipeLine[]>(original?.lines ?? [blankLine()]); const [options, setOptions] = useState<RecipeOption[]>(original?.options ?? []); const send = useBranchOperation(branchId);
   const cleanLine = ({ baseQuantity: _, ...line }: RecipeLine) => line;
-  return <Dialog className="operation-dialog" title="Nueva versión de receta" onClose={close}><SaveForm label="Guardar receta" onSave={async d => {
+  const fromActive = original !== null && original.version === product.activeRecipeVersion;
+  return <Dialog className="operation-dialog" title={fromActive ? 'Editar receta' : original ? `Nueva versión desde v${original.version}` : 'Nueva receta'} onClose={close}><SaveForm label="Guardar receta" onSave={async d => {
     await send(`/products/${product.id}/recipes`, { name: formText(d, 'name'), instructions: formText(d, 'instructions'), state: formText(d, 'state'), expectedActiveVersion: product.activeRecipeVersion ?? 0, lines: lines.map(cleanLine), options: options.map(o => ({ ...o, line: cleanLine(o.line) })), reason: formText(d, 'reason') }); await saved();
-  }}><label>Nombre de receta<input name="name" defaultValue={original?.name ?? product.name} minLength={2} maxLength={100} required /></label><p className="muted">{product.name} · {product.presentation}. Guarda borrador si faltan cantidades o conversiones.</p>
+  }}><label>Nombre de receta<input name="name" defaultValue={original?.name ?? product.name} minLength={2} maxLength={100} required /></label><p className="muted">{product.name} · {product.presentation}. Se guarda como una versión nueva; la anterior queda en el historial. Guarda borrador si faltan cantidades o conversiones.</p>
     {lines.map((l, i) => <section className="recipe-line" key={l.id}><LineEditor line={l} items={items} prefix={`Línea ${i + 1}`} set={v => setLines(lines.map(x => x.id === l.id ? v : x))} /><button type="button" className="secondary" onClick={() => { setLines(lines.filter(x => x.id !== l.id)); setOptions(options.filter(o => o.replacesLineId !== l.id)); }}>Eliminar línea {i + 1}</button></section>)}
     <button type="button" className="secondary" onClick={() => setLines([...lines, blankLine()])}>+ Agregar ingrediente o empaque</button><h3>Adicionales y sustituciones</h3>
     {options.map((o, i) => { const set = (v: RecipeOption) => setOptions(options.map(x => x.id === o.id ? v : x)); return <section className="recipe-line" key={o.id}><label>Opción {i + 1} · Nombre<input value={o.name} minLength={2} maxLength={100} required onChange={e => set({ ...o, name: e.target.value })} /></label><div className="fields"><label>Opción {i + 1} · Tipo<select aria-label={`Opción ${i + 1} · Tipo`} value={o.kind} onChange={e => set({ ...o, kind: e.target.value as RecipeOption['kind'], replacesLineId: e.target.value === 'addition' ? null : lines[0]?.id ?? null })}><option value="addition">Adicional</option><option value="substitution">Sustitución</option></select></label><label>Opción {i + 1} · Precio adicional (COP)<input value={o.price ?? ''} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" onChange={e => set({ ...o, price: e.target.value || null })} /></label>{o.kind === 'substitution' && <label>Opción {i + 1} · Reemplaza<select aria-label={`Opción ${i + 1} · Reemplaza`} value={o.replacesLineId ?? ''} onChange={e => set({ ...o, replacesLineId: e.target.value })} required>{lines.map((l, j) => <option key={l.id} value={l.id}>Línea {j + 1} · {items.find(i => i.id === l.itemId)?.name}</option>)}</select></label>}</div><LineEditor line={o.line} items={items} prefix={`Opción ${i + 1}`} set={line => set({ ...o, line })} /><button type="button" className="secondary" onClick={() => setOptions(options.filter(x => x.id !== o.id))}>Eliminar opción {i + 1}</button></section>; })}
-    <button type="button" className="secondary" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: '', kind: 'addition', replacesLineId: null, price: null, line: blankLine() }])}>+ Agregar opción</button><label>Instrucciones<textarea name="instructions" defaultValue={original?.instructions} maxLength={4000} /></label><label>Estado<select aria-label="Estado" name="state" defaultValue="draft"><option value="draft">Guardar borrador</option><option value="active">Activar receta</option></select></label><Reason /></SaveForm></Dialog>;
+    <button type="button" className="secondary" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: '', kind: 'addition', replacesLineId: null, price: null, line: blankLine() }])}>+ Agregar opción</button><label>Instrucciones<textarea name="instructions" defaultValue={original?.instructions} maxLength={4000} /></label><label>Estado<select aria-label="Estado" name="state" defaultValue={fromActive ? 'active' : 'draft'}><option value="draft">Guardar borrador</option><option value="active">Activar receta</option></select></label><Reason /></SaveForm></Dialog>;
 }
