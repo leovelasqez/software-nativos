@@ -23,12 +23,16 @@ export async function exercisePurchases(page: Page) {
   await register.click();
   await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Artículo 1').selectOption({ label: 'Leche de prueba (ml)' });
-  await dialog.getByLabel('Cantidad 1').fill('2');
-  await dialog.getByLabel('Precio unitario 1 (COP)').fill('7');
+  // Compras en la unidad del proveedor: 0,002 litros a $7.000/litro entran como 2 ml ($7 por ml).
+  await dialog.getByLabel('Compra en 1').selectOption({ label: 'litro' });
+  await dialog.getByLabel('Cantidad 1 (litro)').fill('0.002');
+  await dialog.getByLabel('Precio por litro 1 (COP)').fill('7000');
+  await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · el costo del artículo pasa a $ 7 por ml.');
   await dialog.getByLabel('Importe pagado (debe coincidir con las líneas)').fill('14');
   await dialog.getByLabel('Motivo del cambio').fill('Compra sintética de verificación');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('Proveedor E2E', { exact: true })).toBeVisible();
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('14');
+  await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litro · entrada 2 ml');
 }
