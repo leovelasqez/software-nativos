@@ -152,6 +152,18 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       const purchases = await req('GET', '/api/purchases?branchId=centro', undefined, manager); assert.equal(purchases.statusCode, 200); assert.equal(purchases.json().items[0].paidAmount, '7.000000');
       assert.equal((await req('GET', '/api/purchases?branchId=centro', undefined, cashier)).statusCode, 403);
       assert.equal((await db.pool.query("SELECT count(*) FROM inventory_movements WHERE kind='purchase'" )).rows[0].count, '1');
+      // Leo 13-12-2026: la compra fija el costo con el último precio por unidad base ($7 por kg = $0,007 por g).
+      const rawCost = async () => (await req('GET', `/api/warehouses/${warehouse}/costs?branchId=centro`)).json().items.find((i: { itemId: string }) => i.itemId === rawId).unitCost;
+      assert.equal(await rawCost(), '0.007000');
+      const older = await req('POST', `/api/warehouses/${warehouse}/cost-reconciliations`, { ...common(), itemId: rawId, unitCost: '0.005', effectiveFrom: '2026-09-14', reason: 'Conciliación anterior a la compra' });
+      assert.equal(older.statusCode, 200, older.body); assert.equal(await rawCost(), '0.007000');
+      const newer = await req('POST', `/api/warehouses/${warehouse}/cost-reconciliations`, { ...common(), itemId: rawId, unitCost: '0.008', effectiveFrom: '2026-09-15', reason: 'Conciliación del mismo día, registrada después' });
+      assert.equal(newer.statusCode, 200, newer.body); assert.equal(await rawCost(), '0.008000');
+      const later = { ...purchaseBody, ...common(), purchasedOn: '2026-09-20', paidAmount: '9000', lines: [{ itemId: rawId, quantity: '1', unit: 'kg', conversion: null, unitPrice: '9000' }] };
+      assert.equal((await req('POST', '/api/purchases', later, manager)).statusCode, 200); assert.equal(await rawCost(), '9.000000');
+      const movement = (await db.pool.query("SELECT id FROM inventory_movements WHERE kind='purchase' AND purchase_id=(SELECT id FROM purchases WHERE purchased_on='2026-09-20')")).rows[0].id;
+      await db.pool.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reverses_id,reason) VALUES($1,$2,$3,'reversal',-1000,$4,'Compra anulada (sintético)')`, [randomUUID(), rawId, warehouse, movement]);
+      assert.equal(await rawCost(), '0.008000');
     });
     await t.test('AC-003-10: despacho y recepción parcial no duplican ni exceden el traslado', async () => {
       const target = randomUUID(); await db.pool.query('INSERT INTO warehouses(id,branch_id,name,is_default) VALUES($1,$2,$3,false)', [target, 'centro', 'Bodega sintética destino']);

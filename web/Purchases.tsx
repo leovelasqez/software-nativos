@@ -79,7 +79,7 @@ function PurchaseForm({ branchId, suppliers, items, warehouses, close, saved }: 
           <label>Precio unitario {index + 1} (COP)<input value={line.unitPrice} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required onChange={e => set({ unitPrice: e.target.value })} /></label>
         </div>
         <div className="row-actions">{lines.length > 1 && <button type="button" className="secondary" onClick={() => setLines(lines.filter(l => l.id !== line.id))}>Quitar</button>}</div>
-        {item && <p className="muted">La entrada se registra en {unitLabel(item.baseUnit)}; no se calcula costo promedio hasta resolver la regla pendiente.</p>}
+        {item && <p className="muted">La entrada se registra en {unitLabel(item.baseUnit)}; el costo del artículo pasa a ser el precio de esta compra por {unitLabel(item.baseUnit)}.</p>}
       </section>;
     })}
     <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button><DecimalField key={`paid-${total}`} money label="Importe pagado (debe coincidir con las líneas)" name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><p className="muted">Suma de líneas actual: {money(String(total), 2)}. El importe se valida en el servidor.</p><Reason />

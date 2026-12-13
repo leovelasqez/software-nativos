@@ -297,10 +297,18 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
     return { id, warehouseId, lines: lines.map(({ itemId, baseQuantity }) => ({ itemId, baseQuantity })) };
   }));
   async function costs(warehouseId: string, after = '', limit = 101) {
-    return (await pool.query(`SELECT i.id AS "itemId",coalesce(rc.unit_cost,initial.unit_cost)::text AS "unitCost" FROM inventory_items i
-      LEFT JOIN LATERAL (SELECT r.unit_cost FROM inventory_cost_reconciliations r
-        WHERE r.warehouse_id=$1 AND r.item_id=i.id AND r.effective_from<=CURRENT_DATE
-        ORDER BY r.effective_from DESC,r.created_at DESC,r.id DESC LIMIT 1) rc ON true
+    // Current cost per base unit: the newest of the owner's reconciliation and the last purchase price
+    // (by effective/purchase date, then registration time); the initial inventory cost is only a fallback.
+    // A purchase whose inventory entry was reversed no longer sets the cost.
+    return (await pool.query(`SELECT i.id AS "itemId",coalesce(latest.unit_cost,initial.unit_cost)::text AS "unitCost" FROM inventory_items i
+      LEFT JOIN LATERAL (SELECT c.unit_cost FROM (
+          SELECT r.unit_cost,r.effective_from AS day,r.created_at,r.id FROM inventory_cost_reconciliations r
+            WHERE r.warehouse_id=$1 AND r.item_id=i.id AND r.effective_from<=CURRENT_DATE
+          UNION ALL
+          SELECT round(l.line_total/l.base_quantity,6),p.purchased_on,p.created_at,l.id FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id
+            WHERE p.warehouse_id=$1 AND l.item_id=i.id AND p.purchased_on<=CURRENT_DATE
+              AND NOT EXISTS(SELECT 1 FROM inventory_movements pm JOIN inventory_movements rv ON rv.reverses_id=pm.id WHERE pm.purchase_id=p.id AND pm.item_id=l.item_id)
+        ) c ORDER BY c.day DESC,c.created_at DESC,c.id DESC LIMIT 1) latest ON true
       LEFT JOIN LATERAL (SELECT m.unit_cost FROM inventory_movements m
         WHERE m.item_id=i.id AND m.warehouse_id=$1 AND m.kind='initial' AND NOT EXISTS(SELECT 1 FROM inventory_movements reversal WHERE reversal.reverses_id=m.id)
         ORDER BY m.created_at DESC,m.id DESC LIMIT 1) initial ON true
