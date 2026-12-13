@@ -6,13 +6,13 @@ import { reportWorkbook } from './report-workbook.ts';
 import type { ReportContext } from './report-workbook.ts';
 import { reportNames } from '../report-labels.ts';
 import type { ReportKind } from '../report-labels.ts';
-import { legacySale } from '../orders-domain.ts';
+import { legacySale, effectiveSale } from '../orders-domain.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import { shiftReport } from './notification-reports.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
-import type { SaleV2, RefundV2 } from '../orders-domain.ts';
+import type { SaleV2, RefundV2, PaymentCorrection } from '../orders-domain.ts';
 import type { Snapshot } from '../pos-domain.ts';
 
 type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string };
@@ -145,6 +145,9 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     if (kind === 'sales' || kind === 'sellers') {
       const sellerMovements: SellerReportMovement[] = [];
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT id,branch_id,data,occurred_at FROM pos_sales WHERE branch_id=ANY($1::text[])${localRange('occurred_at', q, params)} ORDER BY id`, params)).rows.map(row => ({ ...row, data: saleData(row.data as Record<string, unknown>) }));
+      // Las ventas con medio corregido se informan con el medio final y llevan el historial de correcciones.
+      const corrections = rows.length ? (await db.query<{ data: PaymentCorrection }>('SELECT data FROM pos_payment_corrections WHERE sale_id=ANY($1::text[]) ORDER BY occurred_at,id', [rows.map(row => row.id)])).rows.map(row => row.data) : [];
+      if (corrections.length) for (const row of rows) row.data = effectiveSale(row.data as unknown as SaleV2, corrections) as unknown as typeof row.data;
       const selected = rows.filter(row => { const data = row.data as Record<string, unknown>; const customer = data.customer as { id?: string } | null; const lines = (data.lines as { productId?: string }[] | undefined) ?? []; const payments = (data.payments as { method?: string }[] | undefined) ?? []; return (!q.sellerId || (q.sellerId === 'unassigned' ? !data.sellerId : data.sellerId === q.sellerId)) && (!q.productId || lines.some(line => line.productId === q.productId)) && (!q.customerId || customer?.id === q.customerId) && (!q.paymentMethod || payments.some(payment => payment.method === q.paymentMethod)); });
       items = selected.map(row => { const data = row.data as Record<string, unknown>; if (kind === 'sellers') sellerMovements.push(sellerSaleMovement(data as unknown as SaleV2)); amount.products += text(data.products); amount.discounts += text(data.discount); amount.redemption += text((data.loyalty as { redeemedAmount?: string } | undefined)?.redeemedAmount); amount.tips += text(data.tipPaid); amount.shipping += text(data.shippingPaid); amount.cash += signed(data.cashApplied); for (const payment of (data.payments as { method?: string; applied?: string }[] | undefined) ?? []) if (payment.method !== 'cash') amount.digital += signed(payment.applied); return { id: row.id, kind: 'sale', branchId: row.branch_id, occurredAt: row.occurred_at.toISOString(), ...data, sellerName: data.sellerName ?? 'Sin vendedor registrado' }; });
       const refundParams: unknown[] = [branches];

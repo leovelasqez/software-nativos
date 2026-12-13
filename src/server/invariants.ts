@@ -62,12 +62,13 @@ export const invariantChecks: InvariantCheck[] = [
         (SELECT coalesce(sum((p->>'received')::numeric), 0) FROM jsonb_array_elements(r.data->'payments') p) <> (r.data->>'total')::numeric
         OR r.cash_applied <> (r.data->>'cashApplied')::numeric
         OR r.cash_applied <> -(SELECT coalesce(sum((p->>'received')::numeric), 0) FROM jsonb_array_elements(r.data->'payments') p WHERE p->>'method' = 'cash')` },
-  { id: 'INV-10', rule: 'Un turno cerrado conserva esperado = base + efectivo de ventas + devoluciones + movimientos, y diferencia = contado − esperado.',
+  { id: 'INV-10', rule: 'Un turno cerrado conserva esperado = base + efectivo de ventas + devoluciones + movimientos + correcciones de medio de pago, y diferencia = contado − esperado.',
     sql: `SELECT id, expected::text, difference::text, total::text FROM (
         SELECT s.*, s.opening_cash
           + (SELECT coalesce(sum(cash_applied), 0) FROM pos_sales WHERE shift_id = s.id)
           + (SELECT coalesce(sum(cash_applied), 0) FROM pos_refunds WHERE shift_id = s.id)
-          + (SELECT coalesce(sum(cash_delta), 0) FROM pos_cash_movements WHERE shift_id = s.id) AS total
+          + (SELECT coalesce(sum(cash_delta), 0) FROM pos_cash_movements WHERE shift_id = s.id)
+          + (SELECT coalesce(sum(cash_applied), 0) FROM pos_payment_corrections WHERE shift_id = s.id) AS total
         FROM pos_shifts s WHERE closed_at IS NOT NULL) x
       WHERE expected IS DISTINCT FROM total OR difference IS DISTINCT FROM counted - total` },
   { id: 'INV-11', rule: 'Los movimientos de caja tienen el efecto correcto y una corrección anula, una sola vez, un movimiento vigente del mismo turno, medio e importe.',
@@ -90,7 +91,8 @@ export const invariantChecks: InvariantCheck[] = [
   { id: 'INV-13', rule: 'Toda venta, devolución y evento de pedido nace de una operación de Caja con acuse.',
     sql: `SELECT 'venta', id FROM pos_sales s WHERE NOT EXISTS (SELECT 1 FROM pos_receipts r WHERE r.operation_id = s.id)
       UNION ALL SELECT 'devolución', id FROM pos_refunds x WHERE NOT EXISTS (SELECT 1 FROM pos_receipts r WHERE r.operation_id = x.id)
-      UNION ALL SELECT 'evento', id FROM pos_order_events x WHERE NOT EXISTS (SELECT 1 FROM pos_receipts r WHERE r.operation_id = x.id)` },
+      UNION ALL SELECT 'evento', id FROM pos_order_events x WHERE NOT EXISTS (SELECT 1 FROM pos_receipts r WHERE r.operation_id = x.id)
+      UNION ALL SELECT 'corrección de medio', id FROM pos_payment_corrections x WHERE NOT EXISTS (SELECT 1 FROM pos_receipts r WHERE r.operation_id = x.id)` },
   { id: 'INV-14', rule: 'El saldo de puntos de cada cliente es la suma de su libro de puntos.',
     sql: `SELECT m.customer_id, m.balance::text, l.total::text FROM loyalty_members m
       LEFT JOIN (SELECT customer_id, sum((data->>'delta')::numeric) AS total FROM loyalty_ledger GROUP BY 1) l USING (customer_id)
@@ -152,7 +154,8 @@ export const invariantChecks: InvariantCheck[] = [
     sql: `SELECT s.id, s.closed_at, ops.t AS last_operation FROM pos_shifts s
       JOIN LATERAL (SELECT max(t) AS t FROM (SELECT occurred_at AS t FROM pos_sales WHERE shift_id = s.id
         UNION ALL SELECT to_timestamp(pos_refund_occurred_ms(data) / 1000.0) FROM pos_refunds WHERE shift_id = s.id
-        UNION ALL SELECT occurred_at FROM pos_cash_movements WHERE shift_id = s.id) x) ops ON true
+        UNION ALL SELECT occurred_at FROM pos_cash_movements WHERE shift_id = s.id
+        UNION ALL SELECT occurred_at FROM pos_payment_corrections WHERE shift_id = s.id) x) ops ON true
       WHERE s.closed_at IS NOT NULL AND ops.t > s.closed_at` },
   { id: 'INV-24', rule: 'Una compra anulada tiene todas sus entradas contrarrestadas una sola vez (mismo artículo, bodega y cantidad opuesta); una compra vigente no tiene ninguna.',
     sql: `SELECT e.id FROM inventory_movements e WHERE e.kind = 'purchase'
@@ -170,6 +173,13 @@ export const invariantChecks: InvariantCheck[] = [
         (m.class = 'expense' AND NOT EXISTS (SELECT 1 FROM purchases p WHERE p.id = m.data->>'purchaseId' AND p.data->>'cashMovementId' = m.id))
         OR (m.class = 'correction' AND NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = m.data->>'purchaseId'))
         OR m.class NOT IN ('expense', 'correction'))` },
+  { id: 'INV-26', rule: 'Cada corrección de medio de pago es de una venta del mismo turno, conserva su total y mueve el efectivo esperado exactamente por la diferencia de efectivo.',
+    sql: `SELECT x.id FROM pos_payment_corrections x JOIN pos_sales s ON s.id = x.sale_id WHERE
+        x.shift_id <> s.shift_id
+        OR (SELECT coalesce(sum((p->>'applied')::numeric), 0) FROM jsonb_array_elements(x.data->'payments') p) <> (s.data->>'total')::numeric
+        OR (x.data->>'total')::numeric <> (s.data->>'total')::numeric
+        OR x.cash_applied <> (x.data->>'cashDelta')::numeric
+        OR (x.data->>'cashApplied')::numeric <> (SELECT coalesce(sum((p->>'applied')::numeric), 0) FROM jsonb_array_elements(x.data->'payments') p WHERE p->>'method' = 'cash')` },
 ];
 
 export async function findViolations(db: Pool | PoolClient, limit = 20) {

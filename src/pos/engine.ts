@@ -1,7 +1,7 @@
 import type { Operation } from '../contracts.ts';
 import { LoyaltyStore } from './loyalty-store.ts';
 import type { LoyaltyCache } from '../loyalty.ts';
-import { isCommandEventV3 } from '../orders-contract.ts';
+import { isCommandEventV3, isCommandEventV4 } from '../orders-contract.ts';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -122,7 +122,7 @@ export class PosEngine {
   async createCustomer(login:string, body:object) { this.access(login,'data.read'); const cookie=this.cookies.get(login); if(!cookie)throw new Error('Inicia sesión online para crear clientes.'); const result=await this.remote<Customer>('/customers',body,cookie); this.orders.cache([result.data]); return result.data; }
   selectOrder(login:string,id:string){this.orders.select(this.access(login,'data.read').grant.actorId,id);return this.stateV2(login);}
   async executeV2(login:string,operationId:string,input:CommandEvent){
-    if(!isCommandEventV3(input))throw new Error('Revisa los campos del pedido.');
+    if(!isCommandEventV3(input)&&!isCommandEventV4(input))throw new Error('Revisa los campos del pedido.');
     const intent={kind:'orders.v2',event:input}; const auth=this.access(login,'data.read'); const replay=this.store.replay(operationId,intent,auth.grant.actorId);if(replay)return replay;
     if(this.loyalty.pending())throw new Error('Recupera o cancela el canje pendiente antes de continuar.');
     this.access(login,eventAction(input)); if(input.kind==='order.save'&&input.order.lines.some(l=>l.discount.value!=='0'))this.access(login,'sale.discount');

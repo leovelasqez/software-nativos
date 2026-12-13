@@ -223,7 +223,8 @@ export async function openCashShifts(db: Pool | PoolClient, branchId: string) {
   return (await db.query(`SELECT s.id,d.name AS "deviceName",u.name AS "actorName",s.opened_at AS "openedAt",
     (s.opening_cash+(SELECT coalesce(sum(cash_applied),0) FROM pos_sales WHERE shift_id=s.id)
       +(SELECT coalesce(sum(cash_applied),0) FROM pos_refunds WHERE shift_id=s.id)
-      +(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id))::text AS "expectedCash"
+      +(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id)
+      +(SELECT coalesce(sum(cash_applied),0) FROM pos_payment_corrections WHERE shift_id=s.id))::text AS "expectedCash"
     FROM pos_shifts s JOIN devices d ON d.id=s.device_id JOIN app_users u ON u.id=s.actor_id
     WHERE s.branch_id=$1 AND s.closed_at IS NULL ORDER BY s.opened_at`, [branchId])).rows;
 }

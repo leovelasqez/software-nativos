@@ -8,7 +8,7 @@ type Item = { operationId: string; branchId: string; deviceId: string; actorName
 
 const kinds: Record<string, string> = {
   'shift.open': 'Apertura de turno', 'shift.close': 'Cierre de turno', 'sale.charge': 'Cobro', 'sale.split': 'Cobro',
-  'sale.refund': 'Devolución', 'cash.movement': 'Movimiento de caja', 'order.save': 'Pedido', 'order.cancel': 'Anulación de pedido',
+  'sale.refund': 'Devolución', 'sale.payment_correction': 'Corrección de medio de pago', 'cash.movement': 'Movimiento de caja', 'order.save': 'Pedido', 'order.cancel': 'Anulación de pedido',
 };
 
 /** Operaciones de Caja que el servidor apartó para revisión del dueño. Solo visible para el dueño. */

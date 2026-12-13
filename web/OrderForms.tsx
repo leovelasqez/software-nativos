@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { DecimalField, Dialog, SaveForm, Notice } from './components.tsx';
 import { methods, checkoutSellers, fullOrderSelection, exactPayment, cashSuggestions, matchesSearch, paymentPreview, normalizeCop, followTotal } from './pos-ui.ts';
 const copPayments = (payments: Payment[]) => payments.map(p => ({ ...p, received: normalizeCop(p.received) }));
-import { checkout, refund } from '../src/orders-domain.ts';
-import type { Customer, OrderV2, LineV2, CommandEvent, SaleV2, RefundV2, Adjustment } from '../src/orders-domain.ts';
+import { checkout, refund, correctPayments } from '../src/orders-domain.ts';
+import type { Customer, OrderV2, LineV2, CommandEvent, SaleV2, RefundV2, Adjustment, PaymentCorrection } from '../src/orders-domain.ts';
 import type { Snapshot, Payment, PaymentMethod } from '../src/pos-domain.ts';
 export function CustomerChoice({ customers, value, set }: { customers:Customer[];value:string|null;set:(id:string|null)=>void }) {
   const [q,setQ]=useState('');return <div className="fields"><label>Buscar cliente<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Nombre, documento o celular" /></label><label>Cliente<select aria-label="Cliente" value={value??''} onChange={e=>set(e.target.value||null)}><option value="">Consumidor final</option>{customers.filter(c=>c.id===value||matchesSearch(c.name+' '+c.document+' '+c.phone,q)).map(c=><option key={c.id} value={c.id}>{c.name} · {c.document}</option>)}</select></label></div>;
@@ -84,4 +84,19 @@ export function RefundForm({ sale,previous,close,send }: { sale:SaleV2;previous:
   let quote='';let quoteError='';let rewardReturn:ReturnType<typeof refund>['loyalty'];try{const result=refund(sale,previous,event,false);quote=result.total;rewardReturn=result.loyalty;}catch(e){quoteError=(e as Error).message;}
   const showQuoteError=Boolean(quoteError)&&(event.lines.length>0||Number(normalizeCop(tip))>0||Number(normalizeCop(shipping))>0);
   return <Dialog title="Registrar devolución" onClose={close}><SaveForm label="Confirmar devolución" onSave={()=>{refund(sale,previous,event);return send(event);}}><Notice>Comprobante {sale.receiptNumber}. Devuelve solo lo efectivamente pagado y conserva el original.</Notice>{sale.lines.map((l,i)=><div className="recipe-line" key={l.id}><label>Devolver · {l.name}<input value={lines[i]!.quantity} required onChange={e=>setLines(lines.map((x,j)=>j===i?{...x,quantity:e.target.value}:x))}/></label><small>Comprado: {l.quantity} · Devuelto: {previous.flatMap(r=>r.lines).filter(x=>x.lineId===l.id).reduce((a,x)=>a+Number(x.quantity),0)}</small>{l.productType==='finished'?<label className="check"><input type="checkbox" checked={lines[i]!.recoverable} onChange={e=>setLines(lines.map((x,j)=>j===i?{...x,recoverable:e.target.checked}:x))}/>Recuperable: reingresar al inventario</label>:<small>Preparado no recuperable: no se reingresan ingredientes.</small>}</div>)}<div className="fields"><label>Propina a devolver (COP)<input value={tip} onChange={e=>setTip(e.target.value)} onBlur={()=>setTip(normalizeCop(tip))}/><small>Pagada: {money(sale.tipPaid)}</small></label><label>Domicilio a devolver (COP)<input value={shipping} onChange={e=>setShipping(e.target.value)} onBlur={()=>setShipping(normalizeCop(shipping))}/><small>Pagado: {money(sale.shippingPaid)}</small></label></div>{showQuoteError&&<Notice error>{quoteError}</Notice>}<Notice>Total a devolver: {quote?money(quote):'Selecciona productos o importes'}{rewardReturn&&<p>Puntos a restituir: {rewardReturn.redeemedRestored}<br/>Puntos generados a revertir: {rewardReturn.earnedReversed}</p>}</Notice>{quote&&<button type="button" className="secondary" onClick={()=>setPayments([{method:'cash',received:quote}])}>Devolver total en efectivo</button>}<PaymentFields payments={payments} set={setPayments} returning/><label>Motivo de devolución<textarea value={reason} required minLength={3} maxLength={500} onChange={e=>setReason(e.target.value)}/></label></SaveForm></Dialog>;
+}
+
+// Cambia el medio con que quedó registrada una venta del turno abierto. La venta no se borra: queda el registro con el medio anterior, quién y por qué.
+export function PaymentCorrectionForm({ sale,close,send }: { sale:SaleV2&{paymentCorrections?:PaymentCorrection[]};close:()=>void;send:(e:CommandEvent)=>Promise<void> }){
+  const usedCash=sale.payments.length===1&&sale.payments[0]!.method==='cash';
+  const [payments,setPayments]=useState<Payment[]>([{method:usedCash?'transfer':'cash',received:sale.total}]);const [reason,setReason]=useState('');
+  const event:Extract<CommandEvent,{kind:'sale.payment_correction'}>={kind:'sale.payment_correction',saleId:sale.id,payments:copPayments(payments),reason};
+  let error='';try{correctPayments(sale,[],sale.paymentCorrections??[],{...event,reason:reason.trim().length<3?'---':reason});}catch(e){error=(e as Error).message;}
+  return <Dialog eyebrow="CAJA NATIVOS" title="Corregir medio de pago" onClose={close}><SaveForm label="Guardar corrección" onSave={()=>{correctPayments(sale,[],sale.paymentCorrections??[],event);return send(event);}}>
+    <Notice>Venta de {money(sale.total)} del {when(sale.occurredAtMs)}. Registrada como: <strong>{sale.payments.map(p=>`${methods[p.method]} ${money(p.applied)}`).join(' + ')}</strong>. La venta no se borra: queda el registro del cambio con tu nombre y el motivo, y el efectivo esperado del turno se ajusta.</Notice>
+    <p>¿Con qué pagó realmente el cliente? Los importes deben sumar {money(sale.total)}, sin cambio.</p>
+    <PaymentFields payments={payments} set={setPayments} total={sale.total}/>
+    <label>Motivo<textarea value={reason} onChange={e=>setReason(e.target.value)} minLength={3} maxLength={500} required placeholder="Ej.: el cliente pagó en efectivo y quedó como transferencia"/></label>
+    {error&&payments.every(p=>p.received.trim()!=='')&&<Notice error>{error}</Notice>}
+  </SaveForm></Dialog>;
 }

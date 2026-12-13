@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { SharedShift } from '../shift-continuation.ts';
 import type { CashMovement, Snapshot } from '../pos-domain.ts';
-import type { RefundV2 } from '../orders-domain.ts';
+import type { RefundV2, PaymentCorrection } from '../orders-domain.ts';
 import { legacySale } from '../orders-domain.ts';
 import { formatted } from '../catalog.ts';
 import { signedDecimal } from '../pos-domain.ts';
@@ -15,6 +15,10 @@ export function cashMovementFromRow(m: CashMovementRow): CashMovement {
 export async function shiftCashMovements(c: PoolClient, shiftId: string, purchasesOnly = false) {
   return (await c.query<CashMovementRow>(`SELECT m.id,m.shift_id,m.class,m.payment_method,m.amount::text,m.cash_delta::text,m.reason,m.reverses_id,m.occurred_at,m.data,u.name AS actor_name
     FROM pos_cash_movements m JOIN app_users u ON u.id=m.actor_id WHERE m.shift_id=$1${purchasesOnly ? ` AND m.data->>'source'='purchase'` : ''} ORDER BY m.occurred_at,m.id`, [shiftId])).rows.map(cashMovementFromRow);
+}
+/** Correcciones de medio de pago de las ventas de un turno, en orden. */
+export async function shiftPaymentCorrections(c: PoolClient, shiftId: string) {
+  return (await c.query<{ data: PaymentCorrection }>('SELECT data FROM pos_payment_corrections WHERE shift_id=$1 ORDER BY occurred_at,id', [shiftId])).rows.map(r => r.data);
 }
 
 /** Salidas de compras pagadas con el efectivo de la caja (y sus devoluciones) del turno abierto de esta caja.
@@ -33,7 +37,8 @@ export async function sharedShifts(c: PoolClient, deviceId: string, installation
   const shifts = (await c.query(`SELECT s.*,u.name AS actor_name,
     (s.opening_cash+(SELECT coalesce(sum(cash_applied),0) FROM pos_sales WHERE shift_id=s.id)
     +(SELECT coalesce(sum(cash_applied),0) FROM pos_refunds WHERE shift_id=s.id)
-    +(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id))::text AS current_expected
+    +(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id)
+    +(SELECT coalesce(sum(cash_applied),0) FROM pos_payment_corrections WHERE shift_id=s.id))::text AS current_expected
     FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.device_id=$1 AND s.actor_id=$3
     AND (cardinality(s.resumed_installations)>0 OR s.closed_at IS NOT NULL) AND (s.installation_id=$2 OR $2=ANY(s.resumed_installations)) ORDER BY s.opened_at`, [deviceId,installationId,actorId])).rows;
   if (!shifts.length) return [];
@@ -44,8 +49,8 @@ export async function sharedShifts(c: PoolClient, deviceId: string, installation
     const snapshots = snapshotIds.length ? (await c.query<{data:Snapshot}>('SELECT data FROM pos_snapshots WHERE device_id=$1 AND id=ANY($2::text[])',[deviceId,snapshotIds])).rows.map(r=>r.data) : [];
     const sales = rawSales.map(s=>legacySale(s,snapshots));
     const refunds = (await c.query<{data:RefundV2}>('SELECT data FROM pos_refunds WHERE shift_id=$1 ORDER BY id',[row.id])).rows.map(r=>r.data);
-    const cashMovements = await shiftCashMovements(c,row.id);
-    result.push({shift:{id:row.id,actorId:row.actor_id,actorName:row.actor_name,openingCash:formatted(signedDecimal(row.opening_cash)),expected:formatted(signedDecimal(row.closed_at?row.expected:row.current_expected)),openedAtMs:new Date(row.opened_at).getTime(),closedAtMs:row.closed_at?new Date(row.closed_at).getTime():null,counted:row.counted===null?null:formatted(signedDecimal(row.counted)),difference:row.difference===null?null:formatted(signedDecimal(row.difference))},sales,refunds,cashMovements,
+    const cashMovements = await shiftCashMovements(c,row.id), paymentCorrections = await shiftPaymentCorrections(c,row.id);
+    result.push({shift:{id:row.id,actorId:row.actor_id,actorName:row.actor_name,openingCash:formatted(signedDecimal(row.opening_cash)),expected:formatted(signedDecimal(row.closed_at?row.expected:row.current_expected)),openedAtMs:new Date(row.opened_at).getTime(),closedAtMs:row.closed_at?new Date(row.closed_at).getTime():null,counted:row.counted===null?null:formatted(signedDecimal(row.counted)),difference:row.difference===null?null:formatted(signedDecimal(row.difference))},sales,refunds,cashMovements,paymentCorrections,
       tip:formatted(sales.reduce((n,s)=>n+signedDecimal(s.tipPaid),0n)-refunds.reduce((n,r)=>n+signedDecimal(r.tip),0n)),
       shipping:formatted(sales.reduce((n,s)=>n+signedDecimal(s.shippingPaid),0n)-refunds.reduce((n,r)=>n+signedDecimal(r.shipping),0n))});
   }

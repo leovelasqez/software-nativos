@@ -1,7 +1,7 @@
 import { decimal, formatted } from './catalog.ts';
 import { signedDecimal } from './pos-domain.ts';
 import type { CashMovement, PaymentMethod } from './pos-domain.ts';
-import type { SaleV2, RefundV2 } from './orders-domain.ts';
+import type { SaleV2, RefundV2, PaymentCorrection } from './orders-domain.ts';
 import type { Shift } from './pos/store.ts';
 
 export const paymentMethods: PaymentMethod[] = ['cash', 'card', 'transfer', 'breb', 'daviplata', 'nequi'];
@@ -14,7 +14,7 @@ export interface ShiftReceipt {
   shift: Shift & { closedAtMs: number; counted: string; difference: string };
   totals: Amounts & { saleCount: number; refundCount: number; products: string; tip: string; shipping: string; change: string };
   payments: (Amounts & { method: PaymentMethod })[];
-  movements: { id: string; kind: 'sale' | 'refund' | CashMovement['class']; reference: string; occurredAtMs: number; actorName: string; reason: string; amount: string; cashDelta: string; payments: { method: PaymentMethod; amount: string }[] }[];
+  movements: { id: string; kind: 'sale' | 'refund' | 'payment_correction' | CashMovement['class']; reference: string; occurredAtMs: number; actorName: string; reason: string; amount: string; cashDelta: string; payments: { method: PaymentMethod; amount: string }[] }[];
 }
 export interface ShiftPreview extends Omit<ShiftReceipt, 'shift'> {
   shift: Shift & { closedAtMs: null; counted: null; difference: null };
@@ -23,7 +23,7 @@ export interface ShiftPreview extends Omit<ShiftReceipt, 'shift'> {
 export type ShiftReport = ShiftReceipt | ShiftPreview;
 export type ReceiptSale = Pick<SaleV2, 'id' | 'receiptNumber' | 'occurredAtMs' | 'actorName' | 'total' | 'tipPaid' | 'shippingPaid' | 'change' | 'cashApplied' | 'payments'>;
 export type ReceiptRefund = Pick<RefundV2, 'id' | 'saleId' | 'occurredAtMs' | 'actorName' | 'reason' | 'total' | 'tip' | 'shipping' | 'cashApplied' | 'payments'>;
-type ShiftLedger = { sales: ReceiptSale[]; refunds: ReceiptRefund[]; cashMovements: CashMovement[] };
+type ShiftLedger = { sales: ReceiptSale[]; refunds: ReceiptRefund[]; cashMovements: CashMovement[]; paymentCorrections?: PaymentCorrection[] };
 const unique = <T extends { id: string }>(rows: T[]) => [...new Map(rows.map(row => [row.id, row])).values()];
 
 export function buildShiftReceipt(shift: Shift, branchId: string, deviceId: string, input: ShiftLedger): ShiftReceipt {
@@ -39,7 +39,7 @@ export function buildShiftPreview(shift: Shift, branchId: string, deviceId: stri
 
 // AC-006-07/09/11: one calculation for both review and definitive receipt.
 function buildShiftDetails(shift: Shift, branchId: string, deviceId: string, input: ShiftLedger): Omit<ShiftReceipt, 'shift'> {
-  const sales = unique(input.sales), refunds = unique(input.refunds), manual = unique(input.cashMovements);
+  const sales = unique(input.sales), refunds = unique(input.refunds), manual = unique(input.cashMovements), corrections = unique(input.paymentCorrections ?? []);
   const rows = paymentMethods.map(method => ({ method, sales: 0n, refunds: 0n, income: 0n, expense: 0n, withdrawal: 0n, correction: 0n }));
   const rowFor = (method: PaymentMethod) => rows.find(row => row.method === method)!;
   const movements: ShiftReceipt['movements'] = [];
@@ -55,6 +55,14 @@ function buildShiftDetails(shift: Shift, branchId: string, deviceId: string, inp
     for (const p of payments) rowFor(p.method).refunds -= signedDecimal(p.amount);
     refundTotal += decimal(refund.total); tip -= decimal(refund.tip); shipping -= decimal(refund.shipping);
     movements.push({ id: refund.id, kind: 'refund', reference: sales.find(s => s.id === refund.saleId)?.receiptNumber ?? refund.saleId, occurredAtMs: refund.occurredAtMs, actorName: refund.actorName, reason: refund.reason, amount: formatted(-decimal(refund.total)), cashDelta: refund.cashApplied, payments });
+  }
+  // La venta conserva su medio original; la corrección resta lo del medio anterior y suma lo del nuevo en "Correcciones".
+  for (const correction of corrections) {
+    const deltas = new Map<PaymentMethod, bigint>();
+    for (const p of correction.previousPayments) deltas.set(p.method, (deltas.get(p.method) ?? 0n) - decimal(p.applied));
+    for (const p of correction.payments) deltas.set(p.method, (deltas.get(p.method) ?? 0n) + decimal(p.applied));
+    const payments = [...deltas].filter(([, n]) => n !== 0n).map(([method, n]) => { rowFor(method).correction += n; return { method, amount: formatted(n) }; });
+    movements.push({ id: correction.id, kind: 'payment_correction', reference: correction.receiptNumber, occurredAtMs: correction.occurredAtMs, actorName: correction.actorName, reason: correction.reason, amount: '0', cashDelta: correction.cashDelta, payments });
   }
   for (const movement of manual) {
     const row = rowFor(movement.method), amount = decimal(movement.amount);
