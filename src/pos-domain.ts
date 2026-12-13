@@ -9,9 +9,12 @@ export interface Order { id: string; revision: number; snapshotId: string; lines
 export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'breb' | 'daviplata' | 'nequi';
 export interface Payment { method: PaymentMethod; received: string }
 export type CashMovementClass = 'income' | 'expense' | 'withdrawal' | 'correction';
-export interface CashMovement { id: string; shiftId: string; class: CashMovementClass; method: PaymentMethod; amount: string; cashDelta: string; reason: string; reversesMovementId: string | null; occurredAtMs: number; actorName: string }
+export interface CashMovement { id: string; shiftId: string; class: CashMovementClass; method: PaymentMethod; amount: string; cashDelta: string; reason: string; reversesMovementId: string | null; occurredAtMs: number; actorName: string;
+  /** Salida (o su devolución al anular) creada al registrar una compra pagada con el efectivo de la caja. */
+  purchaseId?: string }
 export function canCorrectCashMovement(movement: CashMovement, history: CashMovement[]) {
-  return movement.reversesMovementId === null && !history.some(entry => entry.reversesMovementId === movement.id);
+  // La salida de una compra se corrige anulando la compra en Compras, no desde la Caja.
+  return movement.purchaseId === undefined && movement.reversesMovementId === null && !history.some(entry => entry.reversesMovementId === movement.id);
 }
 export function cashMovementDelta(shiftId: string, history: CashMovement[], input: Pick<CashMovement, 'class' | 'method' | 'amount' | 'reason' | 'reversesMovementId'>) {
   const amount = decimal(input.amount);

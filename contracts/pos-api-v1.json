@@ -573,6 +573,13 @@
                         "additionalProperties": true
                       }
                     },
+                    "purchaseCashMovements": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
                     "closedShiftIds": {
                       "type": "array",
                       "uniqueItems": true,

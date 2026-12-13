@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { CatalogError, decimal, formatted, multiply, toBase } from '../catalog.ts';
 import type { BaseUnit, Conversion } from '../catalog.ts';
-import { ApiError, notFound } from './security.ts';
+import { ApiError, notFound, requireAccess } from './security.ts';
+import type { Actor } from './db.ts';
 
 export type SupplierInput = { branchId: string; name: string; document?: string; contact?: string };
 type PurchaseDetails = { branchId: string; supplierId: string; purchasedOn: string; paymentMethod: string };
@@ -10,7 +11,11 @@ type LineAmounts = { itemId: string; quantity: string; unitPrice: string };
 type CatalogLine = LineAmounts & { unit: string; conversion: Conversion | null };
 type CalculatedLine = CatalogLine & { baseQuantity: string; lineTotal: string; declaredLineTotal?: string };
 type ExpenseLine = { concept: string; category: string; lineTotal: string };
-export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogLine[] };
+export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogLine[]; expenseLines?: ExpenseLine[]; cashShiftId?: string };
+/** Medio de pago "Efectivo de la caja": la compra crea la salida de efectivo en el turno abierto (un solo registro). */
+export const CASH_DRAWER_PAYMENT = 'caja';
+type CashDrawerLink = { cashShiftId: string; cashMovementId: string };
+type PurchaseExtras = Partial<CashDrawerLink> & { expenseLines?: ExpenseLine[] };
 export type InvoicePurchase = PurchaseDetails & {
   operationId: string; invoiceNumber: string; paymentStatus: 'paid' | 'pending'; currency: 'COP'; notes?: string;
   warehouseId?: string; total: string; lines?: (LineAmounts & { lineTotal: string })[]; expenseLines?: ExpenseLine[];
@@ -176,7 +181,7 @@ export async function checkInvoicePurchase(db: Pool | PoolClient, input: Invoice
 }
 
 // The caller holds the catalog lock and transaction for the purchase, its movements and audit.
-export async function insertPurchase(db: PoolClient, actorId: string, input: PurchaseDetails & { warehouseId?: string }, lines: CalculatedLine[], paidAmount: string, reason: string, invoice?: Invoice) {
+export async function insertPurchase(db: PoolClient, actorId: string, input: PurchaseDetails & { warehouseId?: string }, lines: CalculatedLine[], paidAmount: string, reason: string, invoice?: Invoice, extras?: PurchaseExtras) {
   const id = randomUUID();
   const paymentMethod = input.paymentMethod.trim();
   const warehouseId = lines.length ? input.warehouseId ?? null : null;
@@ -186,7 +191,7 @@ export async function insertPurchase(db: PoolClient, actorId: string, input: Pur
   try {
     await db.query(`INSERT INTO purchases(id,branch_id,warehouse_id,supplier_id,actor_id,paid_amount,payment_method,purchased_on,data)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, input.branchId, warehouseId, input.supplierId, actorId, paidAmount,
-      paymentMethod, input.purchasedOn, JSON.stringify({ ...invoice, ...(revision ? { invoiceRevision: String(revision) } : {}), lines })]);
+      paymentMethod, input.purchasedOn, JSON.stringify({ ...invoice, ...(revision ? { invoiceRevision: String(revision) } : {}), ...extras, lines })]);
   } catch (error) {
     if ((error as { constraint?: string }).constraint === 'purchases_supplier_invoice_unique') throw duplicateInvoice();
     throw error;
@@ -201,26 +206,77 @@ export async function insertPurchase(db: PoolClient, actorId: string, input: Pur
       JSON.stringify({ purchaseId: id, lineId, quantity: line.quantity, unit: line.unit, conversion: line.conversion })]);
   }
   return { id, supplierId: input.supplierId, warehouseId, purchasedOn: input.purchasedOn, paymentMethod, paidAmount,
-    ...invoice, lines: lines.map(({ conversion: _conversion, ...line }) => line) };
+    ...invoice, ...extras, lines: lines.map(({ conversion: _conversion, ...line }) => line) };
 }
 
-export async function createCatalogPurchase(db: PoolClient, actorId: string, input: CatalogPurchase) {
+// Turno abierto de la caja de la sucursal al que se carga una compra pagada con su efectivo.
+async function openCashShift(db: PoolClient, branchId: string, shiftId: unknown) {
+  if (typeof shiftId !== 'string' || !shiftId) throw new CatalogError('Elige el turno de caja del que sale el efectivo.');
+  const shift = (await db.query<{ id: string; deviceId: string }>(`SELECT id,device_id AS "deviceId" FROM pos_shifts
+    WHERE id=$1 AND branch_id=$2 AND closed_at IS NULL`, [shiftId, branchId])).rows[0];
+  if (!shift) throw new ApiError(409, 'cash_shift_closed', 'El turno de caja ya se cerró. Actualiza el formulario para usar el turno abierto o elige otro medio de pago.');
+  return shift;
+}
+
+/** Turnos abiertos de la sucursal que pueden pagar una compra con su efectivo. */
+export async function openCashShifts(db: Pool | PoolClient, branchId: string) {
+  return (await db.query(`SELECT s.id,d.name AS "deviceName",u.name AS "actorName",s.opened_at AS "openedAt",
+    (s.opening_cash+(SELECT coalesce(sum(cash_applied),0) FROM pos_sales WHERE shift_id=s.id)
+      +(SELECT coalesce(sum(cash_applied),0) FROM pos_refunds WHERE shift_id=s.id)
+      +(SELECT coalesce(sum(cash_delta),0) FROM pos_cash_movements WHERE shift_id=s.id))::text AS "expectedCash"
+    FROM pos_shifts s JOIN devices d ON d.id=s.device_id JOIN app_users u ON u.id=s.actor_id
+    WHERE s.branch_id=$1 AND s.closed_at IS NULL ORDER BY s.opened_at`, [branchId])).rows;
+}
+
+// Gastos que no son inventario (gas, transporte, reparaciones) registrados en la misma compra (Leo, 13-12-2026).
+function catalogExpenseLines(input: unknown): ExpenseLine[] {
+  if (input === undefined) return [];
+  if (!Array.isArray(input)) throw new CatalogError('Revisa las líneas de gasto.');
+  return input.map((line: Partial<Record<keyof ExpenseLine, unknown>>) => {
+    const concept = typeof line?.concept === 'string' ? line.concept.trim() : '';
+    const category = typeof line?.category === 'string' ? line.category.trim() : '';
+    const amount = typeof line?.lineTotal === 'string' ? positiveDecimal(line.lineTotal) : null;
+    if (concept.length < 2 || concept.length > 120) throw new CatalogError('Indica el concepto de cada gasto.');
+    if (category.length < 2 || category.length > 60) throw new CatalogError('Indica la categoría de cada gasto.');
+    if (amount === null) throw new CatalogError('El valor de cada gasto debe ser mayor que cero.');
+    return { concept, category, lineTotal: formatted(amount) };
+  });
+}
+
+export async function createCatalogPurchase(db: PoolClient, actor: Actor, input: CatalogPurchase) {
+  const actorId = actor.user.id;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.purchasedOn ?? '') || typeof input.paymentMethod !== 'string' || input.paymentMethod.trim().length < 2 || input.paymentMethod.length > 50)
     throw new CatalogError('Revisa fecha y medio de pago.');
-  if (!Array.isArray(input.lines) || input.lines.length < 1 || input.lines.length > 100 || duplicateLines(input.lines).some(Boolean))
-    throw new CatalogError('Incluye líneas de artículos distintas para la compra.');
-  const refs = await purchaseReferences(db, input);
-  if (!refs.warehouse || !refs.supplier) throw notFound();
-  const items = await purchaseItems(db, input.lines);
-  const lines = input.lines.map(line => {
+  const inventory = input.lines ?? [];
+  const expenseLines = catalogExpenseLines(input.expenseLines);
+  if (!Array.isArray(inventory) || inventory.length + expenseLines.length < 1 || inventory.length + expenseLines.length > 100 || duplicateLines(inventory).some(Boolean))
+    throw new CatalogError('Incluye artículos distintos o gastos en la compra (entre 1 y 100 líneas).');
+  const { warehouseId, ...details } = input;
+  const refs = await purchaseReferences(db, inventory.length ? { ...details, warehouseId } : details);
+  if ((inventory.length && !refs.warehouse) || !refs.supplier) throw notFound();
+  const items = await purchaseItems(db, inventory);
+  const lines = inventory.map(line => {
     const item = items.get(line.itemId);
     if (!item) throw notFound();
     const { itemId, quantity, unit, conversion, unitPrice } = line;
     return calculateLine({ itemId, quantity, unit, conversion, unitPrice }, item.baseUnit);
   });
-  const total = sumLines(lines);
-  if (decimal(input.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con las líneas.');
-  return insertPurchase(db, actorId, input, lines, formatted(total), input.reason);
+  const total = sumLines(lines) + sumLines(expenseLines);
+  if (decimal(input.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con la suma de artículos y gastos.');
+  const extras: PurchaseExtras = expenseLines.length ? { expenseLines } : {};
+  if (input.paymentMethod.trim() !== CASH_DRAWER_PAYMENT) return insertPurchase(db, actorId, input, lines, formatted(total), input.reason, undefined, extras);
+  // Pagada con el efectivo de la caja: la compra y la salida del turno se guardan juntas, en la misma transacción.
+  requireAccess(actor, input.branchId, 'cash.movement');
+  if (total <= 0n) throw new CatalogError('Una compra sin valor no saca efectivo de la caja; elige otro medio de pago.');
+  const shift = await openCashShift(db, input.branchId, input.cashShiftId);
+  const cash = { cashShiftId: shift.id, cashMovementId: randomUUID() };
+  const purchase = await insertPurchase(db, actorId, input, lines, formatted(total), input.reason, undefined, { ...extras, ...cash });
+  const supplier = (await db.query<{ name: string }>(`SELECT data->>'name' AS name FROM suppliers WHERE id=$1`, [input.supplierId])).rows[0]!.name;
+  const what = lines.length ? 'Compra' : 'Gasto';
+  await db.query(`INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reverses_id,reason,occurred_at,data)
+    VALUES($1,$2,$3,$4,$5,'expense','cash',$6,-$6::numeric,NULL,$7,now(),$8)`, [cash.cashMovementId, shift.id, shift.deviceId, input.branchId, actorId,
+    formatted(total), `${what} a ${supplier}${expenseLines.length ? ': ' + expenseLines.map(e => e.concept).join(', ') : ''}`.slice(0, 500), JSON.stringify({ source: 'purchase', purchaseId: purchase.id })]);
+  return purchase;
 }
 
 // Anula una compra sin borrarla: guarda el motivo y contrarresta cada entrada de
@@ -229,7 +285,8 @@ export async function createCatalogPurchase(db: PoolClient, actorId: string, inp
 export async function voidPurchase(db: PoolClient, actorId: string, input: { branchId: string; purchaseId: string; reason: string }) {
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (reason.length < 3 || reason.length > 500) throw new CatalogError('Indica el motivo de la anulación.');
-  const purchase = (await db.query<{ id: string; paidAmount: string }>(`SELECT id,paid_amount::text AS "paidAmount" FROM purchases WHERE id=$1 AND branch_id=$2`,
+  const purchase = (await db.query<{ id: string; paidAmount: string; cashMovementId: string | null }>(`SELECT id,paid_amount::text AS "paidAmount",
+    data->>'cashMovementId' AS "cashMovementId" FROM purchases WHERE id=$1 AND branch_id=$2`,
     [input.purchaseId, input.branchId])).rows[0];
   if (!purchase) throw notFound();
   if ((await db.query('SELECT 1 FROM purchase_voids WHERE purchase_id=$1', [purchase.id])).rowCount)
@@ -243,6 +300,21 @@ export async function voidPurchase(db: PoolClient, actorId: string, input: { bra
     await db.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,purchase_id,reverses_id,reason,entry)
       VALUES($1,$2,$3,'purchase_void',-$4::numeric,$5,$6,$7,$8)`, [randomUUID(), entry.item_id, entry.warehouse_id, entry.quantity, purchase.id, entry.id, reason,
       JSON.stringify({ purchaseId: purchase.id, voidId: id })]);
+  const cashReturned = purchase.cashMovementId ? await returnCashToShift(db, actorId, purchase.cashMovementId, reason) : null;
   const voidedAt = (await db.query<{ createdAt: Date }>('SELECT created_at AS "createdAt" FROM purchase_voids WHERE id=$1', [id])).rows[0]!.createdAt;
-  return { id, purchaseId: purchase.id, reason, paidAmount: purchase.paidAmount, voidedAt: voidedAt.toISOString(), reversedMovements: entries.length };
+  return { id, purchaseId: purchase.id, reason, paidAmount: purchase.paidAmount, voidedAt: voidedAt.toISOString(), reversedMovements: entries.length,
+    ...(purchase.cashMovementId ? { cashReturned } : {}) };
+}
+
+// Si el turno del que salió el efectivo sigue abierto, la anulación devuelve el dinero a ese turno con una
+// corrección de la salida. Si ya cerró, ese cierre no se reabre: el dinero se maneja por fuera (devuelve null).
+async function returnCashToShift(db: PoolClient, actorId: string, movementId: string, reason: string) {
+  const original = (await db.query(`SELECT m.* FROM pos_cash_movements m JOIN pos_shifts s ON s.id=m.shift_id
+    WHERE m.id=$1 AND s.closed_at IS NULL AND NOT EXISTS(SELECT 1 FROM pos_cash_movements c WHERE c.reverses_id=m.id)`, [movementId])).rows[0];
+  if (!original) return null;
+  const id = randomUUID();
+  await db.query(`INSERT INTO pos_cash_movements(id,shift_id,device_id,branch_id,actor_id,class,payment_method,amount,cash_delta,reverses_id,reason,occurred_at,data)
+    VALUES($1,$2,$3,$4,$5,'correction','cash',$6,$6,$7,$8,now(),$9)`, [id, original.shift_id, original.device_id, original.branch_id, actorId,
+    original.amount, movementId, `Compra anulada: ${reason}`.slice(0, 500), JSON.stringify({ source: 'purchase', purchaseId: original.data.purchaseId })]);
+  return { shiftId: original.shift_id as string, movementId: id };
 }
