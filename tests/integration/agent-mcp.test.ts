@@ -433,6 +433,21 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
         const publicReport = parse(await client.callTool({ name: 'nativos_report_get', arguments: { ...listArgs, kind: 'purchases' } }));
         assert.ok(!publicReport.items.some((item: { id: string }) => item.id === registeredExpense.id));
         assert.doesNotMatch(JSON.stringify(publicReport), /expenseLines|Arriendo|Mantenimiento/);
+
+        // Factura mal registrada: se anula desde Administración y se registra de nuevo con el mismo número.
+        const voided = await app.inject({ method: 'POST', url: `/api/purchases/${registeredMixed.id}/void`, headers: admin,
+          payload: { branchId: 'centro', operationId: randomUUID(), reason: 'Factura registrada con datos errados' } });
+        assert.equal(voided.statusCode, 200, voided.body);
+        assert.equal(await stockForRawItem(), '5.000002');
+        assert.deepEqual((await app.inject({ method: 'GET', url: expenseReportPath + '&from=2026-10-16&to=2026-10-16', headers: admin })).json().totals,
+          { amount: '0', paidAmount: '0', pendingAmount: '0' });
+        const corrected = { ...mixedArgs, operationId: randomUUID(), total: '35', expenseLines: [mixed.expenseLines[0]!] };
+        const correctedPreview = parse(await call(names.preview, corrected));
+        assert.equal(correctedPreview.valid, true, JSON.stringify(correctedPreview));
+        const registeredAgain = parse(await call(names.confirm, { ...corrected, previewFingerprint: correctedPreview.previewFingerprint }));
+        assert.equal(registeredAgain.invoiceNumber, 'MIX-001');
+        assert.equal(await stockForRawItem(), '7.500003');
+        assert.equal(parse(await call(names.preview, { ...corrected, operationId: randomUUID() })).code, 'duplicate_invoice');
       });
       await updateAccess(['data.read']);
       assert.equal((await post(paths.confirm, confirmation)).statusCode, 403);

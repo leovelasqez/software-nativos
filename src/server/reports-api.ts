@@ -77,7 +77,7 @@ async function summarizeSupplierExpenses(db: Pool | PoolClient, branches: string
       e.line->>'lineTotal' AS "lineTotal",p.data->>'paymentStatus' AS "paymentStatus"
     FROM purchases p
     CROSS JOIN LATERAL jsonb_array_elements(p.data->'expenseLines') WITH ORDINALITY AS e(line, position)
-    WHERE p.branch_id=ANY($1::text[])${purchaseDateRange(query, params)}
+    WHERE p.branch_id=ANY($1::text[]) AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)${purchaseDateRange(query, params)}
     ORDER BY p.purchased_on,p.id,e.position`, params);
   const zero = { paidAmount: 0n, pendingAmount: 0n };
   const total = { ...zero };
@@ -209,7 +209,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     } else if (kind === 'inventory') {
       const rows = (await db.query(`SELECT w.id AS warehouse_id,w.name AS warehouse_name,i.id AS item_id,i.name,i.reference,coalesce(m.quantity,0)::numeric(30,6)::text AS quantity,minimums.minimum::text AS minimum FROM inventory_items i CROSS JOIN (SELECT id,name FROM warehouses WHERE branch_id=ANY($1::text[])) w LEFT JOIN inventory_balances m ON m.item_id=i.id AND m.warehouse_id=w.id LEFT JOIN inventory_minimums minimums ON minimums.warehouse_id=w.id AND minimums.item_id=i.id ORDER BY w.id,i.id`, [branches])).rows; items = rows.map(row => ({ id: `${row.warehouse_id}:${row.item_id}`, warehouseId: row.warehouse_id, warehouse: row.warehouse_name, itemId: row.item_id, name: row.name, reference: row.reference, quantity: row.quantity, minimum: row.minimum }));
     } else if (kind === 'purchases') {
-      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[]) AND p.warehouse_id IS NOT NULL${purchaseDateRange(q, params)}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount }));
+      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[]) AND p.warehouse_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)${purchaseDateRange(q, params)}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount }));
     } else if (kind === 'expenses') {
       const summary = await summarizeSupplierExpenses(db, branches, q);
       items = summary.items;

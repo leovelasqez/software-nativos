@@ -106,3 +106,4 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.purchase-voided h2, .purchase-voided .operation-value { color: var(--muted, #6b7280); }

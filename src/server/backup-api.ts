@@ -14,7 +14,7 @@ const tables = [
   'inventory_minimums', 'catalog_operations', 'pos_signing_key', 'pos_terminals', 'pos_snapshots',
   'pos_shifts', 'pos_sales', 'pos_receipts', 'pos_quarantine', 'customers', 'pos_orders_v2', 'pos_order_events', 'pos_refunds',
   'loyalty_rules', 'loyalty_members', 'loyalty_ledger', 'loyalty_cancellations', 'suppliers', 'purchases',
-  'purchase_lines', 'inventory_transfers', 'inventory_transfer_lines', 'inventory_transfer_events',
+  'purchase_lines', 'purchase_voids', 'inventory_transfers', 'inventory_transfer_lines', 'inventory_transfer_events',
   'inventory_transfer_event_lines', 'inventory_counts', 'inventory_count_lines',
   'inventory_internal_consumptions', 'inventory_internal_consumption_lines', 'pos_cash_movements',
   'agent_credentials', 'agent_inventory_imports', 'agent_catalog_imports', 'notification_intents', 'notification_attempts', 'notification_operations',

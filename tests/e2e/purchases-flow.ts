@@ -35,4 +35,23 @@ export async function exercisePurchases(page: Page) {
   await expect(page.getByText('Proveedor E2E', { exact: true })).toBeVisible();
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('14');
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litro · entrada 2 ml');
+  // Compra mal registrada: se anula con motivo (queda en el historial) y se registra corregida desde sus datos.
+  const purchases = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) });
+  await purchases.getByRole('button', { name: 'Anular compra', exact: true }).click();
+  await expect(dialog).toContainText('Leche de prueba: −2 ml');
+  await dialog.getByLabel('Motivo del cambio').fill('Precio unitario mal digitado');
+  await dialog.getByRole('button', { name: 'Anular compra', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Compra anulada', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Registrar corregida', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Registrar compra corregida', exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Proveedor')).toHaveValue(/.+/);
+  await expect(dialog.getByLabel('Cantidad 1 (litro)')).toHaveValue('0.002');
+  await dialog.getByLabel('Precio por litro 1 (COP)').fill('6000');
+  await dialog.getByLabel('Importe pagado (debe coincidir con las líneas)').fill('12');
+  await dialog.getByLabel('Motivo del cambio').fill('Compra corregida');
+  await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(purchases).toHaveCount(2);
+  await expect(purchases.filter({ hasText: 'ANULADA' })).toContainText('Precio unitario mal digitado');
+  await expect(purchases.filter({ hasNotText: 'ANULADA' })).toContainText('12');
 }

@@ -100,8 +100,9 @@ export async function checkInvoicePurchase(db: Pool | PoolClient, input: Invoice
   if (inventory.length && !input.warehouseId) issue(0, 'warehouseId', 'warehouse_required', 'Selecciona una bodega para los artículos de la factura.');
   else if (input.warehouseId && !refs.warehouse) issue(0, 'warehouseId', 'invalid_warehouse', 'La bodega no existe en la sucursal indicada.');
   if (!refs.supplier) issue(0, 'supplierId', 'invalid_supplier', 'El proveedor no existe en la sucursal indicada.');
-  if (refs.supplier && invoiceNumber && (await db.query(`SELECT 1 FROM purchases
-    WHERE supplier_id=$1 AND lower(data->>'invoiceNumber')=lower($2)`, [input.supplierId, invoiceNumber])).rowCount)
+  if (refs.supplier && invoiceNumber && (await db.query(`SELECT 1 FROM purchases p
+    WHERE supplier_id=$1 AND lower(data->>'invoiceNumber')=lower($2)
+      AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)`, [input.supplierId, invoiceNumber])).rowCount)
     throw duplicateInvoice();
 
   const items = await purchaseItems(db, inventory);
@@ -179,10 +180,13 @@ export async function insertPurchase(db: PoolClient, actorId: string, input: Pur
   const id = randomUUID();
   const paymentMethod = input.paymentMethod.trim();
   const warehouseId = lines.length ? input.warehouseId ?? null : null;
+  // Una factura anulada puede registrarse otra vez: cada registro anulado previo sube la revisión.
+  const revision = invoice ? Number((await db.query<{ count: string }>(`SELECT count(*) FROM purchases
+    WHERE supplier_id=$1 AND lower(data->>'invoiceNumber')=lower($2)`, [input.supplierId, invoice.invoiceNumber])).rows[0]!.count) : 0;
   try {
     await db.query(`INSERT INTO purchases(id,branch_id,warehouse_id,supplier_id,actor_id,paid_amount,payment_method,purchased_on,data)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, input.branchId, warehouseId, input.supplierId, actorId, paidAmount,
-      paymentMethod, input.purchasedOn, JSON.stringify({ ...invoice, lines })]);
+      paymentMethod, input.purchasedOn, JSON.stringify({ ...invoice, ...(revision ? { invoiceRevision: String(revision) } : {}), lines })]);
   } catch (error) {
     if ((error as { constraint?: string }).constraint === 'purchases_supplier_invoice_unique') throw duplicateInvoice();
     throw error;
@@ -217,4 +221,28 @@ export async function createCatalogPurchase(db: PoolClient, actorId: string, inp
   const total = sumLines(lines);
   if (decimal(input.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con las líneas.');
   return insertPurchase(db, actorId, input, lines, formatted(total), input.reason);
+}
+
+// Anula una compra sin borrarla: guarda el motivo y contrarresta cada entrada de
+// inventario con un movimiento 'purchase_void'. La compra deja de sumar en informes.
+// El llamador tiene el bloqueo 7301, así que la comprobación previa es definitiva.
+export async function voidPurchase(db: PoolClient, actorId: string, input: { branchId: string; purchaseId: string; reason: string }) {
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (reason.length < 3 || reason.length > 500) throw new CatalogError('Indica el motivo de la anulación.');
+  const purchase = (await db.query<{ id: string; paidAmount: string }>(`SELECT id,paid_amount::text AS "paidAmount" FROM purchases WHERE id=$1 AND branch_id=$2`,
+    [input.purchaseId, input.branchId])).rows[0];
+  if (!purchase) throw notFound();
+  if ((await db.query('SELECT 1 FROM purchase_voids WHERE purchase_id=$1', [purchase.id])).rowCount)
+    throw new ApiError(409, 'purchase_already_voided', 'Esta compra ya fue anulada.');
+  const entries = (await db.query<{ id: string; item_id: string; warehouse_id: string; quantity: string }>(`SELECT id,item_id,warehouse_id,quantity::text
+    FROM inventory_movements WHERE purchase_id=$1 AND kind='purchase' ORDER BY id`, [purchase.id])).rows;
+  const id = randomUUID();
+  await db.query('INSERT INTO purchase_voids(id,purchase_id,actor_id,reason,data) VALUES($1,$2,$3,$4,$5)',
+    [id, purchase.id, actorId, reason, JSON.stringify({ paidAmount: purchase.paidAmount, movements: entries.length })]);
+  for (const entry of entries)
+    await db.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,purchase_id,reverses_id,reason,entry)
+      VALUES($1,$2,$3,'purchase_void',-$4::numeric,$5,$6,$7,$8)`, [randomUUID(), entry.item_id, entry.warehouse_id, entry.quantity, purchase.id, entry.id, reason,
+      JSON.stringify({ purchaseId: purchase.id, voidId: id })]);
+  const voidedAt = (await db.query<{ createdAt: Date }>('SELECT created_at AS "createdAt" FROM purchase_voids WHERE id=$1', [id])).rows[0]!.createdAt;
+  return { id, purchaseId: purchase.id, reason, paidAmount: purchase.paidAmount, voidedAt: voidedAt.toISOString(), reversedMovements: entries.length };
 }

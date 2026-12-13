@@ -165,6 +165,30 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       await db.pool.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reverses_id,reason) VALUES($1,$2,$3,'reversal',-1000,$4,'Compra anulada (sintético)')`, [randomUUID(), rawId, warehouse, movement]);
       assert.equal(await rawCost(), '0.008000');
     });
+    await t.test('Compra mal registrada: se anula una sola vez con motivo, devuelve existencias y sale de informes', async () => {
+      const stock = async () => (await req('GET', `/api/warehouses/${warehouse}/stock?branchId=centro`, undefined, manager)).json().items.find((i: { itemId: string }) => i.itemId === rawId).quantity;
+      const supplier = (await req('GET', '/api/suppliers?branchId=centro', undefined, manager)).json().items[0].id;
+      const wrong = await req('POST', '/api/purchases', { ...common(), supplierId: supplier, warehouseId: warehouse, purchasedOn: '2026-09-16', paymentMethod: 'efectivo', paidAmount: '50',
+        lines: [{ itemId: rawId, quantity: '10', unit: 'kg', conversion: null, unitPrice: '5' }] }, manager);
+      assert.equal(wrong.statusCode, 200, wrong.body); const before = await stock(); assert.equal(before, '11900.000000');
+      const voidBody = { ...common(), reason: 'Se digitaron 10 kg en vez de 1 kg' };
+      assert.equal((await req('POST', `/api/purchases/${wrong.json().id}/void`, voidBody, cashier)).statusCode, 403);
+      assert.equal((await req('POST', `/api/purchases/${wrong.json().id}/void`, { ...voidBody, operationId: randomUUID(), reason: '  ' }, manager)).statusCode, 400);
+      assert.equal((await req('POST', `/api/purchases/${wrong.json().id}/void`, { ...voidBody, operationId: randomUUID(), branchId: 'milan' }, owner)).statusCode, 404);
+      const replies = await Promise.all([req('POST', `/api/purchases/${wrong.json().id}/void`, voidBody, manager), req('POST', `/api/purchases/${wrong.json().id}/void`, voidBody, manager)]);
+      assert.deepEqual(replies.map(r => r.statusCode), [200, 200], replies[0]!.body); assert.deepEqual(replies[0]!.json(), replies[1]!.json());
+      assert.equal(replies[0]!.json().reversedMovements, 1);
+      const again = await req('POST', `/api/purchases/${wrong.json().id}/void`, { ...voidBody, operationId: randomUUID() }, manager);
+      assert.equal(again.statusCode, 409); assert.equal(again.json().code, 'purchase_already_voided');
+      assert.equal(await stock(), '1900.000000');
+      const listed = (await req('GET', '/api/purchases?branchId=centro', undefined, manager)).json().items.find((p: { id: string }) => p.id === wrong.json().id);
+      assert.equal(listed.voided.reason, 'Se digitaron 10 kg en vez de 1 kg');
+      const report = (await req('GET', '/api/reports/purchases?branchId=centro', undefined, owner)).json();
+      assert.ok(!report.items.some((p: { id: string }) => p.id === wrong.json().id));
+      const moves = (await db.pool.query("SELECT quantity::text FROM inventory_movements WHERE purchase_id=$1 ORDER BY kind", [wrong.json().id])).rows.map(r => r.quantity);
+      assert.deepEqual(moves, ['10000.000000', '-10000.000000']);
+      await assert.rejects(db.pool.query('DELETE FROM purchase_voids'), /history_is_append_only/);
+    });
     await t.test('AC-003-10: despacho y recepción parcial no duplican ni exceden el traslado', async () => {
       const target = randomUUID(); await db.pool.query('INSERT INTO warehouses(id,branch_id,name,is_default) VALUES($1,$2,$3,false)', [target, 'centro', 'Bodega sintética destino']);
       const body = { ...common(), sourceWarehouseId: warehouse, targetWarehouseId: target, lines: [{ itemId: rawId, quantity: '1', unit: 'kg', conversion: null }] };
@@ -272,7 +296,7 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       assert.deepEqual((await req('GET', `/api/warehouses/${warehouse}/stock?branchId=centro`)).json(), snapshot);
       // The bundled runtime has no pg_dump. Exercise an explicit logical fixture
       // snapshot/SQL restore into a fresh database; this is not an operational backup.
-      const tables = ['branches', 'warehouses', 'devices', 'app_users', 'sessions', 'login_attempts', 'catalog_products', 'product_versions', 'inventory_items', 'recipe_versions', 'suppliers', 'purchases', 'purchase_lines', 'inventory_transfers', 'inventory_transfer_lines', 'inventory_transfer_events', 'inventory_transfer_event_lines', 'inventory_counts', 'inventory_count_lines', 'inventory_internal_consumptions', 'inventory_internal_consumption_lines', 'inventory_movements', 'inventory_minimums', 'inventory_cost_reconciliations', 'catalog_operations', 'audit_events'];
+      const tables = ['branches', 'warehouses', 'devices', 'app_users', 'sessions', 'login_attempts', 'catalog_products', 'product_versions', 'inventory_items', 'recipe_versions', 'suppliers', 'purchases', 'purchase_lines', 'purchase_voids', 'inventory_transfers', 'inventory_transfer_lines', 'inventory_transfer_events', 'inventory_transfer_event_lines', 'inventory_counts', 'inventory_count_lines', 'inventory_internal_consumptions', 'inventory_internal_consumption_lines', 'inventory_movements', 'inventory_minimums', 'inventory_cost_reconciliations', 'catalog_operations', 'audit_events'];
       const snapshotRows: Record<string, Record<string, unknown>[]> = {};
       for (const table of tables) snapshotRows[table] = (await db.pool.query(`SELECT * FROM ${table}`)).rows;
       const dump = join(directory, 'logical-fixture.json'); await writeFile(dump, JSON.stringify(snapshotRows), { mode: 0o600 });
@@ -282,7 +306,7 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       const restoredRows = JSON.parse(await readFile(dump, 'utf8')) as typeof snapshotRows;
       for (const table of tables) {
         const rows = restoredRows[table]!;
-        if (table === 'inventory_movements') rows.sort((a, b) => Number(a.kind === 'reversal') - Number(b.kind === 'reversal'));
+        if (table === 'inventory_movements') rows.sort((a, b) => Number(Boolean(a.reverses_id)) - Number(Boolean(b.reverses_id)));
         for (const row of rows) {
           const columns = Object.keys(row); const values = columns.map(k => typeof row[k] === 'object' && row[k] !== null && !Array.isArray(row[k]) ? JSON.stringify(row[k]) : row[k]);
           await restoredPool.query(`INSERT INTO ${table}(${columns.join(',')}) ${table === 'audit_events' ? 'OVERRIDING SYSTEM VALUE' : ''} VALUES(${columns.map((_, i) => '$' + (i + 1)).join(',')}) ON CONFLICT DO NOTHING`, values);

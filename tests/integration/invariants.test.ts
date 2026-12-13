@@ -18,7 +18,7 @@ import { decimal, formatted } from '../../src/catalog.ts';
 // Administración y Caja contra la API real. Después de cada secuencia, ninguna
 // consulta del catálogo de invariantes (docs/invariants.md) puede devolver filas,
 // ninguna respuesta puede ser un 500 y reenviar una operación aceptada no cambia nada.
-const ops = ['initial', 'reverse', 'purchase', 'transfer', 'receive', 'count', 'consume', 'open', 'close', 'cash', 'correct',
+const ops = ['initial', 'reverse', 'purchase', 'void', 'transfer', 'receive', 'count', 'consume', 'open', 'close', 'cash', 'correct',
   'order', 'prepare', 'cancel', 'split', 'split', 'refund', 'replay', 'conflict', 'adjust'] as const;
 const action = fc.record({ op: fc.constantFrom(...ops), a: fc.nat(1_000_000), b: fc.nat(1_000_000), c: fc.nat(1_000_000), flag: fc.boolean() });
 
@@ -101,6 +101,10 @@ test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el
           const paid = lines.reduce((sum, l) => sum + decimal(l.quantity) * decimal(l.unitPrice) / 1_000_000n, 0n);
           expectHandled(op, await post('/api/purchases', { ...common(), supplierId: supplier.json().id, warehouseId: 'centro-venta', purchasedOn: '2026-12-01',
             paymentMethod: 'Efectivo', paidAmount: formatted(paid + (flag && c % 7 === 0 ? 1n : 0n)), lines }));
+        } else if (op === 'void') {
+          // Anular una compra (vigente o ya anulada): la segunda vez es 409 y nunca descuadra existencias.
+          const purchase = pick(await q<{ id: string }>('SELECT id FROM purchases ORDER BY id'), a);
+          if (purchase) expectHandled(op, await post(`/api/purchases/${purchase.id}/void`, { ...common(), reason: 'Compra mal registrada (sintético)' }));
         } else if (op === 'transfer') {
           const created = await post('/api/transfers', { ...common(), sourceWarehouseId: 'centro-venta', targetWarehouseId: 'milan-venta', lines: [{ itemId: item, quantity: quantity(b, 8), unit: 'unit', conversion: null }] });
           if (expectHandled(op, created)) {
@@ -202,7 +206,7 @@ test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el
     const coverage = (await q<Record<string, string>>(`SELECT (SELECT count(*) FROM pos_sales) sales, (SELECT count(*) FROM pos_refunds) refunds,
       (SELECT count(*) FROM pos_shifts WHERE closed_at IS NOT NULL) closed, (SELECT count(*) FROM pos_cash_movements WHERE class='correction') corrections,
       (SELECT count(*) FROM inventory_transfer_events WHERE kind='receipt') receipts, (SELECT count(*) FROM inventory_counts) counts,
-      (SELECT count(*) FROM purchases) purchases, (SELECT count(*) FROM loyalty_ledger) ledger, (SELECT count(*) FROM inventory_movements WHERE kind='reversal') reversals`))[0]!;
+      (SELECT count(*) FROM purchases) purchases, (SELECT count(*) FROM purchase_voids) voids, (SELECT count(*) FROM loyalty_ledger) ledger, (SELECT count(*) FROM inventory_movements WHERE kind='reversal') reversals`))[0]!;
     for (const [key, value] of Object.entries(coverage)) assert.ok(Number(value) > 0, `sin cobertura de ${key}: ${JSON.stringify(coverage)} ${JSON.stringify([...statuses])}`);
     if (process.env.NATIVOS_INVARIANT_DEBUG) console.log(JSON.stringify([...statuses].sort()), JSON.stringify(coverage));
     assert.equal(invariantChecks.length, new Set(invariantChecks.map(c => c.id)).size);

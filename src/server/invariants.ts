@@ -120,10 +120,10 @@ export const invariantChecks: InvariantCheck[] = [
         FULL JOIN (SELECT count_id, item_id, warehouse_id, sum(quantity) AS q FROM inventory_movements WHERE count_id IS NOT NULL GROUP BY 1, 2, 3) y
         USING (count_id, item_id, warehouse_id) WHERE x.q IS DISTINCT FROM y.q
       UNION ALL SELECT id FROM inventory_movements WHERE count_id IS NOT NULL AND (quantity = 0 OR (kind = 'adjustment_in') <> (quantity > 0))` },
-  { id: 'INV-17', rule: 'Compras y consumos internos mueven exactamente sus líneas en su bodega; en una compra de catálogo lo pagado es la suma de las líneas.',
+  { id: 'INV-17', rule: 'Compras y consumos internos mueven exactamente sus líneas en su bodega (la anulación va aparte, INV-24); en una compra de catálogo lo pagado es la suma de las líneas.',
     sql: `SELECT coalesce(x.purchase_id, y.purchase_id) FROM
         (SELECT l.purchase_id, l.item_id, p.warehouse_id, sum(l.base_quantity) AS q FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id GROUP BY 1, 2, 3) x
-        FULL JOIN (SELECT purchase_id, item_id, warehouse_id, sum(quantity) AS q FROM inventory_movements WHERE purchase_id IS NOT NULL GROUP BY 1, 2, 3) y
+        FULL JOIN (SELECT purchase_id, item_id, warehouse_id, sum(quantity) AS q FROM inventory_movements WHERE kind = 'purchase' GROUP BY 1, 2, 3) y
         USING (purchase_id, item_id, warehouse_id) WHERE x.q IS DISTINCT FROM y.q
       UNION ALL SELECT p.id FROM purchases p WHERE NOT (p.data ? 'invoiceNumber')
         AND p.paid_amount <> (SELECT coalesce(sum(line_total), 0) FROM purchase_lines WHERE purchase_id = p.id)
@@ -153,6 +153,14 @@ export const invariantChecks: InvariantCheck[] = [
         UNION ALL SELECT to_timestamp(pos_refund_occurred_ms(data) / 1000.0) FROM pos_refunds WHERE shift_id = s.id
         UNION ALL SELECT occurred_at FROM pos_cash_movements WHERE shift_id = s.id) x) ops ON true
       WHERE s.closed_at IS NOT NULL AND ops.t > s.closed_at` },
+  { id: 'INV-24', rule: 'Una compra anulada tiene todas sus entradas contrarrestadas una sola vez (mismo artículo, bodega y cantidad opuesta); una compra vigente no tiene ninguna.',
+    sql: `SELECT e.id FROM inventory_movements e WHERE e.kind = 'purchase'
+        AND EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = e.purchase_id)
+        AND (SELECT count(*) FROM inventory_movements r WHERE r.reverses_id = e.id AND r.kind = 'purchase_void') <> 1
+      UNION ALL SELECT r.id FROM inventory_movements r LEFT JOIN inventory_movements e ON e.id = r.reverses_id
+        WHERE r.kind = 'purchase_void' AND (e.id IS NULL OR e.kind <> 'purchase' OR e.purchase_id <> r.purchase_id OR e.item_id <> r.item_id
+          OR e.warehouse_id <> r.warehouse_id OR r.quantity <> -e.quantity
+          OR NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = r.purchase_id))` },
 ];
 
 export async function findViolations(db: Pool | PoolClient, limit = 20) {

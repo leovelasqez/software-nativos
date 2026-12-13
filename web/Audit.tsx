@@ -7,7 +7,8 @@ const actions: Record<string, string> = { 'setup.completed': 'Configuración ini
   'warehouses.created': 'Bodega creada', 'warehouses.updated': 'Bodega actualizada', 'devices.created': 'Equipo creado', 'devices.updated': 'Equipo actualizado',
   'agent.access_updated': 'Acceso de agente actualizado', 'agent.product_price_updated': 'Precio de catálogo actualizado por un agente',
   'agent.inventory_imported': 'Inventario actualizado por un agente', 'agent.catalog_imported': 'Catálogo importado por un agente',
-  'agent.supplier_created': 'Proveedor creado por un agente', 'agent.purchase_registered': 'Factura de proveedor registrada por un agente' };
+  'agent.supplier_created': 'Proveedor creado por un agente', 'agent.purchase_registered': 'Factura de proveedor registrada por un agente',
+  'catalog.post./api/purchases': 'Compra registrada', 'catalog.post./api/purchases/:id/void': 'Compra anulada' };
 export function Audit({ me }: { me: Me }) {
   const [items, setItems] = useState<AuditEntry[]>([]); const [cursor, setCursor] = useState<string | null>(null);
   const [filter, setFilter] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
