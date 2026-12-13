@@ -70,13 +70,29 @@ test('Compra pagada con efectivo de la caja: un solo registro que mueve inventar
     assert.equal(voided.statusCode, 200, voided.body); assert.equal(voided.json().cashReturned.shiftId, shiftId);
     assert.equal((await authorize()).json().purchaseCashMovements.length, 2);
 
+    // Gastos que no son inventario, en el mismo formulario: solo gasto pagado con la caja, y mixto por transferencia.
+    const expense = { ...common(), supplierId: supplier.json().id, purchasedOn: '2026-12-13', paymentMethod: 'caja', cashShiftId: shiftId, paidAmount: '15000',
+      expenseLines: [{ concept: 'Pipeta de gas', category: 'Servicios', lineTotal: '15000' }] };
+    assert.equal((await call('POST', '/api/purchases', { ...expense, paidAmount: '14000' }, { cookie })).statusCode, 400);
+    assert.equal((await call('POST', '/api/purchases', { ...expense, operationId: randomUUID(), expenseLines: [{ concept: 'x', category: 'Servicios', lineTotal: '15000' }] }, { cookie })).statusCode, 400);
+    const gas = await call('POST', '/api/purchases', { ...expense, operationId: randomUUID() }, { cookie }); assert.equal(gas.statusCode, 200, gas.body);
+    assert.equal(gas.json().warehouseId, null); assert.equal(gas.json().expenseLines[0].lineTotal, '15000');
+    assert.match((await db.pool.query('SELECT reason FROM pos_cash_movements WHERE id=$1', [gas.json().cashMovementId])).rows[0].reason, /^Gasto a Proveedor de barrio: Pipeta de gas/);
+    const mixed = await call('POST', '/api/purchases', { ...purchase('10000'), paymentMethod: 'transferencia', paidAmount: '13000',
+      expenseLines: [{ concept: 'Domicilio del proveedor', category: 'Transporte', lineTotal: '3000' }] }, { cookie });
+    assert.equal(mixed.statusCode, 200, mixed.body); assert.equal(mixed.json().cashMovementId, undefined);
+    const listed = (await call('GET', '/api/purchases?branchId=centro', undefined, { cookie })).json().items;
+    assert.ok(listed.some((p: { id: string }) => p.id === gas.json().id), 'la lista de Compras muestra los gastos sin inventario');
+    const report = await call('GET', '/api/reports/expenses?branchId=centro', undefined, { cookie });
+    assert.equal(report.statusCode, 200, report.body); assert.ok(JSON.stringify(report.json()).includes('Servicios'));
+
     // Compra corregida pagada de la caja y anulada después del cierre: el cierre no se toca.
     const second = await call('POST', '/api/purchases', purchase('30000', shiftId), { cookie }); assert.equal(second.statusCode, 200, second.body);
-    const closed = await sync({ kind: 'shift.close', shiftId, counted: '70000', occurredAtMs: Date.now() }); assert.equal(closed.statusCode, 200, closed.body);
-    assert.deepEqual((await db.pool.query('SELECT expected::text,difference::text FROM pos_shifts WHERE id=$1', [shiftId])).rows[0], { expected: '70000.000000', difference: '0.000000' });
+    const closed = await sync({ kind: 'shift.close', shiftId, counted: '55000', occurredAtMs: Date.now() }); assert.equal(closed.statusCode, 200, closed.body);
+    assert.deepEqual((await db.pool.query('SELECT expected::text,difference::text FROM pos_shifts WHERE id=$1', [shiftId])).rows[0], { expected: '55000.000000', difference: '0.000000' });
     const late = await call('POST', `/api/purchases/${second.json().id}/void`, { ...common(), reason: 'Anulada tras el cierre' }, { cookie });
     assert.equal(late.statusCode, 200, late.body); assert.equal(late.json().cashReturned, null);
-    assert.equal((await db.pool.query('SELECT expected::text FROM pos_shifts WHERE id=$1', [shiftId])).rows[0].expected, '70000.000000');
+    assert.equal((await db.pool.query('SELECT expected::text FROM pos_shifts WHERE id=$1', [shiftId])).rows[0].expected, '55000.000000');
 
     // Sin permiso de movimientos de caja no se paga con la caja.
     await db.pool.query("UPDATE app_users SET actions=array_remove(actions,'cash.movement') WHERE login='owner-purchase-cash'");

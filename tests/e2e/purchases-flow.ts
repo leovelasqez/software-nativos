@@ -28,7 +28,7 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Cantidad 1 (litro)').fill('0.002');
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('7000');
   await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · el costo del artículo pasa a $ 7 por ml.');
-  await dialog.getByLabel('Importe pagado (debe coincidir con las líneas)').fill('14');
+  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('14');
   await dialog.getByLabel('Motivo del cambio').fill('Compra sintética de verificación');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
@@ -48,11 +48,26 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByLabel('Proveedor')).toHaveValue(/.+/);
   await expect(dialog.getByLabel('Cantidad 1 (litro)')).toHaveValue('0.002');
   await dialog.getByLabel('Precio por litro 1 (COP)').fill('6000');
-  await dialog.getByLabel('Importe pagado (debe coincidir con las líneas)').fill('12');
+  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('12');
   await dialog.getByLabel('Motivo del cambio').fill('Compra corregida');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases).toHaveCount(2);
   await expect(purchases.filter({ hasText: 'ANULADA' })).toContainText('Precio unitario mal digitado');
   await expect(purchases.filter({ hasNotText: 'ANULADA' })).toContainText('12');
+  // Leo 13-12-2026: un gasto que no es inventario se registra en el mismo formulario, con su medio de pago.
+  await register.click();
+  await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
+  await dialog.getByLabel('Medio de pago').selectOption({ label: 'Transferencia' });
+  await dialog.getByRole('button', { name: '+ Agregar gasto', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Quitar', exact: true }).first().click();
+  await expect(dialog.getByLabel('Bodega de entrada')).toHaveCount(0);
+  await dialog.getByLabel('Gasto 1: concepto').fill('Pipeta de gas');
+  await dialog.getByLabel('Categoría 1').fill('Servicios');
+  await dialog.getByLabel('Valor 1 (COP)').fill('45000');
+  await dialog.getByLabel('Importe pagado (debe coincidir con artículos y gastos)').fill('45000');
+  await dialog.getByLabel('Motivo del cambio').fill('Gasto sintético');
+  await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(purchases.filter({ hasText: 'Solo gastos, sin inventario' })).toContainText('TRANSFERENCIA');
 }

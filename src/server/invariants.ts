@@ -120,13 +120,14 @@ export const invariantChecks: InvariantCheck[] = [
         FULL JOIN (SELECT count_id, item_id, warehouse_id, sum(quantity) AS q FROM inventory_movements WHERE count_id IS NOT NULL GROUP BY 1, 2, 3) y
         USING (count_id, item_id, warehouse_id) WHERE x.q IS DISTINCT FROM y.q
       UNION ALL SELECT id FROM inventory_movements WHERE count_id IS NOT NULL AND (quantity = 0 OR (kind = 'adjustment_in') <> (quantity > 0))` },
-  { id: 'INV-17', rule: 'Compras y consumos internos mueven exactamente sus líneas en su bodega (la anulación va aparte, INV-24); en una compra de catálogo lo pagado es la suma de las líneas.',
+  { id: 'INV-17', rule: 'Compras y consumos internos mueven exactamente sus líneas en su bodega (la anulación va aparte, INV-24); en una compra de catálogo lo pagado es la suma de artículos y gastos.',
     sql: `SELECT coalesce(x.purchase_id, y.purchase_id) FROM
         (SELECT l.purchase_id, l.item_id, p.warehouse_id, sum(l.base_quantity) AS q FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id GROUP BY 1, 2, 3) x
         FULL JOIN (SELECT purchase_id, item_id, warehouse_id, sum(quantity) AS q FROM inventory_movements WHERE kind = 'purchase' GROUP BY 1, 2, 3) y
         USING (purchase_id, item_id, warehouse_id) WHERE x.q IS DISTINCT FROM y.q
       UNION ALL SELECT p.id FROM purchases p WHERE NOT (p.data ? 'invoiceNumber')
         AND p.paid_amount <> (SELECT coalesce(sum(line_total), 0) FROM purchase_lines WHERE purchase_id = p.id)
+          + (SELECT coalesce(sum((e->>'lineTotal')::numeric), 0) FROM jsonb_array_elements(coalesce(p.data->'expenseLines', '[]'::jsonb)) e)
       UNION ALL SELECT coalesce(x.id, y.id) FROM
         (SELECT l.consumption_id AS id, l.item_id, c.warehouse_id, -sum(l.base_quantity) AS q FROM inventory_internal_consumption_lines l
           JOIN inventory_internal_consumptions c ON c.id = l.consumption_id GROUP BY 1, 2, 3) x

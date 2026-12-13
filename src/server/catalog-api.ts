@@ -223,7 +223,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
       CASE WHEN v.id IS NULL THEN NULL ELSE jsonb_build_object('reason',v.reason,'voidedAt',v.created_at,'actorName',u.name) END AS voided
       FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
       LEFT JOIN purchase_voids v ON v.purchase_id=p.id LEFT JOIN app_users u ON u.id=v.actor_id
-      WHERE p.branch_id=$1 AND p.id>$2 AND p.warehouse_id IS NOT NULL
+      WHERE p.branch_id=$1 AND p.id>$2
         AND p.data->>'paymentStatus' IS DISTINCT FROM 'pending' ORDER BY p.id LIMIT $3`, [q.branchId, after, limit + 1])).rows
       .map(r => ({ ...r, ...r.data }));
     return page(rows, limit, r => r.id);
