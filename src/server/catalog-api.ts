@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
 import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
-import { createCatalogPurchase, createSupplier, voidPurchase } from './purchase-operations.ts';
+import { createCatalogPurchase, createSupplier, openCashShifts, voidPurchase } from './purchase-operations.ts';
 import type { CatalogPurchase, SupplierInput } from './purchase-operations.ts';
 import type { Actor } from './db.ts';
 import { authenticate, requireAccess, requireSupervisor, ApiError, notFound } from './security.ts';
@@ -228,7 +228,12 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
       .map(r => ({ ...r, ...r.data }));
     return page(rows, limit, r => r.id);
   });
-  app.post('/api/purchases', async req => mutate(req, 'purchase.write', (c, actor) => createCatalogPurchase(c, actor.user.id, req.body as CatalogPurchase)));
+  app.post('/api/purchases', async req => mutate(req, 'purchase.write', (c, actor) => createCatalogPurchase(c, actor, req.body as CatalogPurchase)));
+  // Turnos abiertos de la sucursal para pagar una compra con el efectivo de la caja.
+  app.get('/api/purchases/cash-shifts', async req => {
+    const { q, actor } = await read(req, 'purchase.write'); requireAccess(actor, q.branchId, 'cash.movement');
+    return { items: await openCashShifts(pool, q.branchId) };
+  });
   app.post('/api/purchases/:id/void', async req => mutate(req, 'purchase.write', (c, actor) =>
     (requireSupervisor(actor), voidPurchase(c, actor.user.id, { ...(req.body as Common), purchaseId: (req.params as Params).id }))));
   app.get('/api/transfers', async req => {

@@ -18,7 +18,7 @@ import { CatalogError, decimal, formatted } from '../catalog.ts';
 import { queueShiftClosed } from './notifications-api.ts';
 import { whatsappConfig } from './whatsapp.ts';
 import { isWithinGrantClock } from '../authorization.ts';
-import { sharedShifts, closedShiftIds } from './shift-continuation.ts';
+import { sharedShifts, closedShiftIds, purchaseCashMovements } from './shift-continuation.ts';
 
 // Rechazos de negocio (409/422) que no ponen en duda la autenticidad ni el orden de la operación.
 const notQuarantinable = new Set(['operation_conflict', 'sequence_conflict', 'predecessor_required', 'redemption_cancelled', 'client_update_required']);
@@ -118,7 +118,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     const catalog = await snapshot(c, device, b.sellerSupport === true), customers = (await c.query('SELECT data FROM customers ORDER BY id')).rows.map(r=>r.data), loyalty = await loyaltyCache(c);
     // The Caja polls this route every 15 s; when its cached catalog, customers and loyalty already match (asOfMs aside), skip resending them.
     const digest = payloadHash(JSON.stringify({ snapshotId: catalog.id, customers, loyalty: { rule: loyalty.rule, members: loyalty.members } }));
-    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id) };
+    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id), purchaseCashMovements:await purchaseCashMovements(c,device.device_id) };
     return b.knownDigest === digest ? { ...state, unchanged: true } : { ...state, snapshot: catalog, customers, loyalty };
   }));
   app.post('/api/pos/shift/resume', {schema:routeSchema('/api/pos/shift/resume','post')}, req=>tx(async c=>{
@@ -210,6 +210,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
           if (!payload.reversesMovementId) throw new ApiError(422, 'invalid_payload', 'La corrección debe indicar el movimiento original.');
           const original = (await c.query('SELECT * FROM pos_cash_movements WHERE id=$1 AND shift_id=$2 AND amount=$3::numeric', [payload.reversesMovementId, payload.shiftId, payload.amount])).rows[0];
           if (!original || original.reverses_id || String(original.payment_method) !== payload.method) throw new ApiError(422, 'invalid_payload', 'La corrección no coincide con un movimiento vigente del turno.');
+          if (original.data?.source === 'purchase') throw new ApiError(422, 'purchase_cash_movement', 'Esta salida pertenece a una compra. Para devolver el dinero, anula la compra en Compras.');
           if ((await c.query('SELECT 1 FROM pos_cash_movements WHERE reverses_id=$1', [payload.reversesMovementId])).rowCount)
             throw new ApiError(409, 'movement_already_corrected', 'El movimiento ya tiene una corrección registrada.');
           cashDelta = payload.method === 'cash' ? (original.class === 'income' ? -decimal(payload.amount) : decimal(payload.amount)) : 0n;

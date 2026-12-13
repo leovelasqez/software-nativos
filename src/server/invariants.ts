@@ -161,6 +161,14 @@ export const invariantChecks: InvariantCheck[] = [
         WHERE r.kind = 'purchase_void' AND (e.id IS NULL OR e.kind <> 'purchase' OR e.purchase_id <> r.purchase_id OR e.item_id <> r.item_id
           OR e.warehouse_id <> r.warehouse_id OR r.quantity <> -e.quantity
           OR NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = r.purchase_id))` },
+  { id: 'INV-25', rule: 'Una compra pagada con efectivo de la caja tiene exactamente su salida de efectivo en ese turno, por lo pagado, y solo las compras anuladas devuelven ese dinero.',
+    sql: `SELECT p.id FROM purchases p WHERE p.payment_method = 'caja' AND NOT EXISTS (SELECT 1 FROM pos_cash_movements m
+        WHERE m.id = p.data->>'cashMovementId' AND m.shift_id = p.data->>'cashShiftId' AND m.class = 'expense' AND m.payment_method = 'cash'
+          AND m.amount = p.paid_amount AND m.data->>'purchaseId' = p.id)
+      UNION ALL SELECT m.id FROM pos_cash_movements m WHERE m.data->>'source' = 'purchase' AND (
+        (m.class = 'expense' AND NOT EXISTS (SELECT 1 FROM purchases p WHERE p.id = m.data->>'purchaseId' AND p.data->>'cashMovementId' = m.id))
+        OR (m.class = 'correction' AND NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = m.data->>'purchaseId'))
+        OR m.class NOT IN ('expense', 'correction'))` },
 ];
 
 export async function findViolations(db: Pool | PoolClient, limit = 20) {

@@ -8,6 +8,7 @@ import { buildShiftPreview, buildShiftReceipt } from '../shift-receipt.ts';
 import type { ShiftReport } from '../shift-receipt.ts';
 import type { Shift } from '../pos/store.ts';
 import { colombiaDate, sumSales } from '../notification-report.ts';
+import { shiftCashMovements } from './shift-continuation.ts';
 import type { BranchSales, NotificationReport, StockRow } from '../notification-report.ts';
 
 export async function reportBranches(c:PoolClient) { return (await c.query<{id:string;name:string}>('SELECT id,name FROM branches ORDER BY id')).rows; }
@@ -17,7 +18,7 @@ export async function stockRows(c:PoolClient):Promise<StockRow[]> {
 async function shiftLedger(c:PoolClient,shiftId:string) {
   const sales=(await c.query('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY id',[shiftId])).rows.map(r=>legacySale(r.data,[]));
   const refunds=(await c.query<{data:RefundV2}>('SELECT data FROM pos_refunds WHERE shift_id=$1 ORDER BY id',[shiftId])).rows.map(r=>r.data);
-  const cashMovements:CashMovement[]=(await c.query(`SELECT m.*,u.name AS actor_name FROM pos_cash_movements m JOIN app_users u ON u.id=m.actor_id WHERE m.shift_id=$1 ORDER BY m.occurred_at,m.id`,[shiftId])).rows.map(m=>({id:m.id,shiftId,class:m.class,method:m.payment_method,amount:formatted(signedDecimal(m.amount)),cashDelta:formatted(signedDecimal(m.cash_delta)),reason:m.reason,reversesMovementId:m.reverses_id,occurredAtMs:new Date(m.occurred_at).getTime(),actorName:m.actor_name}));
+  const cashMovements:CashMovement[]=await shiftCashMovements(c,shiftId);
   return {sales,refunds,cashMovements};
 }
 // Administración: el mismo comprobante que ve el cajero (cierre o revisión del turno abierto), con lo sincronizado.
