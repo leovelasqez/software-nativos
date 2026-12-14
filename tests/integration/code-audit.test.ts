@@ -180,6 +180,8 @@ test('AC-019 — seguridad, informes y contratos contra PostgreSQL real', { time
         await db.pool.query('INSERT INTO loyalty_ledger(id,customer_id,sale_id,data) VALUES($1,\'audit-customer\',$2,$3)', [id, saleId, JSON.stringify({ kind, branchId, occurredAtMs: Date.UTC(2020, 0, 2, 12), delta: '10', balanceAfter: '10' })]);
       const loyalty = await request('GET', '/api/reports/loyalty?branchId=centro&from=2020-01-02&to=2020-01-02'); assert.equal(loyalty.statusCode, 200);
       assert.deepEqual(loyalty.json().items.map((item: { id: string }) => item.id).sort(), ['audit-adjustment', 'audit-points-refund']);
+      // Informes → Fidelización muestra el nombre del cliente, no su identificador.
+      assert.deepEqual([...new Set(loyalty.json().items.map((item: { customerName: string }) => item.customerName))], ['Cliente sintético']);
       const exported = await request('GET', '/api/reports/loyalty/export?branchId=centro&from=2020-01-02&to=2020-01-02'); assert.equal(exported.statusCode, 200); assert.match(String(exported.headers['content-type']), /spreadsheetml/);
       await fc.assert(fc.asyncProperty(fc.constantFrom('centro', 'milan', 'all'), fc.integer({ min: 1, max: 3 }),
         async (branchId, day) => {

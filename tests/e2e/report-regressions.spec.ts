@@ -83,13 +83,15 @@ test('AC-008-05 y AC-017-04 (propiedad): los filtros recorren páginas y las tab
 
     await kind.selectOption('inventory');
     const table = page.getByRole('region', { name: 'Resultados del informe' }).getByRole('table');
-    await expect(table.getByRole('cell', { name: 'Bodega de venta', exact: true }).first()).toBeAttached();
+    // Inventario: una fila por artículo con su existencia, mínimo y estado (la bodega solo se nombra si hay varias).
+    const itemCell = table.getByRole('row').nth(1).getByRole('cell').first();
+    await expect(itemCell).toContainText('Producto sintético');
     await fc.assert(fc.asyncProperty(fc.integer({ min: 320, max: 1440 }), fc.boolean(), async (width, dark) => {
       await page.setViewportSize({ width, height: 844 });
       const theme = page.getByRole('switch', { name: 'Modo oscuro' });
       if (await theme.getAttribute('aria-checked') !== String(dark)) await theme.click();
-      await expect(table.getByRole('cell', { name: 'Bodega de venta', exact: true }).first()).toHaveCSS('overflow-wrap', 'normal');
-      await expect(table.getByRole('row').nth(1).getByRole('cell').nth(3)).toHaveCSS('white-space', 'nowrap');
+      await expect(itemCell).toHaveCSS('overflow-wrap', 'normal');
+      await expect(table.getByRole('row').nth(1).getByRole('cell').nth(1)).toHaveCSS('white-space', 'nowrap');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }), { ...propertyOptions(4), examples: [[320, false], [1440, true]] });
   } finally { await app.close(); await db.stop(); }

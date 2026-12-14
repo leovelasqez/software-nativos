@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Heading, Notice } from './components.tsx';
 import { allPages, api, date } from './api.ts';
-import { isNumericReportColumn, reportColumns, reportLabel, reportValue } from './report-format.ts';
+import { reportValue } from './report-format.ts';
+import { ExpensesView, InventoryView, LoyaltyView, PurchasesView, SellersView, WasteView } from './ReportViews.tsx';
 import { reportNames } from '../src/report-labels.ts';
 import { methods as paymentLabels } from './pos-ui.ts';
 import { SalesOverview, SalesReport } from './SalesReport.tsx';
@@ -10,15 +11,9 @@ import { CashReport, cashTotals } from './CashReport.tsx';
 import type { CashReportItem } from './CashReport.tsx';
 
 const kinds = Object.entries(reportNames).map(([id, name]) => ({ id, name }));
-type Report = { context: { lastSynchronizedAt: Record<string, string | null> }; items: Record<string, unknown>[]; totals: Record<string, string>; summary?: SalesSummary; nextCursor: string | null };
+type Report = { context: { lastSynchronizedAt: Record<string, string | null> }; items: Record<string, unknown>[]; totals: Record<string, string>; summary?: SalesSummary & Record<string, unknown>; nextCursor: string | null };
 type Choice = { id: string; name: string };
 const methods = Object.entries(paymentLabels).map(([id, name]) => ({ id, name }));
-
-function RecordDetails({ value }: { value: Record<string, unknown> }) {
-  return <dl className="report-details">{Object.entries(value).map(([key,item]) => <div key={key}><dt>{reportLabel(key)}</dt><dd>{item !== null && typeof item === 'object'
-    ? <details><summary>{Array.isArray(item) ? `${item.length} registros` : 'Ver datos'}</summary>{(Array.isArray(item)?item:[item]).map((entry,index) => typeof entry === 'object' && entry !== null ? <RecordDetails key={index} value={entry as Record<string,unknown>}/> : <p key={index}>{String(entry)}</p>)}</details>
-    : reportValue(key,item)}</dd></div>)}</dl>;
-}
 
 // Informes → Caja: resumen corto del período. Las sumas por clase salen de la página cargada;
 // el neto en efectivo lo calcula el servidor sobre todo el rango.
@@ -37,6 +32,13 @@ function CashSummary({ items, net, complete }: { items: CashReportItem[]; net: s
 
 // UX-1312-06: los informes abren con el mes en curso (hora de Colombia) en lugar de todo el historial,
 // y los filtros secundarios quedan en "Más filtros" para que los resultados se vean sin bajar.
+// Cuántos registros tiene el informe completo (no solo la página que se ve).
+function recordCount(kind: string, report: Report) {
+  const total = (key: string) => typeof report.summary?.[key] === 'number' ? report.summary[key] as number : null;
+  const [key, one, many] = ({ sales: ['sales', 'venta', 'ventas'], purchases: ['purchases', 'compra', 'compras'], inventory: ['items', 'artículo', 'artículos'], waste: ['records', 'registro', 'registros'], loyalty: ['movements', 'movimiento', 'movimientos'], sellers: ['', 'vendedor', 'vendedores'], expenses: ['', 'categoría', 'categorías'], cash: ['', 'registro', 'registros'] } as Record<string, [string, string, string]>)[kind] ?? ['', 'registro', 'registros'];
+  const count = total(key); const value = count ?? report.items.length;
+  return `${value}${count === null && report.nextCursor ? '+' : ''} ${value === 1 ? one : many}`;
+}
 const bogotaDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(date);
 const monthStart = () => bogotaDay().slice(0, 8) + '01';
 export function Reports({ branchId }: { branchId: string }) {
@@ -79,7 +81,6 @@ export function Reports({ branchId }: { branchId: string }) {
   useEffect(() => { if (rangeTick) void load(); }, [rangeTick]);
   useEffect(() => { let active=true; setProducts([]); setCustomers([]); void Promise.all([allPages<Choice>(`/products?branchId=${branchId}`), allPages<Choice>(`/customers?branchId=${branchId}`, null)]).then(([product, customer]) => { if(active){setProducts(product); setCustomers(customer);} }).catch(() => { if(active){setProducts([]); setCustomers([]);} }); return()=>{active=false;}; }, [branchId]);
   useEffect(() => { let active=true; setSuppliers([]); void allPages<Choice>(`/suppliers?branchId=${branchId}`).then(result => {if(active)setSuppliers(result);}).catch(() => {if(active)setSuppliers([]);}); return()=>{active=false;}; }, [branchId]);
-  const columns=(reportColumns[kind]??[]).filter(key=>report?.items.some(item=>item[key]!==undefined));
   const today = bogotaDay(); const yesterday = bogotaDay(new Date(Date.now() - 86_400_000));
   const ranges = [
     { id: 'today', label: 'Hoy', from: today, to: today },
@@ -104,14 +105,20 @@ export function Reports({ branchId }: { branchId: string }) {
       <div className="row-actions"><button className="secondary" disabled={loading} onClick={() => void load()}>Aplicar filtros</button><button className="primary" onClick={() => void exportXlsx()}>Exportar Excel</button></div>
     </div></section>
     {error && <Notice error>{error}</Notice>}{loading && <p className="empty" role="status">Consultando informe…</p>}
-    {kind === 'sellers' && <Notice>Productos y propinas netos de devoluciones del período. Las comisiones sin configurar se muestran pendientes; el importe conocido no representa el total mientras existan líneas pendientes. Las ventas anteriores conservan sus valores.</Notice>}
-    {report && <section className="panel report-results"><header className="section-heading"><div><h2>{kinds.find(k=>k.id===kind)?.name}</h2><p className="small">Última sincronización: {Object.values(report.context.lastSynchronizedAt).some(Boolean) ? Object.values(report.context.lastSynchronizedAt).filter((value):value is string=>Boolean(value)).map(date).join(' · ') : 'Sin confirmar'}</p></div><span className="badge">{report.summary ? `${report.summary.sales} ${report.summary.sales === 1 ? 'venta' : 'ventas'}` : `${report.items.length}${report.nextCursor ? '+' : ''} registros`}</span></header>
-      {kind === 'sales' && report.summary ? (report.summary.sales || report.summary.refunds ? <SalesOverview summary={report.summary} totals={report.totals} /> : null) : kind === 'cash' ? <CashSummary items={report.items as CashReportItem[]} net={report.totals.cash ?? '0'} complete={!report.nextCursor} /> : Object.values(report.totals).some(value=>value!=='0') && <div className="summary-grid">{Object.entries(report.totals).filter(([,value])=>value!=='0').map(([label,value])=><section className="stat-card" key={label}><span className="eyebrow">{kind === 'sales' && label === 'products' ? 'Ventas de productos'  : reportLabel(label)}</span><strong>{reportValue(label,value)}</strong></section>)}</div>}
-      {!report.items.length ? <p className="empty">No hay registros para estos filtros.</p> : kind === 'sales'
-        ? <SalesReport items={report.items as SalesReportItem[]} summary={report.summary} />
-        : kind === 'cash'
-        ? <CashReport items={report.items as CashReportItem[]} />
-        : <div className="table-wrap" role="region" aria-label="Resultados del informe" tabIndex={0}><table><thead><tr>{columns.map(key=><th key={key} className={isNumericReportColumn(key) ? 'numeric' : undefined}>{reportLabel(key)}</th>)}<th>Detalle</th></tr></thead><tbody>{report.items.map(item=><tr key={String(item.id)}>{columns.map(key=><td key={key} className={isNumericReportColumn(key) ? 'numeric' : undefined}>{reportValue(key,item[key])}</td>)}<td><details className="report-record"><summary>Ver detalle</summary><RecordDetails value={item}/></details></td></tr>)}</tbody></table></div>}
+    {report && <section className="panel report-results"><header className="section-heading"><div><h2>{kinds.find(k=>k.id===kind)?.name}</h2><p className="small">Última sincronización: {Object.values(report.context.lastSynchronizedAt).some(Boolean) ? Object.values(report.context.lastSynchronizedAt).filter((value):value is string=>Boolean(value)).map(date).join(' · ') : 'Sin confirmar'}</p></div><span className="badge">{recordCount(kind, report)}</span></header>
+      {kind === 'sales' ? <>
+        {report.summary && (report.summary.sales || report.summary.refunds) ? <SalesOverview summary={report.summary} totals={report.totals} /> : null}
+        {report.items.length ? <SalesReport items={report.items as SalesReportItem[]} summary={report.summary} /> : <p className="empty">No hay ventas para estos filtros.</p>}
+      </> : kind === 'cash' ? <>
+        <CashSummary items={report.items as CashReportItem[]} net={report.totals.cash ?? '0'} complete={!report.nextCursor} />
+        {report.items.length ? <CashReport items={report.items as CashReportItem[]} /> : <p className="empty">No hay turnos para estos filtros.</p>}
+      </> : !report.items.length ? <p className="empty">No hay registros para estos filtros.</p>
+        : kind === 'sellers' ? <SellersView rows={report.items} totals={report.totals} />
+        : kind === 'inventory' ? <InventoryView rows={report.items} summary={report.summary} />
+        : kind === 'purchases' ? <PurchasesView rows={report.items} summary={report.summary} />
+        : kind === 'expenses' ? <ExpensesView rows={report.items} totals={report.totals} branchNames={branchId === 'all'} />
+        : kind === 'waste' ? <WasteView rows={report.items} summary={report.summary} />
+        : <LoyaltyView rows={report.items} summary={report.summary} />}
       {report.nextCursor && <div className="report-more-results"><span className="small">Se ven {report.items.length} {kind === 'sales' ? 'comprobantes' : 'registros'}. Excel incluye todo el período.</span><button type="button" className="secondary" disabled={more} onClick={() => void loadMore()}>{more ? 'Cargando…' : 'Ver más'}</button></div>}
     </section>}</>;
 }
