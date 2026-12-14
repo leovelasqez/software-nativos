@@ -1,6 +1,7 @@
 import { registerExcelImport } from './excel-import-api.ts';
 import { registerLoyalty } from './loyalty-api.ts';
 import { registerClassification } from './classification-api.ts';
+import { registerProjections } from './projections-api.ts';
 import Fastify from 'fastify';
 import { registerCustomers } from './customers-api.ts';
 import { registerSellers } from './sellers-api.ts';
@@ -55,6 +56,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   registerSellers(app, pool);
   registerLoyalty(app, pool);
   registerClassification(app, pool);
+  registerProjections(app, pool);
   const dummyHash = await hashPassword(randomBytes(32).toString('hex'));
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'no-referrer')

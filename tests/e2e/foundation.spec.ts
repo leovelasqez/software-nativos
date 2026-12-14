@@ -12,7 +12,7 @@ import { propertyOptions } from '../property-options.ts';
 import { exercisePos } from './pos-flow.ts';
 import { exerciseCatalog } from './catalog-flow.ts';
 import { exercisePurchases } from './purchases-flow.ts';
-import { exerciseClassification } from './classification-flow.ts';
+import { exerciseClassification, exerciseProjections } from './classification-flow.ts';
 import { exerciseInventoryOperations } from './inventory-operations-flow.ts';
 
 test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditoría y temas', async ({ page }) => {
@@ -147,6 +147,7 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await exerciseLoginTerminals(page,password);
   await exercisePos(page);
   await exerciseClassification(page);
+  await exerciseProjections(page);
   await page.goto('http://127.0.0.1:4320/');
   await expect(page.getByRole('combobox', { name: 'Sucursal', exact: true })).toBeVisible();
   if (await page.getByRole('button', { name: 'Mostrar navegación' }).isVisible()) await page.getByRole('button', { name: 'Mostrar navegación' }).click();

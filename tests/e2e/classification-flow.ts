@@ -15,3 +15,17 @@ export async function exerciseClassification(page: Page) {
   await page.getByRole('button', { name: /^Gastos de la Caja · / }).click();
   await expect(page.getByRole('button', { name: /^Gastos de la Caja · / })).toHaveAttribute('aria-pressed', 'true');
 }
+
+// Fase 2: el dueño ve el mes de la sucursal y escribe el número de empleados.
+export async function exerciseProjections(page: Page) {
+  await page.goto('http://127.0.0.1:4320/');
+  if (await page.getByRole('button', { name: 'Mostrar navegación' }).isVisible()) await page.getByRole('button', { name: 'Mostrar navegación' }).click();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: 'Proyecciones del mes' }).click();
+  await expect(page.getByRole('heading', { name: 'Proyecciones del mes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Para la calculadora de la franquicia/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Tu estado de resultados/ })).toBeVisible();
+  await page.getByLabel('Número de empleados').fill('6');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Número de empleados guardado.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copiar Número de empleados' })).toBeVisible();
+}
