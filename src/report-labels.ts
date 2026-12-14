@@ -26,6 +26,7 @@ const labels: Record<string, string> = {
   earnedReversed: 'Puntos revertidos', redeemedRestored: 'Puntos restituidos', saleId: 'Venta relacionada',
   orderId: 'Pedido', shiftId: 'Turno', deviceId: 'Caja', productId: 'Producto', lineId: 'Línea', notes: 'Notas',
   recoverable: 'Reingresa al inventario', actorId: 'ID del responsable', snapshotId: 'Versión del catálogo',
+  unit: 'Unidad', customerName: 'Cliente', invoiceNumber: 'Factura', paymentStatus: 'Estado de pago', lineCount: 'Artículos', delta: 'Puntos', uncollected: 'Puntos no cobrados',
   reviewRequired: 'Requiere revisión', warnings: 'Alertas', pointBalance: 'Saldo de puntos', balanceAfter: 'Saldo posterior',
 };
 
