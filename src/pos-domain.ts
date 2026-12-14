@@ -30,7 +30,7 @@ export function cashMovementDelta(shiftId: string, history: CashMovement[], inpu
   return input.method === 'cash' ? (input.class === 'income' ? amount : -amount) : 0n;
 }
 interface EventBase { occurredAtMs: number; shiftId: string }
-export type PosEvent = EventBase & ({ kind: 'shift.open'; openingCash: string } | { kind: 'sale.charge'; orderId: string; snapshotId: string; lines: OrderLine[]; payment: Payment } | { kind: 'shift.close'; counted: string } | { kind: 'cash.movement'; movementId: string; class: CashMovementClass; method: PaymentMethod; amount: string; reason: string; reversesMovementId: string | null });
+export type PosEvent = EventBase & ({ kind: 'shift.open'; openingCash: string } | { kind: 'sale.charge'; orderId: string; snapshotId: string; lines: OrderLine[]; payment: Payment } | { kind: 'shift.close'; counted: string } | { kind: 'cash.movement'; movementId: string; class: CashMovementClass; method: PaymentMethod; amount: string; reason: string; reversesMovementId: string | null; category?: string });
 export function signedDecimal(n: string) { return n.startsWith('-') ? -decimal(n.slice(1)) : decimal(n); }
 export function roundPeso(n: bigint) { return ((n + 500_000n) / 1_000_000n) * 1_000_000n; }
 export function calculateSale(snapshot: Snapshot, input: OrderLine[], payment?: Payment, history: Snapshot[] = [snapshot]) {

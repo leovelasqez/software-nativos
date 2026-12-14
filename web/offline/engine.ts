@@ -353,7 +353,7 @@ export class BrowserEngine{
   await this.archive(a);const staged={entry,result,fingerprint:replay.fingerprint,actorId:a.grant.actorId};if(redeem){this.data.staged=staged;await this.save();return this.recover();}this.apply(staged);await this.save();return result;
  }
  async shiftCommand(id:string,kind:'shift.open'|'shift.close',value:string){let a=await this.auth();const intent={kind,value};const replay=await this.replay(id,intent,a.grant.actorId);if(replay.response)return replay.response;this.ensureWritable();await this.auth(kind);decimal(value);if(this.data.staged)throw new Error('Resuelve el canje pendiente.');if(kind==='shift.close'&&this.data.sharedShifts?.[this.shift()?.id??'']){await this.sync(false);if(this.data.outbox.length)throw new Error('Sincroniza los pendientes antes de cerrar el turno compartido.');await this.refresh();a=await this.auth(kind);}const existing=this.shift();if(kind==='shift.open'?existing!==null:!existing||existing.actorId!==a.grant.actorId)throw new Error('La caja tiene otro turno o no te pertenece.');if(kind==='shift.open'){await this.checkShiftOpening();a=await this.auth(kind);}const now=kind==='shift.close'?Math.max(this.now(),this.data.high):this.now();const event:PosEvent=kind==='shift.open'?{kind,shiftId:crypto.randomUUID(),openingCash:value,occurredAtMs:now}:{kind,shiftId:existing!.id,counted:value,occurredAtMs:now};const entry=await this.entry(id,event,a,1);let shift:Shift;if(kind==='shift.open'){shift={id:event.shiftId,actorId:a.grant.actorId,actorName:a.actorName,openingCash:value,expected:value,openedAtMs:now,closedAtMs:null,counted:null,difference:null};this.data.shifts.push(shift);}else{shift=existing!;shift.closedAtMs=now;shift.counted=value;shift.difference=formatted(decimal(value)-signedDecimal(shift.expected));}const shiftReceipt=kind==='shift.close'?this.receiptFor(shift):undefined;if(shiftReceipt){this.data.shiftReceipts??={};this.data.shiftReceipts[shift.id]=shiftReceipt;}const response={shift:structuredClone(shift),...(shiftReceipt?{shiftReceipt}:{})};await this.archive(a);this.record(entry,replay.fingerprint,response);await this.save();return response;}
- async cashMovementCommand(id:string,input:{class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null}){
+ async cashMovementCommand(id:string,input:{class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null;category?:string}){
   let a=await this.auth();
   const intent={kind:'cash.movement',...input};
   const replay=await this.replay(id,intent,a.grant.actorId);
@@ -367,7 +367,7 @@ export class BrowserEngine{
   const shift=this.shift();
   if(!shift||shift.actorId!==a.grant.actorId)throw new Error('Abre un turno propio antes de registrar el movimiento.');
   const delta=cashMovementDelta(shift.id,this.ledgerFor(shift).cashMovements,input);
-  const event:PosEvent={kind:'cash.movement',shiftId:shift.id,movementId:crypto.randomUUID(),class:input.class,method:input.method,amount:input.amount,reason:input.reason.trim(),reversesMovementId:input.reversesMovementId,occurredAtMs:this.now()};
+  const event:PosEvent={kind:'cash.movement',shiftId:shift.id,movementId:crypto.randomUUID(),class:input.class,method:input.method,amount:input.amount,reason:input.reason.trim(),reversesMovementId:input.reversesMovementId,...(input.class==='expense'&&input.category?{category:input.category}:{}),occurredAtMs:this.now()};
   const entry=await this.entry(id,event,a,1);
   const movement:CashMovement={id:event.movementId,shiftId:shift.id,class:event.class,method:event.method,amount:formatted(decimal(event.amount)),cashDelta:formatted(delta),reason:event.reason,reversesMovementId:event.reversesMovementId,occurredAtMs:event.occurredAtMs,actorName:a.actorName};
   const result:Result={order:null,sale:null,refund:null,correction:null,comanda:null,movements:[],warehouseId:'',cashDelta:movement.cashDelta,cashMovement:movement};
@@ -422,7 +422,7 @@ export async function browserCall<T>(path:string,body:Record<string,unknown>={})
  else if(path==='/v2/select'){const a=await e.auth();const row=e.data.orders[String(body.orderId)];if(!row||row.order.closed||row.actorId!==a.grant.actorId)throw new Error('Pedido de otro usuario.');e.data.selected[a.grant.actorId]=row.order.id;await e.save();result=await e.state();}
  else if(path==='/shift/resume')result=await e.resumeShift();
  else if(path==='/shift/open'||path==='/shift/close')result=await e.shiftCommand(String(body.operationId),path==='/shift/open'?'shift.open':'shift.close',String(body.openingCash??body.counted));
- else if(path==='/cash/movement')result=await e.cashMovementCommand(String(body.operationId),body as {class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null});
+ else if(path==='/cash/movement')result=await e.cashMovementCommand(String(body.operationId),body as {class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null;category?:string});
  else if(path==='/sync'){await e.auth();await e.sync();result=await e.state();}
  else if(path==='/sync/reconcile'){await e.auth();result=await e.reconcileSequence();}
  else if(path==='/sync/retry-inventory'){await e.auth();result=await e.retryInventoryRejection();}

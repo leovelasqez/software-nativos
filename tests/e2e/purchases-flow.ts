@@ -75,7 +75,7 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Medio de pago').selectOption({ label: 'Transferencia' });
   await expect(dialog.getByLabel('Bodega de entrada')).toHaveCount(0);
   await dialog.getByLabel('Gasto 1: concepto').fill('Pipeta de gas');
-  await dialog.getByLabel('Categoría 1').fill('Servicios');
+  await dialog.getByLabel('Categoría 1').selectOption({ label: 'Servicios públicos' });
   await dialog.getByLabel('Valor 1 (COP)').fill('45000');
   await dialog.getByLabel('Importe pagado (debe coincidir con los gastos)').fill('45000');
   await expect(dialog.getByText('Total', { exact: true })).toBeVisible();

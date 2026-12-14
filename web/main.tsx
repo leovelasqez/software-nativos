@@ -29,8 +29,9 @@ const AlegraHistory = lazy(() => import('./AlegraHistory.tsx').then(m => ({ defa
 const Backups = lazy(() => import('./Backups.tsx').then(m => ({ default: m.Backups })));
 const Notifications = lazy(() => import('./Notifications.tsx').then(m => ({ default: m.Notifications })));
 const Agents = lazy(() => import('./Agents.tsx').then(m => ({ default: m.Agents })));
+const Classification = lazy(() => import('./Classification.tsx').then(m => ({ default: m.Classification })));
 
-type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'alegra' | 'backups' | 'notifications' | 'agents';
+type Page = 'summary' | 'users' | 'sellers' | 'branches' | 'audit' | 'products' | 'recipes' | 'inventory' | 'transfers' | 'counts' | 'purchases' | 'customers' | 'loyalty' | 'reports' | 'alegra' | 'backups' | 'notifications' | 'agents' | 'classification';
 const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
   { id: 'summary', name: 'Resumen', icon: '◫' }, { id: 'reports', name: 'Informes', icon: '▥' },
   { id: 'inventory', name: 'Inventario', icon: '▤' }, { id: 'purchases', name: 'Compras y proveedores', icon: '▧' },
@@ -40,6 +41,7 @@ const pages: { id: Page; name: string; icon: string; admin?: boolean }[] = [
   { id: 'branches', name: 'Sucursales y bodegas', icon: '⌂' }, { id: 'sellers', name: 'Vendedores', icon: '♧', admin: true },
   { id: 'users', name: 'Usuarios y roles', icon: '♧', admin: true }, { id: 'alegra', name: 'Historial Alegra', icon: '▥' },
   { id: 'notifications', name: 'WhatsApp', icon: '◌', admin: true }, { id: 'agents', name: 'Agentes de IA', icon: '◌', admin: true },
+  { id: 'classification', name: 'Clasificar gastos y costos', icon: '▥', admin: true },
   { id: 'audit', name: 'Auditoría', icon: '≡', admin: true }, { id: 'backups', name: 'Respaldo y recuperación', icon: '▣', admin: true },
 ];
 // UX-1312-04: el menú se agrupa por tarea para que las opciones del dueño no queden escondidas al final de una lista larga.
@@ -47,6 +49,7 @@ const navGroups: { label: string; pages: Page[] }[] = [
   { label: 'INVENTARIO', pages: ['inventory', 'purchases', 'transfers', 'counts'] },
   { label: 'CATÁLOGO', pages: ['products', 'recipes'] },
   { label: 'CLIENTES', pages: ['customers', 'loyalty'] },
+  { label: 'PROYECCIONES', pages: ['classification'] },
   { label: 'CONFIGURACIÓN', pages: ['branches', 'sellers', 'users', 'alegra', 'notifications', 'agents', 'audit', 'backups'] },
 ];
 // UX-1312-03: el selector de sucursal solo aparece donde cambia lo que se ve. Catálogo, recetas, fidelización,
@@ -57,7 +60,7 @@ const pageAllowed = (me: Me, page: Page) => me.user.role !== 'cashier' || (cashi
 const firstPage = (me: Me): Page => pageAllowed(me, 'summary') ? 'summary' : (Object.keys(cashierPages) as Page[]).find(p => pageAllowed(me, p)) ?? 'summary';
 const branchScoped = new Set<Page>(['summary', 'branches', 'inventory', 'purchases', 'transfers', 'counts', 'customers', 'reports']);
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
-const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'customers', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'sellers', users: 'userAdmin', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'agents' };
+const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'customers', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'sellers', users: 'userAdmin', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'agents', classification: 'reports' };
 class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -141,6 +144,7 @@ function App() {
         {page === 'notifications' && admin && <Notifications key={branchId} branchId={branchId} />}
         {page === 'notifications' && !admin && <Notice error>Este reporte requiere acceso del dueño. <button className="secondary" onClick={()=>navigate('summary')}>Ir al resumen</button></Notice>}
         {page === 'agents' && admin && <Agents me={me} />}
+        {page === 'classification' && admin && <Classification />}
         {page === 'users' && admin && <Users me={me} onSessionRefresh={refresh} />}
         {page === 'sellers' && admin && <Sellers me={me} />}
         {page === 'branches' && branchId && <Branches me={me} branchId={branchId} refresh={refresh} />}

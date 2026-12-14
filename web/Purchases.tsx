@@ -8,6 +8,7 @@ import { formText, money, unitLabel } from './format.ts';
 import type { BranchDetail, Me, Warehouse } from './api.ts';
 import type { Item } from '../src/catalog.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
+import { EXPENSE_CATEGORIES, expenseCategoryFor } from '../src/classification.ts';
 import { PACKAGE_UNIT, baseUnitName, purchaseConversion, purchasePreview, purchaseUnitName, purchaseUnits } from '../src/purchase-units.ts';
 
 type Supplier = { id: string; name: string; document: string | null; contact: string | null };
@@ -203,8 +204,7 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   const [supplierId, setSupplierId] = useState(copyFrom?.supplierId ?? ''); const [addingSupplier, setAddingSupplier] = useState(false);
   const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>(() => copyFrom?.lines.length ? copyFrom.lines.map(l => ({ id: crypto.randomUUID(), itemId: l.itemId, quantity: decimalText(l.quantity),
     unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', unitPrice: decimalText(l.unitPrice) })) : withItems ? [newLine()] : []);
-  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: e.category, lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [newExpense()] : []);
-  const categories = [...new Set(purchases.flatMap(p => (p.expenseLines ?? []).map(e => e.category)))].sort();
+  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [newExpense()] : []);
   const lineCount = lines.length + expenses.length;
   const defaultWarehouse = copyFrom?.warehouseId ?? warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
   const previous = lastUnits(purchases);
@@ -257,13 +257,12 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
       return <section className="recipe-line" key={expense.id}>
         <div className="fields">
           <label>Gasto {n}: concepto<input value={expense.concept} minLength={2} maxLength={120} required placeholder="Ej.: pipeta de gas" onChange={e => set({ concept: e.target.value })} /></label>
-          <label>Categoría {n}<input value={expense.category} minLength={2} maxLength={60} required list="expense-categories" placeholder="Ej.: Servicios" onChange={e => set({ category: e.target.value })} /></label>
+          <label>Categoría {n}<select value={expense.category} required onChange={e => set({ category: e.target.value })}><option value="">Elige la categoría</option><optgroup label="Gastos operacionales">{EXPENSE_CATEGORIES.filter(c => c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup><optgroup label="Gastos no operacionales">{EXPENSE_CATEGORIES.filter(c => !c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup></select></label>
           <label>Valor {n} (COP)<input value={expense.lineTotal} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ lineTotal: e.target.value })} /></label>
         </div>
         <div className="row-actions">{lineCount > 1 && <button type="button" className="secondary" onClick={() => setExpenses(expenses.filter(e => e.id !== expense.id))}>Quitar</button>}</div>
       </section>;
     })}
-    <datalist id="expense-categories">{categories.map(c => <option value={c} key={c} />)}</datalist>
     <div className="row-actions">{withItems && <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button>}{withExpenses && <button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button>}</div>
     <dl className="purchase-total">{kind === 'mixta' && lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{kind === 'mixta' && expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
     <DecimalField key={`paid-${total}`} money label={paidLabel} name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />

@@ -1,5 +1,6 @@
 import { registerExcelImport } from './excel-import-api.ts';
 import { registerLoyalty } from './loyalty-api.ts';
+import { registerClassification } from './classification-api.ts';
 import Fastify from 'fastify';
 import { registerCustomers } from './customers-api.ts';
 import { registerSellers } from './sellers-api.ts';
@@ -53,6 +54,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   registerCustomers(app, pool);
   registerSellers(app, pool);
   registerLoyalty(app, pool);
+  registerClassification(app, pool);
   const dummyHash = await hashPassword(randomBytes(32).toString('hex'));
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'no-referrer')
@@ -280,7 +282,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   // UX-1312-05: grupos de la Auditoría por tarea (patrones LIKE sobre audit_events.action).
   const auditGroups = { sales: ['sale.%', 'order.%', 'shift.%', 'cash.%', 'pos.%', 'customer.%', 'loyalty.%', 'catalog.post./api/customers%', 'catalog.post./api/loyalty%'],
     inventory: ['catalog.%/api/warehouses%', 'catalog.%/api/transfers%', 'catalog.%/api/purchases%', 'catalog.%/api/suppliers%', 'agent.inventory_imported', 'agent.purchase_registered', 'agent.supplier_created'],
-    catalog: ['catalog.%/api/products%', 'catalog.%/api/items%', 'catalog.excel_imported', 'agent.catalog_imported', 'agent.product_price_updated', 'seller.%'],
+    catalog: ['catalog.%/api/products%', 'catalog.%/api/items%', 'catalog.excel_imported', 'agent.catalog_imported', 'agent.product_price_updated', 'seller.%', 'classification.%'],
     access: ['session.%', 'user.%', 'setup.%', 'agent.created', 'agent.rotated', 'agent.access_updated'],
     settings: ['branch.%', 'warehouses.%', 'devices.%', 'backup.%', 'alegra_history.%', 'notification%', 'whatsapp%'] };
   app.get('/api/audit', { schema: routeSchema('/api/audit', 'get') }, async req => {
