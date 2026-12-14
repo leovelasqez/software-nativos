@@ -12,7 +12,8 @@
         "method": { "enum": ["cash", "card", "transfer", "breb", "daviplata", "nequi"] },
         "amount": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?$" },
         "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
-        "reversesMovementId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" }
+        "reversesMovementId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$" },
+        "category": { "enum": ["arriendo", "nomina", "servicios", "contador", "calidad", "papeleria", "transporte", "impuestos", "mantenimiento", "mercadeo", "plataformas", "aseo", "otrosGastos", "credito", "gastosLegales", "gastosFinancieros"] }
       },
       "required": ["occurredAtMs", "shiftId", "kind", "movementId", "class", "method", "amount", "reason", "reversesMovementId"]
     },

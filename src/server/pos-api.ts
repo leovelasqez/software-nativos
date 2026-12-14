@@ -205,6 +205,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
         for (const [i, item] of sale.consumption.entries()) await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reason,sale_id,created_at) VALUES($1,$2,$3,'sale',-$4::numeric,'Consumo por cobro',$5,$6)`, [`${o.operationId}-stock-${i}`, item.itemId, snap.warehouseId, item.quantity, o.operationId, occurred]);
       } else if (payload.kind === 'cash.movement') {
         if (!payload.reason.trim() || payload.reason.trim().length < 3 || payload.reason.length > 500 || decimal(payload.amount) <= 0n) throw new ApiError(422, 'invalid_payload', 'Revisa importe y motivo del movimiento.');
+        if (payload.category !== undefined && payload.class !== 'expense') throw new ApiError(422, 'invalid_payload', 'Solo los gastos llevan categoría.');
         let cashDelta = payload.method === 'cash' ? (payload.class === 'income' ? decimal(payload.amount) : -decimal(payload.amount)) : 0n;
         if (payload.class === 'correction') {
           if (!payload.reversesMovementId) throw new ApiError(422, 'invalid_payload', 'La corrección debe indicar el movimiento original.');

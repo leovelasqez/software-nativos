@@ -4,6 +4,10 @@ import { CatalogError, decimal, formatted, multiply, toBase } from '../catalog.t
 import type { BaseUnit, Conversion } from '../catalog.ts';
 import { ApiError, notFound, requireAccess } from './security.ts';
 import type { Actor } from './db.ts';
+import { expenseCategoryFor } from '../classification.ts';
+
+/** Las categorías fijas se guardan con su nombre exacto; un texto libre (agentes, compras viejas) se clasifica después. */
+const canonicalCategory = (text: string) => expenseCategoryFor(text)?.label ?? text;
 
 export type SupplierInput = { branchId: string; name: string; document?: string; contact?: string };
 type PurchaseDetails = { branchId: string; supplierId: string; purchasedOn: string; paymentMethod: string };
@@ -142,7 +146,7 @@ export async function checkInvoicePurchase(db: Pool | PoolClient, input: Invoice
   for (const [index, expense] of expenses.entries()) {
     const line = inventory.length + index + 1;
     const concept = expense.concept.trim();
-    const category = expense.category.trim();
+    const category = canonicalCategory(expense.category.trim());
     const amount = positiveDecimal(expense.lineTotal);
     if (!concept) issue(line, 'concept', 'invalid_expense_concept', 'Indica el concepto del gasto.');
     if (!category) issue(line, 'category', 'invalid_expense_category', 'Indica la categoría del gasto.');
@@ -235,7 +239,7 @@ function catalogExpenseLines(input: unknown): ExpenseLine[] {
   if (!Array.isArray(input)) throw new CatalogError('Revisa las líneas de gasto.');
   return input.map((line: Partial<Record<keyof ExpenseLine, unknown>>) => {
     const concept = typeof line?.concept === 'string' ? line.concept.trim() : '';
-    const category = typeof line?.category === 'string' ? line.category.trim() : '';
+    const category = typeof line?.category === 'string' ? canonicalCategory(line.category.trim()) : '';
     const amount = typeof line?.lineTotal === 'string' ? positiveDecimal(line.lineTotal) : null;
     if (concept.length < 2 || concept.length > 120) throw new CatalogError('Indica el concepto de cada gasto.');
     if (category.length < 2 || category.length > 60) throw new CatalogError('Indica la categoría de cada gasto.');

@@ -1,0 +1,4 @@
+.classify-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.classify-tabs>button{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 12px;min-height:40px}
+.classify-tabs>button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent);font-weight:600}
+.panel table select{min-width:12em;max-width:100%}
