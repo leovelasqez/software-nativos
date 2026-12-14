@@ -72,6 +72,9 @@ test('Corrección de medio de pago: registro inmutable, efectivo esperado y cier
       assert.equal(report.statusCode, 200, report.body);
       const item = report.json().items.find((i: { id: string }) => i.id === sale.id);
       assert.ok(item, 'la venta aparece con su medio corregido'); assert.equal(item.paymentCorrections.length, 1);
+      // El resumen de Informes → Ventas cuenta la venta con el medio final, no con el original.
+      const summary = report.json().summary;
+      assert.deepEqual(summary.byMethod, [{ method: 'cash', amount: '27000', count: 1 }]); assert.equal(summary.corrected, 1);
       await engine.execute('cashier-fix', 'shift.close', { operationId: randomUUID(), counted: '77000' }); await engine.sync(); assert.equal(engine.store.pending().length, 0, engine.message);
       const shift = (await db.pool.query('SELECT expected::text,difference::text FROM pos_shifts WHERE id=$1', [shiftId])).rows[0];
       assert.equal(shift.expected, '77000.000000'); assert.equal(shift.difference, '0.000000');

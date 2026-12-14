@@ -9,6 +9,8 @@ import type { ReportKind } from '../report-labels.ts';
 import { legacySale, effectiveSale } from '../orders-domain.ts';
 import { payloadHash } from '../pos-crypto.ts';
 import { shiftReport } from './notification-reports.ts';
+import { summarizeSales } from '../sales-summary.ts';
+import type { SalesSummaryInput } from '../sales-summary.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
@@ -224,15 +226,16 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     }
     const recent = chronologicalKinds.has(kind);
     if (recent) items.sort((a, b) => compareRecent(recentKey(a), recentKey(b)));
-    return { context, ...page(items, q, recent), totals: customTotals ?? totals(amount), allItems: items, branchNames };
+    const summary = kind === 'sales' ? summarizeSales(items as unknown as SalesSummaryInput[]) : undefined;
+    return { context, ...page(items, q, recent), totals: customTotals ?? totals(amount), ...(summary ? { summary } : {}), allItems: items, branchNames };
   }
   async function snapshot(req: FastifyRequest, agent = false) {
     const db = await pool.connect();
     try { await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'); const value = await report(req, db, agent); await db.query('COMMIT'); return value; }
     catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
   }
-  app.get('/api/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req); return { context, items, totals, nextCursor }; });
-  app.get('/api/agent/v1/reports/:kind', async req => { const { context, items, totals, nextCursor } = await snapshot(req, true); return { context, items, totals, nextCursor }; });
+  app.get('/api/reports/:kind', async req => { const { context, items, totals, summary, nextCursor } = await snapshot(req); return { context, items, totals, ...(summary ? { summary } : {}), nextCursor }; });
+  app.get('/api/agent/v1/reports/:kind', async req => { const { context, items, totals, summary, nextCursor } = await snapshot(req, true); return { context, items, totals, ...(summary ? { summary } : {}), nextCursor }; });
   // Cierre completo de un turno (el mismo comprobante de la Caja) para consultarlo desde Informes → Caja.
   app.get('/api/shifts/:shiftId/report', async req => {
     const { shiftId } = req.params as { shiftId: string };
