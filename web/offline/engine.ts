@@ -1,4 +1,5 @@
 import {buildShiftReceipt,buildShiftPreview} from '../../src/shift-receipt.ts';
+import { retainedSnapshots } from './snapshot-retention.ts';
 import type {ShiftReceipt} from '../../src/shift-receipt.ts';
 import {orderNumbers,selectionAfterUpdate} from '../order-navigation.ts';
 import {locked,readState,writeState} from './storage.ts';
@@ -114,7 +115,7 @@ export class BrowserEngine{
   this.data.users[login]={signed:result.signed,passwordHash:verifier,revoked:false,actorId:a.grant.actorId};this.data.high=a.grant.validatedAtMs;this.data.clockOffsetMs=clockOffset(a.grant.validatedAtMs,Date.now());startWall=Date.now();startMono=performance.now();this.data.customers=result.customers;this.data.loyalty=result.loyalty;this.data.centralOpenShift=result.openShift??null;
   if(!this.data.outbox.length){
    if(!this.data.staged&&result.snapshot.serverSequence>this.data.sequence){const previous=result.snapshot.serverOperationId;if((result.snapshot.serverSequence===0&&previous!==null)||(result.snapshot.serverSequence>0&&typeof previous!=='string'))throw new Error('El servidor no entregó un cursor de Caja completo.');this.data.sequence=result.snapshot.serverSequence;this.data.previous=previous??null;}
-   if(!this.data.snapshots.some(s=>s.id===result.snapshot.id))this.data.snapshots.push(result.snapshot);this.data.snapshotId=result.snapshot.id;this.data.lastSyncAtMs=Date.now();
+   if(!this.data.snapshots.some(s=>s.id===result.snapshot.id))this.data.snapshots.push(result.snapshot);this.data.snapshotId=result.snapshot.id;this.data.snapshots=retainedSnapshots(this.data);this.data.lastSyncAtMs=Date.now();
   }
   if(!this.data.outbox.length&&!this.data.staged){
    this.data.closedShiftIds=[...new Set([...(this.data.closedShiftIds??[]),...(result.closedShiftIds??[])])].filter(id=>this.data.shifts.some(s=>s.id===id&&s.closedAtMs===null));
