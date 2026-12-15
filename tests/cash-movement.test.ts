@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import { propertyOptions } from './property-options.ts';
 import { formatted } from '../src/catalog.ts';
-import { cashMovementDelta, canCorrectCashMovement } from '../src/pos-domain.ts';
+import { cashMovementDelta, canCorrectCashMovement, canRegisterManualCashMovement } from '../src/pos-domain.ts';
 import type { CashMovement } from '../src/pos-domain.ts';
 
 const withdrawal: CashMovement = { id: 'withdrawal', shiftId: 'shift', class: 'withdrawal', method: 'cash', amount: '5000', cashDelta: '-5000', reason: 'Retiro autorizado', reversesMovementId: null, occurredAtMs: 1, actorName: 'Responsable' };
@@ -47,4 +47,10 @@ test('AC-019-03: digital no altera efectivo; entradas y salidas conservan signo 
   const digital: CashMovement = { ...withdrawal, method: 'card', cashDelta: '0' };
   assert.equal(cashMovementDelta('shift', [], digital), 0n);
   assert.equal(cashMovementDelta('shift', [digital], { ...correction, method: 'card' }), 0n);
+});
+
+test('UAT-1512-02 (propiedad): solo un cajero queda sin movimientos manuales; todos pueden corregir', () => {
+  fc.assert(fc.property(fc.constantFrom('owner', 'manager', 'cashier'), fc.constantFrom('income', 'expense', 'withdrawal', 'correction'), (role, movementClass) => {
+    assert.equal(canRegisterManualCashMovement(role, movementClass), movementClass === 'correction' || role !== 'cashier');
+  }), propertyOptions(50));
 });
