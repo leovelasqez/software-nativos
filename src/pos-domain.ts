@@ -16,6 +16,10 @@ export function canCorrectCashMovement(movement: CashMovement, history: CashMove
   // La salida de una compra se corrige anulando la compra en Compras, no desde la Caja.
   return movement.purchaseId === undefined && movement.reversesMovementId === null && !history.some(entry => entry.reversesMovementId === movement.id);
 }
+// Decisión de Leo (15-12-2026): los cajeros no registran ingresos, gastos ni retiros manuales en el turno;
+// las compras y gastos se registran en Compras y proveedores. Solo pueden corregir movimientos existentes.
+export const MANUAL_CASH_MOVEMENT_DENIED = 'Los cajeros registran compras y gastos desde Compras y proveedores.';
+export const canRegisterManualCashMovement = (role: string, movementClass: string) => movementClass === 'correction' || role !== 'cashier';
 export function cashMovementDelta(shiftId: string, history: CashMovement[], input: Pick<CashMovement, 'class' | 'method' | 'amount' | 'reason' | 'reversesMovementId'>) {
   const amount = decimal(input.amount);
   if (amount <= 0n || input.reason.trim().length < 3 || input.reason.length > 500) throw new CatalogError('Revisa el importe y el motivo.');

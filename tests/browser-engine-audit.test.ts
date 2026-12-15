@@ -21,8 +21,9 @@ const publicKey = pair.publicKey.export({ type:'spki', format:'pem' }).toString(
 const privateKey = pair.privateKey.export({ type:'pkcs8', format:'pem' }).toString();
 const now = Date.now()-1000;
 const actions = ['data.read','order.write','sale.discount','sale.cancel','sale.charge','shift.open','shift.close','cash.movement'];
+let principalRole = 'manager';
 const signedFor = actor => signAuthorization({actorName:actor,
-  principal:{version:1,actorId:actor,kind:'human',role:'cashier',active:true,branchIds:['centro'],actions},
+  principal:{version:1,actorId:actor,kind:'human',role:principalRole,active:true,branchIds:['centro'],actions},
   grant:{version:1,grantId:'grant-'+actor,actorId:actor,deviceId:'centro-caja',branchId:'centro',validatedAtMs:now,expiresAtMs:now+7*86400000,actions}},privateKey);
 const central = {shift:null,resumed:[],ownerInstallation:null,cursors:new Map(),movements:[]};
 function responseFor(engine,actor){
@@ -69,8 +70,13 @@ const commercial=engine=>JSON.stringify({sequence:engine.data.sequence,previous:
 const before= commercial(first);
 await assert.rejects(first.cashMovementCommand(randomUUID(),{...input,reason:'Corrección duplicada'}),/ya tiene una corrección/);
 assert.equal(commercial(first),before);
+// Decisión de Leo (15-12-2026): un cajero no registra ingresos, gastos ni retiros manuales; sí corrige movimientos existentes.
+principalRole='cashier';
 const second=await createEngine('browser-2');await second.resumeShift();
 const beforeSecond=commercial(second);
+assert.equal((await second.state()).canManualCashMovement,false);
+for(const movementClass of ['income','expense','withdrawal'])await assert.rejects(second.cashMovementCommand(randomUUID(),{class:movementClass,method:'cash',amount:'5',reason:'Movimiento manual de cajero',reversesMovementId:null,...(movementClass==='expense'?{category:'aseo'}:{})}),/Compras y proveedores/);
+assert.equal(commercial(second),beforeSecond);
 await assert.rejects(second.cashMovementCommand(randomUUID(),input),/ya tiene una corrección/);
 assert.equal(commercial(second),beforeSecond);
 first.cookieActor='actor-b';await first.login('actor-b','synthetic-password',true);
