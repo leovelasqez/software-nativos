@@ -64,7 +64,10 @@ export async function monthProjection(db: Pool | PoolClient, branches: string[],
   const from = `${month}-01`, to = `${nextMonth(month)}-01`;
   const bounds = (await db.query<{ start: Date; end: Date }>(`SELECT ($1::date::timestamp AT TIME ZONE 'America/Bogota') AS start,($2::date::timestamp AT TIME ZONE 'America/Bogota') AS "end"`, [from, to])).rows[0]!;
   const partial = month === current;
-  const endInstant = partial ? now : bounds.end;
+  // Mes en curso: hasta el reloj de la base (microsegundos), nunca antes de lo ya registrado aunque el reloj del proceso vaya atrás.
+  const endInstant = partial
+    ? (await db.query<{ t: string }>(`SELECT to_char(greatest($1::timestamptz, clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS t`, [now.toISOString()])).rows[0]!.t
+    : bounds.end.toISOString();
   const range = [branches, bounds.start.toISOString(), bounds.end.toISOString()];
 
   // Ventas (respuesta 3): sin IVA, sin propinas, con domicilios. Cobrado − propina, menos devoluciones del mes − su propina.
@@ -103,7 +106,7 @@ export async function monthProjection(db: Pool | PoolClient, branches: string[],
   }
 
   const start = await inventoryValue(db, branches, bounds.start.toISOString());
-  const end = await inventoryValue(db, branches, endInstant.toISOString());
+  const end = await inventoryValue(db, branches, endInstant);
   const inputs = (await db.query<{ branch_id: string; employees: number | null }>(`SELECT branch_id,employees FROM projection_month_inputs WHERE branch_id=ANY($1::text[]) AND month=$2::date`, [branches, from])).rows;
   const employees = inputs.length === branches.length && inputs.every(r => r.employees !== null) ? inputs.reduce((a, r) => a + r.employees!, 0) : null;
 
@@ -111,7 +114,7 @@ export async function monthProjection(db: Pool | PoolClient, branches: string[],
   const input = { days, sales: toPesos(sales.total) - toPesos(refunds.total), employees, expenses, purchases, inventoryStart: start.value, inventoryEnd: end.value };
   const fields = calculatorFields(input);
   return {
-    month, branchIds: branches, partial, from, to, days, asOf: endInstant.toISOString(),
+    month, branchIds: branches, partial, from, to, days, asOf: endInstant,
     counts: { sales: Number(sales.count), refunds: Number(refunds.count) },
     calculator: { fields, results: calculatorResults(fields, days) },
     profitAndLoss: profitAndLoss(input),
