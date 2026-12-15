@@ -55,3 +55,6 @@
 .purchase-kind-current .muted { font-weight: 400; }
 .purchase-kind-current .text-button { margin-left: auto; padding: 0; }
 @media (max-width: 600px) { .purchase-kind { grid-template-columns: 1fr; } .purchase-kind button { min-height: 0; } }
+/* Avisos de la línea de compra: cantidad con letras o precio fuera de lugar (queja de cajera, 15-12-2026). */
+.recipe-line .field-error { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--errorbg); color: var(--error); font-weight: 600; }
+.recipe-line input[aria-invalid="true"] { border-color: var(--error); }

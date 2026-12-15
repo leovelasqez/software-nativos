@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { CatalogError, decimal, formatted, multiply, toBase } from '../catalog.ts';
+import { CatalogError, decimal, divide, formatted, multiply, toBase } from '../catalog.ts';
 import type { BaseUnit, Conversion } from '../catalog.ts';
 import { ApiError, notFound, requireAccess } from './security.ts';
 import type { Actor } from './db.ts';
@@ -15,7 +15,9 @@ type LineAmounts = { itemId: string; quantity: string; unitPrice: string };
 type CatalogLine = LineAmounts & { unit: string; conversion: Conversion | null };
 type CalculatedLine = CatalogLine & { baseQuantity: string; lineTotal: string; declaredLineTotal?: string };
 type ExpenseLine = { concept: string; category: string; lineTotal: string };
-export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogLine[]; expenseLines?: ExpenseLine[]; cashShiftId?: string };
+/** Desde la pantalla llega el valor total pagado por línea (lineTotal); unitPrice queda para agentes y clientes viejos. */
+type CatalogInputLine = Omit<CatalogLine, 'unitPrice'> & { unitPrice?: string; lineTotal?: string };
+export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogInputLine[]; expenseLines?: ExpenseLine[]; cashShiftId?: string };
 /** Medio de pago "Efectivo de la caja": la compra crea la salida de efectivo en el turno abierto (un solo registro). */
 export const CASH_DRAWER_PAYMENT = 'caja';
 type CashDrawerLink = { cashShiftId: string; cashMovementId: string };
@@ -52,13 +54,13 @@ async function purchaseReferences(db: Pool | PoolClient, input: PurchaseDetails 
   return rows[0]!;
 }
 
-async function purchaseItems(db: Pool | PoolClient, lines: LineAmounts[]) {
+async function purchaseItems(db: Pool | PoolClient, lines: { itemId: string }[]) {
   const { rows } = await db.query<{ id: string; baseUnit: BaseUnit; active: boolean }>(`SELECT id,base_unit AS "baseUnit",archived_at IS NULL AS active
     FROM inventory_items WHERE id=ANY($1::text[])`, [lines.map(line => line.itemId)]);
   return new Map(rows.map(item => [item.id, item]));
 }
 
-function duplicateLines(lines: LineAmounts[]) {
+function duplicateLines(lines: { itemId: string }[]) {
   const seen = new Set<string>();
   return lines.map(({ itemId }) => {
     const duplicate = seen.has(itemId);
@@ -263,8 +265,14 @@ export async function createCatalogPurchase(db: PoolClient, actor: Actor, input:
   const lines = inventory.map(line => {
     const item = items.get(line.itemId);
     if (!item) throw notFound();
-    const { itemId, quantity, unit, conversion, unitPrice } = line;
-    return calculateLine({ itemId, quantity, unit, conversion, unitPrice }, item.baseUnit);
+    const { itemId, quantity, unit, conversion, unitPrice, lineTotal } = line;
+    if (lineTotal === undefined) return calculateLine({ itemId, quantity, unit, conversion, unitPrice: unitPrice as string }, item.baseUnit);
+    // Valor total de la factura: se guarda exacto y el precio por unidad de compra se redondea a 6 decimales.
+    if (typeof lineTotal !== 'string' || typeof quantity !== 'string' || decimal(lineTotal) < 0n) throw new CatalogError('Cantidad y valor inválidos.');
+    if (typeof unit !== 'string') throw new CatalogError('Selecciona un artículo y su unidad.');
+    const baseQuantity = toBase(quantity, unit, item.baseUnit, conversion);
+    if (decimal(quantity) <= 0n) throw new CatalogError('Cantidad y valor inválidos.');
+    return { itemId, quantity, unit, conversion, unitPrice: divide(lineTotal, quantity), baseQuantity, lineTotal: formatted(decimal(lineTotal)) };
   });
   const total = sumLines(lines) + sumLines(expenseLines);
   if (decimal(input.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con la suma de artículos y gastos.');

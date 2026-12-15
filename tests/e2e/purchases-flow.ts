@@ -27,12 +27,16 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByRole('button', { name: '+ Agregar gasto', exact: true })).toHaveCount(0);
   await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Artículo 1').selectOption({ label: 'Leche de prueba (ml)' });
-  // Compras en la unidad del proveedor: 0,002 litros a $7.000/litro entran como 2 ml ($7 por ml).
+  // Queja de cajera (15-12-2026): si escribe la unidad en la cantidad, se le avisa en el momento.
+  await dialog.getByLabel('Cantidad 1 (ml)').fill('900 ML');
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Escribe solo el número' })).toBeVisible();
+  // Compras en la unidad del proveedor con el valor total de la factura: 0,002 litros por $14 entran como 2 ml ($7 por ml).
   await dialog.getByLabel('Compra en 1').selectOption({ label: 'litro' });
   await dialog.getByLabel('Cantidad 1 (litro)').fill('0.002');
-  await dialog.getByLabel('Precio por litro 1 (COP)').fill('7000');
-  await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · el costo del artículo pasa a $ 7 por ml.');
-  await dialog.getByLabel('Importe pagado (debe coincidir con los artículos)').fill('14');
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Escribe solo el número' })).toHaveCount(0);
+  await dialog.getByLabel('Valor pagado 1 (COP)').fill('14');
+  await expect(dialog.getByTestId('purchase-entry-1')).toHaveText('Entran 2 ml al inventario · $ 7.000 por litro · el costo del artículo pasa a $ 7 por ml.');
+  await expect(dialog.getByLabel('Importe pagado (debe coincidir con los artículos)')).toHaveValue('14');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proveedor E2E', exact: true })).toBeVisible();
@@ -50,7 +54,7 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByRole('heading', { name: 'Registrar compra corregida', exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Proveedor')).toHaveValue(/.+/);
   await expect(dialog.getByLabel('Cantidad 1 (litro)')).toHaveValue('0.002');
-  await dialog.getByLabel('Precio por litro 1 (COP)').fill('6000');
+  await dialog.getByLabel('Valor pagado 1 (COP)').fill('12');
   await dialog.getByLabel('Importe pagado (debe coincidir con los artículos)').fill('12');
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
