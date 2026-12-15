@@ -114,7 +114,9 @@ test('Propiedad: los nombres de categoría se reconocen sin importar mayúsculas
     text = ' '.repeat(pad) + text.replace(/ /g, ' '.repeat(pad + 1)) + ' '.repeat(pad);
     assert.equal(expenseCategoryFor(text)?.key, category.key);
   }), propertyOptions());
-  const labels = new Set(EXPENSE_CATEGORIES.map(c => categoryText(c.label)));
+  // Leo 15-12-2026: "Nómina (con seguridad social)" pasó a llamarse "Nómina"; lo ya guardado con el nombre viejo sigue en su fila.
+  assert.equal(expenseCategoryFor('Nómina (con seguridad social)')?.key, 'nomina');
+  const labels = new Set([...EXPENSE_CATEGORIES.map(c => categoryText(c.label)), categoryText('Nómina (con seguridad social)')]);
   fc.assert(fc.property(fc.string({ maxLength: 40 }), text => {
     assert.equal(expenseCategoryFor(text) !== null, labels.has(categoryText(text)));
   }), propertyOptions());

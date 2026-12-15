@@ -7,7 +7,7 @@ export type CostCategory = { key: string; label: string };
 /** 13 gastos operacionales y 3 no operacionales, en el orden de la calculadora. */
 export const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
   { key: 'arriendo', label: 'Arriendo más administración', operational: true },
-  { key: 'nomina', label: 'Nómina (con seguridad social)', operational: true },
+  { key: 'nomina', label: 'Nómina', operational: true },
   { key: 'servicios', label: 'Servicios públicos', operational: true },
   { key: 'contador', label: 'Contador', operational: true },
   { key: 'calidad', label: 'Calidad', operational: true },
@@ -45,7 +45,13 @@ export function categoryText(value: string) {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-const byText = new Map(EXPENSE_CATEGORIES.map(c => [categoryText(c.label), c] as const));
+/** Nombres anteriores de categorías fijas: los gastos ya guardados con ese texto siguen cayendo en su fila. */
+const FORMER_LABELS: readonly (readonly [string, string])[] = [['Nómina (con seguridad social)', 'nomina']];
+
+const byText = new Map<string, ExpenseCategory>([
+  ...EXPENSE_CATEGORIES.map(c => [categoryText(c.label), c] as const),
+  ...FORMER_LABELS.map(([label, key]) => [categoryText(label), EXPENSE_CATEGORIES.find(c => c.key === key)!] as const),
+]);
 
 /** La categoría fija cuyo nombre es ese texto (sin importar mayúsculas ni tildes), o null si es texto libre. */
 export function expenseCategoryFor(value: string): ExpenseCategory | null {

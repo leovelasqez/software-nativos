@@ -78,7 +78,7 @@ test('Proyecciones del mes con datos reales de la sucursal', { timeout: 240_000 
       const supplier = (await call('POST', '/api/suppliers', { ...common(), name: 'Proveedor proyecciones' })).json().id as string;
       const expense = (category: string, lineTotal: string) => call('POST', '/api/purchases', { ...common(), supplierId: supplier, purchasedOn: today,
         paymentMethod: 'transferencia', paidAmount: lineTotal, expenseLines: [{ concept: 'Gasto sintético', category, lineTotal }] });
-      for (const [category, total] of [['Arriendo más administración', '500000'], ['Nómina (con seguridad social)', '300000'], ['Gas', '4000'], ['Varios', '700'], ['Gastos financieros', '1500']] as const)
+      for (const [category, total] of [['Arriendo más administración', '500000'], ['Nómina', '300000'], ['Gas', '4000'], ['Varios', '700'], ['Gastos financieros', '1500']] as const)
         assert.equal((await expense(category, total)).statusCode, 200);
       assert.equal((await call('PUT', '/api/classification/expense-aliases', { text: 'gas', category: 'servicios' })).statusCode, 200);
       const movement = (amount: string, category?: string, reversesMovementId: string | null = null) => send({ kind: 'cash.movement', shiftId, movementId: randomUUID(),
