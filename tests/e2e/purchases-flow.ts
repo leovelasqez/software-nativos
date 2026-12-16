@@ -26,7 +26,10 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog.getByRole('heading', { name: 'Registrar compra', exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '+ Agregar gasto', exact: true })).toHaveCount(0);
   await dialog.getByLabel('Proveedor').selectOption({ label: 'Proveedor E2E' });
-  await dialog.getByLabel('Artículo 1').selectOption({ label: 'Leche de prueba (ml)' });
+  // Cajeras 15-12-2026: el artículo se busca escribiendo parte del nombre, sin tildes ni mayúsculas.
+  await dialog.getByRole('combobox', { name: 'Artículo 1' }).fill('LECHE prue');
+  await dialog.getByRole('option', { name: 'Leche de prueba (ml)' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Artículo 1' })).toHaveValue('Leche de prueba (ml)');
   // Queja de cajera (15-12-2026): si escribe la unidad en la cantidad, se le avisa en el momento.
   await dialog.getByLabel('Cantidad 1 (ml)').fill('900 ML');
   await expect(dialog.getByRole('alert').filter({ hasText: 'Escribe solo el número' })).toBeVisible();

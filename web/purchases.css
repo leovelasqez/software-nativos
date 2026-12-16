@@ -46,7 +46,7 @@
 }
 /* Primer paso de Registrar: elegir Compra o Gasto antes del formulario. */
 .purchase-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.purchase-kind button { display: grid; justify-items: start; align-content: start; gap: 6px; min-height: 140px; padding: 18px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); color: var(--ink); cursor: pointer; }
+.purchase-kind button { display: grid; justify-items: start; align-content: start; gap: 6px; min-height: 140px; padding: 18px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .purchase-kind button:hover, .purchase-kind button:focus-visible { border-color: var(--accent); background: var(--soft); }
 .purchase-kind button .ui-icon { color: var(--accent); }
 .purchase-kind strong { font-size: 18px; }
@@ -58,3 +58,9 @@
 /* Avisos de la línea de compra: cantidad con letras o precio fuera de lugar (queja de cajera, 15-12-2026). */
 .recipe-line .field-error { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--errorbg); color: var(--error); font-weight: 600; }
 .recipe-line input[aria-invalid="true"] { border-color: var(--error); }
+/* Buscador de artículo en Registrar compra. */
+.item-picker { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.item-picker-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 260px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--field-border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); font-weight: 400; }
+.item-picker-list li { padding: 8px 12px; cursor: pointer; }
+.item-picker-list li[aria-selected="true"] { background: var(--soft); }

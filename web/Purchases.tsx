@@ -1,4 +1,5 @@
 import { Icon } from './Icon.tsx';
+import { ItemPicker } from './ItemPicker.tsx';
 import './purchases.css';
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
@@ -245,12 +246,12 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
       const last = item && lastPrices.get(item.id);
       return <section className="recipe-line" key={line.id}>
         <div className="fields">
-          <label>Artículo {n}<select value={line.itemId} required onChange={e => {
-            const next = items.find(i => i.id === e.target.value);
+          <ItemPicker label={`Artículo ${n}`} items={items} value={line.itemId} onChange={itemId => {
+            const next = items.find(i => i.id === itemId);
             const last = next && previous.get(next.id);
             const usable = last && purchaseUnits(next.baseUnit).some(u => u.value === last.unit);
-            set({ itemId: e.target.value, ...(usable ? last : { unit: next?.baseUnit ?? '', packageContent: '' }) });
-          }}><option value="">Selecciona un artículo</option>{items.map(i => <option value={i.id} key={i.id}>{i.name} ({unitLabel(i.baseUnit)})</option>)}</select></label>
+            set({ itemId, ...(usable ? last : { unit: next?.baseUnit ?? '', packageContent: '' }) });
+          }} />
           <label>Compra en {n}<select value={line.unit} disabled={!item} required onChange={e => set({ unit: e.target.value })}>{item ? purchaseUnits(item.baseUnit).map(u => <option value={u.value} key={u.value}>{u.label}</option>) : <option value="">Elige el artículo</option>}</select></label>
           {item && line.unit === PACKAGE_UNIT && <label>Contenido por paquete {n} ({baseUnitName(item.baseUnit)})<input value={line.packageContent} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ packageContent: e.target.value })} /></label>}
           <label>Cantidad {n}{unitName && ` (${unitName})`}<input value={line.quantity} inputMode="decimal" pattern={decimalPattern} required aria-invalid={quantityHasText(line.quantity) || undefined} onChange={e => set({ quantity: e.target.value.replace(',', '.') })} /></label>
