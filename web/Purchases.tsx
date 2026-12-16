@@ -11,7 +11,7 @@ import type { Item } from '../src/catalog.ts';
 import { copFieldValue, formatCopInput, normalizeCop } from './pos-ui.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 import { EXPENSE_CATEGORIES, expenseCategoryFor } from '../src/classification.ts';
-import { PACKAGE_UNIT, baseUnitName, purchaseConversion, purchasePreview, purchaseUnitName, purchaseUnits, quantityHasText } from '../src/purchase-units.ts';
+import { PACKAGE_UNIT, baseUnitName, purchaseConversion, purchasePreview, purchaseUnitName, purchaseUnitWord, purchaseUnits, quantityHasText } from '../src/purchase-units.ts';
 
 type Supplier = { id: string; name: string; document: string | null; contact: string | null };
 type Purchase = {
@@ -42,7 +42,9 @@ const amount = (value: number | string) => new Intl.NumberFormat('es-CO', { maxi
 
 type Range = 'month' | 'previous' | 'all';
 const paymentNames: Record<string, string> = { [CASH_DRAWER]: 'Efectivo de la caja', efectivo: 'Efectivo guardado', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
-const paymentLabel = (method: string) => (paymentNames[method] ?? method).toUpperCase();
+const paymentLabel = (method: string) => paymentNames[method] ?? method;
+/** Nombre sin tildes ni mayúsculas, para avisar de proveedores repetidos. */
+const foldName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 const shortDate = (day: string) => new Date(day + 'T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric' });
 const linesTotal = (rows: { lineTotal: string }[]) => rows.reduce((sum, row) => sum + Number(row.lineTotal), 0);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -105,13 +107,14 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
     {error && <Notice error>{error} <button className="text-button" onClick={() => void refresh()}>Reintentar consulta</button></Notice>}
     {purchases && purchases.length > 0 && <div className="summary-grid purchase-summary" aria-live="polite">
       <section className="stat-card"><span className="eyebrow">{range === 'month' ? 'PAGADO ESTE MES' : range === 'previous' ? 'PAGADO EL MES ANTERIOR' : 'PAGADO EN TOTAL'}{supplierFilter || needle ? ' · CON FILTRO' : ''}</span><strong>{money(String(totals.paid), 0)}</strong>
-        <p>{plural(valid.length, 'compra', 'compras')}{voidedCount > 0 && ` · ${plural(voidedCount, 'anulada', 'anuladas')} (no suman)`}{byPayment.length > 0 && <><br />{byPayment.map(([method, value]) => `${paymentNames[method] ?? method} ${money(String(value), 0)}`).join(' · ')}</>}</p></section>
+        <p>{plural(valid.length, 'compra', 'compras')}{voidedCount > 0 && ` · ${plural(voidedCount, 'anulada', 'anuladas')} (no suman)`}</p>
+        {byPayment.length > 0 && <dl className="purchase-by-payment">{byPayment.map(([method, value]) => <div key={method}><dt>{paymentLabel(method)}</dt><dd>{money(String(value), 0)}</dd></div>)}</dl>}</section>
       <section className="stat-card"><span className="eyebrow">MERCANCÍA AL INVENTARIO</span><strong>{money(String(totals.items), 0)}</strong><p>Artículos que entraron a la bodega.</p></section>
       <section className="stat-card"><span className="eyebrow">GASTOS</span><strong>{money(String(totals.expenses), 0)}</strong><p>No suman inventario; salen por categoría en Informes.</p></section>
     </div>}
-    <section className="panel purchase-list" ref={listRef}><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{filtered && purchases?.length ? `${visible.length} de ${plural(purchases.length, 'compra', 'compras')}` : plural(purchases?.length ?? 0, 'compra', 'compras')}</span></header>
+    <section className="panel purchase-list" ref={listRef}><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{filtered && purchases?.length && visible.length !== purchases.length ? `${visible.length} de ${plural(purchases.length, 'compra', 'compras')}` : plural(purchases?.length ?? 0, 'compra', 'compras')}</span></header>
       {purchases && purchases.length > 0 && <div className="purchase-filters">
-        <div className="report-ranges" role="group" aria-label="Periodo">{ranges.map(r => <button key={r.id} type="button" className="report-range" aria-pressed={range === r.id} onClick={() => setRange(r.id)}>{r.label}</button>)}</div>
+        <div className="purchase-range"><span id="purchase-range-label">Periodo</span><div className="report-ranges" role="group" aria-labelledby="purchase-range-label">{ranges.map(r => <button key={r.id} type="button" className="report-range" aria-pressed={range === r.id} onClick={() => setRange(r.id)}>{r.label}</button>)}</div></div>
         <label>Proveedor<select value={supplierFilter} onChange={e => setSupplierFilter(e.target.value)}><option value="">Todos los proveedores</option>{(suppliers ?? []).map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
         <label>Buscar<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Artículo, gasto, categoría o factura" /></label>
       </div>}
@@ -123,26 +126,32 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       {visible.map(p => {
         const expenses = p.expenseLines ?? [];
         const warehouse = p.warehouseId ? warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega' : null;
-        return <article className={`catalog-row operation-value-row purchase-row${p.voided ? ' purchase-voided' : ''}`} key={p.id}><div><span className="eyebrow">{paymentLabel(p.paymentMethod)}{p.voided && ' · ANULADA'}</span><h2>{p.supplierName}</h2>
-          <p>{shortDate(p.purchasedOn)} · {warehouse ? `Entró a ${warehouse}` : 'Solo gastos, sin inventario'}{p.invoiceNumber && ` · Factura ${p.invoiceNumber}`}</p>
+        const detail = [p.lines.length > 0 && plural(p.lines.length, 'artículo', 'artículos'), expenses.length > 0 && plural(expenses.length, 'gasto', 'gastos')].filter(Boolean).join(' · ');
+        // Una tarjeta por compra: proveedor y valor en la misma línea; el detalle es una lista que no se aprieta en el celular.
+        return <article className={`purchase-row${p.voided ? ' purchase-voided' : ''}`} key={p.id}>
+          <div className="purchase-row-head"><h2>{p.supplierName}</h2><strong className="operation-value">{p.voided ? <s>{money(p.paidAmount, 0)}</s> : money(p.paidAmount, 0)}</strong></div>
+          <p className="purchase-meta">{p.voided && <span className="badge danger">Anulada</span>}<span>{shortDate(p.purchasedOn)}</span><span>{paymentLabel(p.paymentMethod)}</span><span>{warehouse ? `Entró a ${warehouse}` : 'Solo gastos, sin inventario'}</span>{p.invoiceNumber && <span>Factura {p.invoiceNumber}</span>}</p>
+          {p.voided && <p className="purchase-void-note">Anulada el {date(p.voided.voidedAt)} por {p.voided.actorName}: {p.voided.reason}</p>}
           <details>
-            <summary>Ver {[p.lines.length > 0 && plural(p.lines.length, 'artículo', 'artículos'), expenses.length > 0 && plural(expenses.length, 'gasto', 'gastos')].filter(Boolean).join(' · ')}</summary>
-            <div className="table-wrap"><table className="purchase-detail"><thead><tr><th>Detalle</th><th>Cantidad</th><th className="numeric">Valor</th></tr></thead><tbody>
+            <summary>Ver {detail}</summary>
+            <ul className="purchase-lines">
               {p.lines.map(l => {
                 const item = items.find(i => i.id === l.itemId);
-                const bought = item ? purchaseUnitName(l.unit, item.baseUnit) : l.unit;
-                return <tr key={l.itemId}><td>{item?.name ?? 'Artículo'}</td><td>{amount(l.quantity)} {bought}{l.conversion && ` de ${amount(l.conversion.factor)} ${item ? baseUnitName(item.baseUnit) : ''}`} · entrada {amount(l.baseQuantity)} {item ? baseUnitName(item.baseUnit) : 'base'}<small> · {money(l.unitPrice, 2)} por {bought}</small></td><td className="numeric">{money(l.lineTotal, 2)}</td></tr>;
+                const quantity = Number(l.quantity);
+                if (!item) return <li key={l.itemId}><div><strong>Artículo</strong><small>{amount(l.quantity)} {l.unit}</small></div><span>{money(l.lineTotal, 0)}</span></li>;
+                const base = baseUnitName(item.baseUnit);
+                const bought = `${amount(l.quantity)} ${purchaseUnitWord(l.unit, item.baseUnit, quantity)}${l.conversion ? ` de ${amount(l.conversion.factor)} ${base}` : ''}`;
+                const same = l.unit === item.baseUnit;
+                return <li key={l.itemId}><div><strong>{item.name}</strong><small>{bought}{!same && ` · entran ${amount(l.baseQuantity)} ${base}`} · {money(l.unitPrice, 2)} por {same ? base : purchaseUnitWord(l.unit, item.baseUnit, 1)}</small></div><span>{money(l.lineTotal, 0)}</span></li>;
               })}
-              {expenses.map((expense, index) => <tr key={index}><td>{expense.concept}</td><td><span className="badge">Gasto · {expense.category}</span></td><td className="numeric">{money(expense.lineTotal, 2)}</td></tr>)}
-            </tbody></table></div>
+              {expenses.map((expense, index) => <li key={`gasto-${index}`}><div><strong>{expense.concept}</strong><small><span className="badge">Gasto · {expense.category}</span></small></div><span>{money(expense.lineTotal, 0)}</span></li>)}
+            </ul>
             {p.notes && <p>Nota: {p.notes}</p>}
             {p.createdAt && <p className="muted">Registrada el {date(p.createdAt)}</p>}
             {/* UX-1312-08: anular es una corrección poco frecuente; vive en el detalle de la compra y no compite con el total. */}
             {canVoid && !p.voided && <div className="row-actions purchase-detail-actions"><button className="text-button quiet-action" onClick={() => setVoiding(p)}><Icon name="warning"/>Anular compra</button></div>}
           </details>
-          {p.voided && <p className="muted">Anulada el {date(p.voided.voidedAt)} por {p.voided.actorName}: {p.voided.reason}</p>}
           {canWrite && p.voided && <div className="row-actions"><button className="secondary" onClick={() => { setCopyFrom(p); setDialog('purchase'); }}>Registrar corregida</button></div>}
-        </div><strong className="operation-value">{p.voided ? <s>{money(p.paidAmount, 2)}</s> : money(p.paidAmount, 2)}</strong>
         </article>;
       })}
     </section>
@@ -150,7 +159,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       <ul className="purchase-supplier-list">{supplierStats.map(s => <li key={s.id}><div><strong>{s.name}</strong><small>{[s.document && `NIT ${s.document}`, s.contact].filter(Boolean).join(' · ') || 'Sin documento ni contacto'}</small></div>
         <div className="purchase-supplier-stats"><span>{s.count ? `${plural(s.count, 'compra', 'compras')} · ${money(String(s.total), 0)}` : 'Sin compras'}</span>{s.last && <small>Última: {shortDate(s.last)}</small>}</div>
         {s.count > 0 ? <button className="text-button" aria-label={`Ver compras de ${s.name}`} onClick={() => showSupplier(s.id)}>Ver compras</button> : <span />}</li>)}</ul></details>}
-    {dialog === 'supplier' && <SupplierForm branchId={branchId} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm key={copyFrom?.id ?? 'new'} branchId={branchId} canPayFromCash={canPayFromCash} suppliers={suppliers} items={items} purchases={purchases ?? []} warehouses={warehouses} copyFrom={copyFrom} close={() => setDialog(null)} supplierCreated={refresh} saved={async () => { setDialog(null); setCopyFrom(null); await refresh(); }} />}
+    {dialog === 'supplier' && <SupplierForm branchId={branchId} suppliers={suppliers ?? []} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm key={copyFrom?.id ?? 'new'} branchId={branchId} canPayFromCash={canPayFromCash} suppliers={suppliers} items={items} purchases={purchases ?? []} warehouses={warehouses} copyFrom={copyFrom} close={() => setDialog(null)} supplierCreated={refresh} saved={async () => { setDialog(null); setCopyFrom(null); await refresh(); }} />}
     {voiding && <VoidPurchaseForm branchId={branchId} purchase={voiding} items={items} close={() => setVoiding(null)} saved={async result => { const voided = voiding; setVoiding(null); await refresh(); setOfferCopy({ purchase: voided, cashReturned: voided.cashMovementId ? Boolean(result.cashReturned) : null }); }} />}
     {offerCopy && <Dialog className="operation-dialog" title="Compra anulada" onClose={() => setOfferCopy(null)}><p>La compra de {offerCopy.purchase.supplierName} quedó anulada y sus existencias se descontaron.</p>
       {offerCopy.cashReturned === true && <p>Los {money(offerCopy.purchase.paidAmount, 2)} volvieron al efectivo esperado del turno de caja.</p>}
@@ -158,10 +167,13 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       <p>Si quieres, regístrala de nuevo con los datos correctos; el formulario se abre con los datos de la compra anulada.</p>
       <div className="row-actions"><button className="secondary" onClick={() => setOfferCopy(null)}>Listo</button>{<button className="primary" onClick={() => { setCopyFrom(offerCopy.purchase); setOfferCopy(null); setDialog('purchase'); }}>Registrar corregida</button>}</div></Dialog>}</>;
 }
-function SupplierForm({ branchId, close, saved }: { branchId: string; close: () => void; saved: (supplier: Supplier) => Promise<void> }) {
-  const send = useBranchOperation(branchId);
+function SupplierForm({ branchId, suppliers, close, saved }: { branchId: string; suppliers: Supplier[]; close: () => void; saved: (supplier: Supplier) => Promise<void> }) {
+  const send = useBranchOperation(branchId); const [name, setName] = useState('');
+  // Proveedores repetidos parten sus compras en dos listas: se avisa, sin impedirlo (puede haber dos con el mismo nombre).
+  const twin = name.trim().length >= 2 ? suppliers.find(s => foldName(s.name) === foldName(name)) : undefined;
   return <Dialog className="operation-dialog" title="Nuevo proveedor" onClose={close}><SaveForm label="Guardar proveedor" onSave={async d => { await saved(await send('/suppliers', { name: formText(d, 'name'), document: formText(d, 'document'), contact: formText(d, 'contact'), reason: formText(d, 'reason') }) as Supplier); }}>
-    <label>Nombre<input name="name" minLength={2} maxLength={100} required /></label><label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason auto="Alta de proveedor" />
+    <label>Nombre<input name="name" minLength={2} maxLength={100} required value={name} onChange={e => setName(e.target.value)} /></label>
+    {twin && <Notice>Ya existe el proveedor «{twin.name}»{twin.document ? ` (NIT ${twin.document})` : ''}. Si es el mismo, cierra esta ventana y elígelo de la lista.</Notice>}<label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason auto="Alta de proveedor" />
   </SaveForm></Dialog>;
 }
 /** Precio por unidad base de la última compra no anulada de cada artículo, para avisar de valores fuera de lugar. */
@@ -246,18 +258,18 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
       const last = item && lastPrices.get(item.id);
       return <section className="recipe-line" key={line.id}>
         <div className="fields">
-          <ItemPicker label={`Artículo ${n}`} items={items} value={line.itemId} onChange={itemId => {
+          <ItemPicker label={<>Artículo<span className="visually-hidden"> {n}</span></>} name={`Artículo ${n}`} items={items} value={line.itemId} onChange={itemId => {
             const next = items.find(i => i.id === itemId);
             const last = next && previous.get(next.id);
             const usable = last && purchaseUnits(next.baseUnit).some(u => u.value === last.unit);
             set({ itemId, ...(usable ? last : { unit: next?.baseUnit ?? '', packageContent: '' }) });
           }} />
-          <label>Compra en {n}<select value={line.unit} disabled={!item} required onChange={e => set({ unit: e.target.value })}>{item ? purchaseUnits(item.baseUnit).map(u => <option value={u.value} key={u.value}>{u.label}</option>) : <option value="">Elige el artículo</option>}</select></label>
-          {item && line.unit === PACKAGE_UNIT && <label>Contenido por paquete {n} ({baseUnitName(item.baseUnit)})<input value={line.packageContent} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ packageContent: e.target.value })} /></label>}
-          <label>Cantidad {n}{unitName && ` (${unitName})`}<input value={line.quantity} inputMode="decimal" pattern={decimalPattern} required aria-invalid={quantityHasText(line.quantity) || undefined} onChange={e => set({ quantity: e.target.value.replace(',', '.') })} /></label>
-          <label>Valor pagado {n} (COP)<input value={line.lineTotal} inputMode="decimal" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)(,[0-9]{1,2})?" required placeholder="Lo que dice la factura" title="Valor total en pesos: escribe 14000 y se mostrará 14.000." autoComplete="off" onChange={e => set({ lineTotal: formatCopInput(e.target.value) })} /></label>
+          <label><span>Unidad de compra<span className="visually-hidden"> {n}</span></span><select value={line.unit} disabled={!item} required onChange={e => set({ unit: e.target.value })}>{item ? purchaseUnits(item.baseUnit).map(u => <option value={u.value} key={u.value}>{u.label}</option>) : <option value="">Elige el artículo</option>}</select></label>
+          {item && line.unit === PACKAGE_UNIT && <label><span>Contenido por paquete<span className="visually-hidden"> {n}</span> ({baseUnitName(item.baseUnit)})</span><input value={line.packageContent} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ packageContent: e.target.value })} /></label>}
+          <label><span>Cantidad<span className="visually-hidden"> {n}</span>{unitName && ` (${unitName})`}</span><input value={line.quantity} inputMode="decimal" pattern={decimalPattern} required aria-invalid={quantityHasText(line.quantity) || undefined} onChange={e => set({ quantity: e.target.value.replace(',', '.') })} /></label>
+          <label><span>Valor pagado<span className="visually-hidden"> {n}</span> (COP)</span><input value={line.lineTotal} inputMode="decimal" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)(,[0-9]{1,2})?" required placeholder="Lo que dice la factura" title="Valor total en pesos: escribe 14000 y se mostrará 14.000." autoComplete="off" onChange={e => set({ lineTotal: formatCopInput(e.target.value) })} /></label>
         </div>
-        {quantityHasText(line.quantity) && <p className="field-error" role="alert">Escribe solo el número. La unidad (libra, kg, litro, paquete…) se elige en «Compra en {n}».</p>}
+        {quantityHasText(line.quantity) && <p className="field-error" role="alert">Escribe solo el número. La unidad (libra, kg, litro, paquete…) se elige en «Unidad de compra».</p>}
         {preview && last && (preview.basePrice > last * 3 || preview.basePrice < last / 3) && <p className="field-error" role="alert">Revisa este artículo: sale a {money(String(preview.basePrice), 2)} por {baseUnitName(item!.baseUnit)} y la compra anterior fue a {money(String(last), 2)}. ¿La cantidad y la unidad están bien?</p>}
         <div className="row-actions purchase-line-footer"><span className="muted">Subtotal: {money(String(lineSubtotal(line)), 2)}</span>{lineCount > 1 && <button type="button" className="secondary" onClick={() => setLines(lines.filter(l => l.id !== line.id))}>Quitar</button>}</div>
         {item && <p className="muted" data-testid={`purchase-entry-${n}`}>{preview
@@ -270,9 +282,9 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
       const set = (next: Partial<ExpenseDraft>) => setExpenses(expenses.map(e => e.id === expense.id ? { ...e, ...next } : e));
       return <section className="recipe-line" key={expense.id}>
         <div className="fields">
-          <label>Gasto {n}: concepto<input value={expense.concept} minLength={2} maxLength={120} required placeholder="Ej.: pipeta de gas" onChange={e => set({ concept: e.target.value })} /></label>
-          <label>Categoría {n}<select value={expense.category} required onChange={e => set({ category: e.target.value })}><option value="">Elige la categoría</option><optgroup label="Gastos operacionales">{EXPENSE_CATEGORIES.filter(c => c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup><optgroup label="Gastos no operacionales">{EXPENSE_CATEGORIES.filter(c => !c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup></select></label>
-          <label>Valor {n} (COP)<input value={expense.lineTotal} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ lineTotal: e.target.value })} /></label>
+          <label><span>Concepto<span className="visually-hidden"> del gasto {n}</span></span><input value={expense.concept} minLength={2} maxLength={120} required placeholder="Ej.: pipeta de gas" onChange={e => set({ concept: e.target.value })} /></label>
+          <label><span>Categoría<span className="visually-hidden"> {n}</span></span><select value={expense.category} required onChange={e => set({ category: e.target.value })}><option value="">Elige la categoría</option><optgroup label="Gastos operacionales">{EXPENSE_CATEGORIES.filter(c => c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup><optgroup label="Gastos no operacionales">{EXPENSE_CATEGORIES.filter(c => !c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup></select></label>
+          <label><span>Valor<span className="visually-hidden"> {n}</span> (COP)</span><input value={expense.lineTotal} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ lineTotal: e.target.value })} /></label>
         </div>
         <div className="row-actions">{lineCount > 1 && <button type="button" className="secondary" onClick={() => setExpenses(expenses.filter(e => e.id !== expense.id))}>Quitar</button>}</div>
       </section>;
@@ -280,5 +292,5 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
     <div className="row-actions">{withItems && <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button>}{withExpenses && <button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button>}</div>
     <dl className="purchase-total">{kind === 'mixta' && lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{kind === 'mixta' && expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
     <DecimalField key={`paid-${total}`} money label={paidLabel} name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />
-  </SaveForm>{addingSupplier && <SupplierForm branchId={branchId} close={() => setAddingSupplier(false)} saved={async supplier => { await supplierCreated(); setSupplierId(supplier.id); setAddingSupplier(false); }} />}</Dialog>;
+  </SaveForm>{addingSupplier && <SupplierForm branchId={branchId} suppliers={suppliers} close={() => setAddingSupplier(false)} saved={async supplier => { await supplierCreated(); setSupplierId(supplier.id); setAddingSupplier(false); }} />}</Dialog>;
 }
