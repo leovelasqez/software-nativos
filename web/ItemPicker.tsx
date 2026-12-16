@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Item } from '../src/catalog.ts';
 import { unitLabel } from './format.ts';
 
@@ -19,7 +20,7 @@ export function matchItems(items: Item[], query: string, limit = 30): Item[] {
  * Buscador de artículo: se escribe parte del nombre y se elige de la lista (queja de cajeras, 15-12-2026:
  * con el desplegable había que recorrer cientos de insumos). Flechas + Enter también eligen.
  */
-export function ItemPicker({ label, items, value, onChange }: { label: string; items: Item[]; value: string; onChange: (itemId: string) => void }) {
+export function ItemPicker({ label, name, items, value, onChange }: { label: ReactNode; name?: string; items: Item[]; value: string; onChange: (itemId: string) => void }) {
   const selected = items.find(i => i.id === value);
   const [query, setQuery] = useState<string | null>(null); const [active, setActive] = useState(0);
   const listId = useId();
@@ -40,7 +41,7 @@ export function ItemPicker({ label, items, value, onChange }: { label: string; i
         else if (e.key === 'Enter' && options[active]) { e.preventDefault(); choose(options[active]!); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setQuery(null); }
       }} />
-    {open && <ul className="item-picker-list" role="listbox" id={listId} aria-label={label}>
+    {open && <ul className="item-picker-list" role="listbox" id={listId} aria-label={name ?? (typeof label === 'string' ? label : undefined)}>
       {options.length ? options.map((item, index) => <li key={item.id} id={`${listId}-${index}`} role="option" aria-selected={index === active}
         onMouseDown={e => { e.preventDefault(); choose(item); }} onMouseEnter={() => setActive(index)}>{itemText(item)}</li>)
         : <li className="muted" role="presentation">Ningún artículo con «{query}»</li>}

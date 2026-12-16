@@ -1,14 +1,10 @@
 /* Compras y proveedores: resumen, filtros, detalle y formulario. */
 .purchase-summary { margin-top: 0; }
 .purchase-summary .stat-card > strong { font-size: 28px; }
-.purchase-filters { display: grid; grid-template-columns: auto minmax(160px, 220px) minmax(200px, 1fr); align-items: end; gap: 12px 16px; padding: 4px 24px 18px; border-bottom: 1px solid var(--line); }
-.purchase-filters .report-ranges { display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
+.purchase-filters { display: grid; align-items: end; gap: 12px 16px; padding: 4px 24px 18px; border-bottom: 1px solid var(--line); }
 .purchase-empty { display: grid; gap: 10px; justify-items: center; }
 .purchase-empty p { max-width: 520px; }
-.purchase-row .purchase-detail { margin-top: 10px; font-size: 12px; }
-.purchase-detail th, .purchase-detail td { padding: 8px 12px 8px 0; }
-.purchase-detail td small { display: inline; }
-.purchase-detail .numeric, .purchase-suppliers .numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.purchase-suppliers .numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .purchase-row details > p { margin: 8px 0 0; }
 .purchase-suppliers { margin-top: 24px; }
 .purchase-suppliers > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px; list-style: none; color: var(--ink); }
@@ -25,7 +21,6 @@
 .purchase-total dt { font-size: 11px; color: var(--muted); }
 .purchase-total dd { margin: 0; font-variant-numeric: tabular-nums; }
 .purchase-total div:last-child dd { font-size: 20px; font-weight: 600; }
-@media (max-width: 800px) { .purchase-filters { grid-template-columns: 1fr 1fr; } .purchase-filters .report-ranges { grid-column: 1 / -1; } }
 @media (max-width: 600px) {
   .purchase-filters { grid-template-columns: 1fr; padding: 4px 16px 16px; }
   .purchase-suppliers > summary { padding: 18px 16px; }
@@ -64,3 +59,41 @@
   background: var(--surface); border: 1px solid var(--field-border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); font-weight: 400; }
 .item-picker-list li { padding: 8px 12px; cursor: pointer; }
 .item-picker-list li[aria-selected="true"] { background: var(--soft); }
+/* 16-12-2026 (Leo: corregir UI/UX de Compras): tarjeta de compra con proveedor y valor en una línea,
+   medio de pago como dato y no como título, detalle en lista que no parte palabras en el celular. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.purchase-by-payment { display: grid; gap: 3px; margin: 10px 0 0; font-size: 11px; }
+.purchase-by-payment div { display: flex; justify-content: space-between; gap: 12px; }
+.purchase-by-payment dt { color: var(--muted); }
+.purchase-by-payment dd { margin: 0; font-variant-numeric: tabular-nums; }
+.purchase-filters { grid-template-columns: auto minmax(160px, 240px) minmax(200px, 1fr); }
+.purchase-range { display: grid; gap: 8px; }
+.purchase-range > span { font-size: 12px; font-weight: 600; }
+.purchase-range .report-ranges { display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px; align-items: center; }
+.purchase-row { padding: 20px 24px; border-top: 1px solid var(--line); }
+.purchase-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.purchase-row-head h2 { font-size: 17px; font-weight: 550; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.purchase-row-head .operation-value { font-size: 20px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.purchase-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.purchase-meta > span:not(.badge):not(:last-child)::after { content: '·'; margin: 0 7px; }
+.purchase-meta .badge { margin-right: 8px; }
+.purchase-void-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.purchase-voided .purchase-row-head h2, .purchase-voided .operation-value { color: var(--muted); }
+.purchase-row details { margin-top: 10px; }
+.purchase-row summary { width: fit-content; }
+.purchase-lines { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.purchase-lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.purchase-lines li > div { display: grid; gap: 3px; min-width: 0; }
+.purchase-lines strong { font-size: 14px; font-weight: 550; }
+.purchase-lines small { font-size: 12px; color: var(--muted); }
+.purchase-lines li > span { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.purchase-row > .row-actions { margin-top: 12px; }
+@media (max-width: 800px) { .purchase-filters { grid-template-columns: 1fr 1fr; } .purchase-filters .purchase-range { grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+  .purchase-filters { grid-template-columns: 1fr; }
+  .purchase-row { padding: 16px; }
+  .purchase-row-head .operation-value { font-size: 18px; }
+  /* En el celular el valor va debajo del título del resumen, para que el desglose por medio de pago respire. */
+  .purchase-summary .stat-card { display: block; }
+  .purchase-summary .stat-card > strong { margin: 8px 0 4px; font-size: 24px; }
+}

@@ -17,6 +17,16 @@ export function purchaseUnits(base: BaseUnit): PurchaseUnitOption[] {
 export const purchaseUnitName = (unit: string, base: BaseUnit) =>
   purchaseUnits(base).find(option => option.value === unit)?.label ?? unit;
 
+/** Nombre corto de la unidad de compra para leer una compra ya registrada: "6 litros", "1 libra", "2 paquetes". */
+export function purchaseUnitWord(unit: string, base: BaseUnit, quantity: number) {
+  const many = quantity !== 1;
+  if (unit === base) return baseNames[base];
+  if (unit === 'lb') return many ? 'libras' : 'libra';
+  if (unit === 'l') return many ? 'litros' : 'litro';
+  if (unit === PACKAGE_UNIT) return many ? 'paquetes' : 'paquete';
+  return unit;
+}
+
 /** Conversión que viaja al servidor: solo el paquete la necesita; libra, kg y litro ya son conocidas. */
 export function purchaseConversion(unit: string, base: BaseUnit, packageContent: string): Conversion | null {
   if (unit !== PACKAGE_UNIT) return null;

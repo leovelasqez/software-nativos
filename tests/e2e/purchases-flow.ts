@@ -34,7 +34,7 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Cantidad 1 (ml)').fill('900 ML');
   await expect(dialog.getByRole('alert').filter({ hasText: 'Escribe solo el número' })).toBeVisible();
   // Compras en la unidad del proveedor con el valor total de la factura: 0,002 litros por $14 entran como 2 ml ($7 por ml).
-  await dialog.getByLabel('Compra en 1').selectOption({ label: 'litro' });
+  await dialog.getByLabel('Unidad de compra 1').selectOption({ label: 'litro' });
   await dialog.getByLabel('Cantidad 1 (litro)').fill('0.002');
   await expect(dialog.getByRole('alert').filter({ hasText: 'Escribe solo el número' })).toHaveCount(0);
   await dialog.getByLabel('Valor pagado 1 (COP)').fill('14');
@@ -44,7 +44,7 @@ export async function exercisePurchases(page: Page) {
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proveedor E2E', exact: true })).toBeVisible();
   await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('14');
-  await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litro · entrada 2 ml');
+  await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) })).toContainText('0,002 litros · entran 2 ml');
   // Compra mal registrada: se anula con motivo (queda en el historial) y se registra corregida desde sus datos.
   const purchases = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Proveedor E2E', exact: true }) });
   await purchases.locator('summary').first().click(); // UX-1312-08: Anular compra está en el detalle de la compra.
@@ -62,8 +62,8 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByRole('button', { name: 'Registrar compra', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(purchases).toHaveCount(2);
-  await expect(purchases.filter({ hasText: 'ANULADA' })).toContainText('Precio unitario mal digitado');
-  await expect(purchases.filter({ hasNotText: 'ANULADA' })).toContainText('12');
+  await expect(purchases.filter({ hasText: 'Anulada el' })).toContainText('Precio unitario mal digitado');
+  await expect(purchases.filter({ hasNotText: 'Anulada el' })).toContainText('12');
   // Leo 13-12-2026: un gasto que no es inventario se elige como Gasto y se registra con su medio de pago.
   await register.click();
   await dialog.getByRole('button', { name: 'Gasto', exact: true }).click();
@@ -81,14 +81,14 @@ export async function exercisePurchases(page: Page) {
   await dialog.getByLabel('Proveedor (a quién se pagó)').selectOption({ label: 'Proveedor E2E' });
   await dialog.getByLabel('Medio de pago').selectOption({ label: 'Transferencia' });
   await expect(dialog.getByLabel('Bodega de entrada')).toHaveCount(0);
-  await dialog.getByLabel('Gasto 1: concepto').fill('Pipeta de gas');
+  await dialog.getByLabel('Concepto del gasto 1').fill('Pipeta de gas');
   await dialog.getByLabel('Categoría 1').selectOption({ label: 'Servicios públicos' });
   await dialog.getByLabel('Valor 1 (COP)').fill('45000');
   await dialog.getByLabel('Importe pagado (debe coincidir con los gastos)').fill('45000');
   await expect(dialog.getByText('Total', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Registrar gasto', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(purchases.filter({ hasText: 'Solo gastos, sin inventario' })).toContainText('TRANSFERENCIA');
+  await expect(purchases.filter({ hasText: 'Solo gastos, sin inventario' })).toContainText('Transferencia');
   // Resumen del mes: la compra anulada no suma; los gastos van aparte de la mercancía.
   await expect(page.locator('.purchase-summary')).toContainText('2 compras · 1 anulada (no suman)');
   // Filtros: el buscador encuentra el gasto por su concepto y el listado de proveedores lleva a sus compras.
