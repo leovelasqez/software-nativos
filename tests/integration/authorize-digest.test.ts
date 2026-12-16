@@ -31,6 +31,15 @@ test('UAT-1112-01 — authorize omite catálogo, clientes y puntos cuando la Caj
     assert.ok(same.signed?.document); assert.notEqual(same.signed.document, first.signed.document, 'la concesión se renueva siempre');
     assert.ok('openShift' in same);
 
+    // UAT-1612-01: turnos compartidos, cierres y salidas por compras tampoco se reenvían si no cambiaron.
+    assert.match(first.shiftsDigest, /^[0-9a-f]{64}$/); assert.ok(Array.isArray(first.sharedShifts)); assert.ok(Array.isArray(first.closedShiftIds)); assert.equal(first.shiftsUnchanged, undefined);
+    const sameShifts = await authorize({ knownDigest: first.digest, knownShiftsDigest: first.shiftsDigest });
+    assert.equal(sameShifts.shiftsUnchanged, true); assert.equal(sameShifts.shiftsDigest, first.shiftsDigest);
+    assert.equal(sameShifts.sharedShifts, undefined); assert.equal(sameShifts.closedShiftIds, undefined); assert.equal(sameShifts.purchaseCashMovements, undefined);
+    assert.ok('openShift' in sameShifts);
+    const staleShifts = await authorize({ knownShiftsDigest: '0'.repeat(64) });
+    assert.equal(staleShifts.shiftsUnchanged, undefined); assert.deepEqual(staleShifts.closedShiftIds, first.closedShiftIds);
+
     const stale = await authorize({ knownDigest: '0'.repeat(64) });
     assert.equal(stale.unchanged, undefined); assert.equal(stale.digest, first.digest); assert.deepEqual(stale.snapshot, first.snapshot);
 

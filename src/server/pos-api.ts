@@ -99,7 +99,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     return { deviceId: device.id, branchId: device.branch_id, installationId: b.installationId, token, publicKey: (await key(c)).public_key };
   }));
   app.post('/api/pos/authorize', { schema: routeSchema('/api/pos/authorize', 'post') }, req => tx(async c => {
-    const b = req.body as { deviceId: string; previous: Signed | null; sellerSupport?: boolean; knownDigest?: string }; const device = await terminal(c, req, b.deviceId); const keys = await key(c);
+    const b = req.body as { deviceId: string; previous: Signed | null; sellerSupport?: boolean; knownDigest?: string; knownShiftsDigest?: string }; const device = await terminal(c, req, b.deviceId); const keys = await key(c);
     let actor: Actor;
     if (req.cookies.nativos_session) actor = await authenticate(c, req);
     else {
@@ -118,7 +118,11 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     const catalog = await snapshot(c, device, b.sellerSupport === true), customers = (await c.query('SELECT data FROM customers ORDER BY id')).rows.map(r=>r.data), loyalty = await loyaltyCache(c);
     // The Caja polls this route every 15 s; when its cached catalog, customers and loyalty already match (asOfMs aside), skip resending them.
     const digest = payloadHash(JSON.stringify({ snapshotId: catalog.id, customers, loyalty: { rule: loyalty.rule, members: loyalty.members } }));
-    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id), purchaseCashMovements:await purchaseCashMovements(c,device.device_id) };
+    // Turnos compartidos, cierres y salidas por compras crecen con cada día de uso (cientos de KB). Con datos móviles,
+    // reenviarlos cada 15 s sin cambios consumía GB al día: la Caja manda el digest de lo que ya tiene y el servidor los omite.
+    const shifts = { sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id), purchaseCashMovements:await purchaseCashMovements(c,device.device_id) };
+    const shiftsDigest = payloadHash(JSON.stringify(shifts));
+    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, shiftsDigest, ...(b.knownShiftsDigest === shiftsDigest ? { shiftsUnchanged: true as const } : shifts) };
     return b.knownDigest === digest ? { ...state, unchanged: true } : { ...state, snapshot: catalog, customers, loyalty };
   }));
   app.post('/api/pos/shift/resume', {schema:routeSchema('/api/pos/shift/resume','post')}, req=>tx(async c=>{
