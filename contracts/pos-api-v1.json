@@ -594,6 +594,13 @@
                     },
                     "unchanged": {
                       "const": true
+                    },
+                    "shiftsDigest": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "shiftsUnchanged": {
+                      "const": true
                     }
                   },
                   "required": [
@@ -659,6 +666,10 @@
                     "type": "boolean"
                   },
                   "knownDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "knownShiftsDigest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
                   }
