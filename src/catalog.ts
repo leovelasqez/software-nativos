@@ -24,8 +24,18 @@ export function multiply(a: string, b: string, round = false): string {
   if (result.split('.')[0]!.length > 24) throw new CatalogError('Cantidad fuera del rango permitido.');
   return result;
 }
+/** a / b redondeado a seis decimales (mitad hacia arriba); ambos positivos. */
+export function divide(a: string, b: string): string {
+  const divisor = decimal(b);
+  if (divisor <= 0n) throw new CatalogError('Cantidad inválida.');
+  return formatted((decimal(a) * SCALE + divisor / 2n) / divisor);
+}
+/** Unidades de peso y volumen con conversión fija a la unidad base (la libra colombiana es de 500 g). */
+const fixedFactor = (unit: string, baseUnit: BaseUnit) => unit === baseUnit ? '1'
+  : baseUnit === 'g' ? (unit === 'kg' ? '1000' : unit === 'lb' ? '500' : null)
+  : baseUnit === 'ml' && unit === 'l' ? '1000' : null;
 export function toBase(quantity: string, unit: string, baseUnit: BaseUnit, conversion: Conversion | null): string {
-  const known = unit === baseUnit ? '1' : unit === 'kg' && baseUnit === 'g' || unit === 'l' && baseUnit === 'ml' ? '1000' : null;
+  const known = fixedFactor(unit, baseUnit);
   if (known && conversion && decimal(conversion.factor) !== decimal(known)) throw new CatalogError('El factor contradice la conversión de unidad base.');
   const factor = known ?? conversion?.factor;
   if (!factor || decimal(factor) <= 0n || (!known && (conversion?.source.trim().length ?? 0) < 2)) throw new CatalogError('Falta una conversión documentada a la unidad base.');

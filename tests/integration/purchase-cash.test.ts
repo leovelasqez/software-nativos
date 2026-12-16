@@ -57,6 +57,20 @@ test('Compra pagada con efectivo de la caja: un solo registro que mueve inventar
     assert.equal((await db.pool.query("SELECT sum(quantity)::text AS q FROM inventory_movements WHERE purchase_id=$1", [bought.json().id])).rows[0].q, '2000.000000');
     assert.equal((await call('GET', '/api/purchases/cash-shifts?branchId=centro', undefined, { cookie })).json().items[0].expectedCash, '76000.000000');
 
+    // Queja de cajera (15-12-2026): la pantalla envía el valor total pagado por línea, como en la factura.
+    // 7 libras por $14.000 entran 3500 g y el costo queda en $4/g; 900 ml por $19.200 no da un precio exacto y se guarda el total exacto.
+    await db.pool.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES('video-item','Banano sintético','video-item','raw','g')");
+    const byTotal = await call('POST', '/api/purchases', { ...common(), supplierId: supplier.json().id, warehouseId: 'centro-venta', purchasedOn: '2026-12-13', paymentMethod: 'efectivo', paidAmount: '33200',
+      lines: [{ itemId: 'video-item', quantity: '7', unit: 'lb', conversion: null, lineTotal: '14000' }, { itemId: 'cash-item', quantity: '900', unit: 'ml', conversion: null, lineTotal: '19200' }] }, { cookie });
+    assert.equal(byTotal.statusCode, 200, byTotal.body);
+    const totalLines = (await db.pool.query('SELECT item_id,base_quantity::text,unit_price::text,line_total::text FROM purchase_lines WHERE purchase_id=$1 ORDER BY item_id', [byTotal.json().id])).rows;
+    assert.deepEqual(totalLines, [
+      { item_id: 'cash-item', base_quantity: '900.000000', unit_price: '21.333333', line_total: '19200.000000' },
+      { item_id: 'video-item', base_quantity: '3500.000000', unit_price: '2000.000000', line_total: '14000.000000' }]);
+    const wrongTotal = await call('POST', '/api/purchases', { ...common(), supplierId: supplier.json().id, warehouseId: 'centro-venta', purchasedOn: '2026-12-13', paymentMethod: 'efectivo', paidAmount: '1',
+      lines: [{ itemId: 'video-item', quantity: '7', unit: 'lb', conversion: null, lineTotal: '14000' }] }, { cookie });
+    assert.equal(wrongTotal.statusCode, 400, wrongTotal.body);
+
     // La Caja recibe la salida al sincronizar para descontarla de su efectivo esperado.
     const fromCaja = (await authorize()).json().purchaseCashMovements;
     assert.equal(fromCaja.length, 1); assert.equal(fromCaja[0].purchaseId, bought.json().id); assert.equal(fromCaja[0].cashDelta, '-24000');

@@ -1,4 +1,5 @@
 import { Icon } from './Icon.tsx';
+import { ItemPicker } from './ItemPicker.tsx';
 import './purchases.css';
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
@@ -7,9 +8,10 @@ import { useBranchOperation } from './useBranchOperation.ts';
 import { formText, money, unitLabel } from './format.ts';
 import type { BranchDetail, Me, Warehouse } from './api.ts';
 import type { Item } from '../src/catalog.ts';
+import { copFieldValue, formatCopInput, normalizeCop } from './pos-ui.ts';
 import { DecimalField, Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 import { EXPENSE_CATEGORIES, expenseCategoryFor } from '../src/classification.ts';
-import { PACKAGE_UNIT, baseUnitName, purchaseConversion, purchasePreview, purchaseUnitName, purchaseUnits } from '../src/purchase-units.ts';
+import { PACKAGE_UNIT, baseUnitName, purchaseConversion, purchasePreview, purchaseUnitName, purchaseUnits, quantityHasText } from '../src/purchase-units.ts';
 
 type Supplier = { id: string; name: string; document: string | null; contact: string | null };
 type Purchase = {
@@ -25,7 +27,8 @@ type CashShift = { id: string; deviceName: string; actorName: string; openedAt: 
 type VoidResult = { cashReturned?: { shiftId: string; movementId: string } | null };
 // "caja" es el medio en que la compra saca el efectivo del turno abierto (un solo registro).
 const CASH_DRAWER = 'caja';
-type Line = { id: string; itemId: string; quantity: string; unit: string; packageContent: string; unitPrice: string };
+// Se escribe el valor total pagado por el artículo (lo de la factura); el sistema calcula el precio por unidad.
+type Line = { id: string; itemId: string; quantity: string; unit: string; packageContent: string; lineTotal: string };
 // Quita ceros de relleno de los decimales del servidor ("2.500000" → "2.5") para el formulario.
 const decimalText = (value: string) => value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 type ExpenseDraft = { id: string; concept: string; category: string; lineTotal: string };
@@ -33,7 +36,7 @@ const newExpense = (): ExpenseDraft => ({ id: crypto.randomUUID(), concept: '', 
 /** Primero se elige qué se registra: compra (entra al inventario) o gasto (no suma inventario). "mixta" solo para corregir una compra vieja que traía ambos. */
 type PurchaseKind = 'compra' | 'gasto' | 'mixta';
 const copyKind = (p: Purchase): PurchaseKind => p.lines.length && p.expenseLines?.length ? 'mixta' : p.lines.length ? 'compra' : 'gasto';
-const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: '', unit: '', packageContent: '', unitPrice: '' });
+const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: '', unit: '', packageContent: '', lineTotal: '' });
 const decimalPattern = '(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?';
 const amount = (value: number | string) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6 }).format(Number(value));
 
@@ -161,6 +164,13 @@ function SupplierForm({ branchId, close, saved }: { branchId: string; close: () 
     <label>Nombre<input name="name" minLength={2} maxLength={100} required /></label><label>Documento / NIT (opcional)<input name="document" maxLength={160} /></label><label>Contacto (opcional)<input name="contact" maxLength={160} /></label><Reason auto="Alta de proveedor" />
   </SaveForm></Dialog>;
 }
+/** Precio por unidad base de la última compra no anulada de cada artículo, para avisar de valores fuera de lugar. */
+function lastBasePrices(purchases: Purchase[]) {
+  const prices = new Map<string, number>();
+  const newest = [...purchases].sort((a, b) => b.purchasedOn.localeCompare(a.purchasedOn) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  for (const p of newest) if (!p.voided) for (const l of p.lines) if (!prices.has(l.itemId) && Number(l.baseQuantity) > 0 && Number(l.lineTotal) > 0) prices.set(l.itemId, Number(l.lineTotal) / Number(l.baseQuantity));
+  return prices;
+}
 /** Última unidad en que se compró cada artículo, para proponerla en la siguiente compra. */
 function lastUnits(purchases: Purchase[]) {
   const units = new Map<string, Pick<Line, 'unit' | 'packageContent'>>();
@@ -203,12 +213,13 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   const withItems = kind !== 'gasto'; const withExpenses = kind !== 'compra';
   const [supplierId, setSupplierId] = useState(copyFrom?.supplierId ?? ''); const [addingSupplier, setAddingSupplier] = useState(false);
   const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>(() => copyFrom?.lines.length ? copyFrom.lines.map(l => ({ id: crypto.randomUUID(), itemId: l.itemId, quantity: decimalText(l.quantity),
-    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', unitPrice: decimalText(l.unitPrice) })) : withItems ? [newLine()] : []);
+    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', lineTotal: copFieldValue(l.lineTotal) })) : withItems ? [newLine()] : []);
   const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [newExpense()] : []);
   const lineCount = lines.length + expenses.length;
   const defaultWarehouse = copyFrom?.warehouseId ?? warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
   const previous = lastUnits(purchases);
-  const lineSubtotal = (l: Line) => (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+  const lineSubtotal = (l: Line) => Number(normalizeCop(l.lineTotal)) || 0;
+  const lastPrices = lastBasePrices(purchases);
   const itemsTotal = lines.reduce((sum, l) => sum + lineSubtotal(l), 0); const expensesTotal = expenses.reduce((sum, e) => sum + (Number(e.lineTotal) || 0), 0);
   const total = itemsTotal + expensesTotal;
   const onlyExpenses = lines.length === 0 && expenses.length > 0;
@@ -218,7 +229,7 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   return <Dialog className="operation-dialog" title={title} onClose={close}><SaveForm label={onlyExpenses ? 'Registrar gasto' : 'Registrar compra'} onSave={async d => {
     await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
       const base = items.find(i => i.id === l.itemId)?.baseUnit;
-      return { itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: base ? purchaseConversion(l.unit, base, l.packageContent) : null, unitPrice: l.unitPrice };
+      return { itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: base ? purchaseConversion(l.unit, base, l.packageContent) : null, lineTotal: normalizeCop(l.lineTotal) };
     }) }); await saved();
   }}>
     {changeKind && <p className="purchase-kind-current">{kind === 'gasto' ? <>Gasto: <span className="muted">no suma inventario.</span></> : <>Compra: <span className="muted">entra al inventario.</span></>} <button type="button" className="text-button" onClick={changeKind}>{kind === 'gasto' ? 'Es una compra' : 'Es un gasto'}</button></p>}
@@ -231,24 +242,27 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
       const set = (next: Partial<Line>) => setLines(lines.map(l => l.id === line.id ? { ...l, ...next } : l));
       const n = index + 1;
       const unitName = item ? purchaseUnitName(line.unit, item.baseUnit) : '';
-      const preview = item && purchasePreview(line, item.baseUnit);
+      const preview = item && purchasePreview({ ...line, lineTotal: normalizeCop(line.lineTotal) }, item.baseUnit);
+      const last = item && lastPrices.get(item.id);
       return <section className="recipe-line" key={line.id}>
         <div className="fields">
-          <label>Artículo {n}<select value={line.itemId} required onChange={e => {
-            const next = items.find(i => i.id === e.target.value);
+          <ItemPicker label={`Artículo ${n}`} items={items} value={line.itemId} onChange={itemId => {
+            const next = items.find(i => i.id === itemId);
             const last = next && previous.get(next.id);
             const usable = last && purchaseUnits(next.baseUnit).some(u => u.value === last.unit);
-            set({ itemId: e.target.value, ...(usable ? last : { unit: next?.baseUnit ?? '', packageContent: '' }) });
-          }}><option value="">Selecciona un artículo</option>{items.map(i => <option value={i.id} key={i.id}>{i.name} ({unitLabel(i.baseUnit)})</option>)}</select></label>
+            set({ itemId, ...(usable ? last : { unit: next?.baseUnit ?? '', packageContent: '' }) });
+          }} />
           <label>Compra en {n}<select value={line.unit} disabled={!item} required onChange={e => set({ unit: e.target.value })}>{item ? purchaseUnits(item.baseUnit).map(u => <option value={u.value} key={u.value}>{u.label}</option>) : <option value="">Elige el artículo</option>}</select></label>
           {item && line.unit === PACKAGE_UNIT && <label>Contenido por paquete {n} ({baseUnitName(item.baseUnit)})<input value={line.packageContent} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ packageContent: e.target.value })} /></label>}
-          <label>Cantidad {n}{unitName && ` (${unitName})`}<input value={line.quantity} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ quantity: e.target.value })} /></label>
-          <label>Precio por {unitName || 'unidad'} {n} (COP)<input value={line.unitPrice} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ unitPrice: e.target.value })} /></label>
+          <label>Cantidad {n}{unitName && ` (${unitName})`}<input value={line.quantity} inputMode="decimal" pattern={decimalPattern} required aria-invalid={quantityHasText(line.quantity) || undefined} onChange={e => set({ quantity: e.target.value.replace(',', '.') })} /></label>
+          <label>Valor pagado {n} (COP)<input value={line.lineTotal} inputMode="decimal" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)(,[0-9]{1,2})?" required placeholder="Lo que dice la factura" title="Valor total en pesos: escribe 14000 y se mostrará 14.000." autoComplete="off" onChange={e => set({ lineTotal: formatCopInput(e.target.value) })} /></label>
         </div>
+        {quantityHasText(line.quantity) && <p className="field-error" role="alert">Escribe solo el número. La unidad (libra, kg, litro, paquete…) se elige en «Compra en {n}».</p>}
+        {preview && last && (preview.basePrice > last * 3 || preview.basePrice < last / 3) && <p className="field-error" role="alert">Revisa este artículo: sale a {money(String(preview.basePrice), 2)} por {baseUnitName(item!.baseUnit)} y la compra anterior fue a {money(String(last), 2)}. ¿La cantidad y la unidad están bien?</p>}
         <div className="row-actions purchase-line-footer"><span className="muted">Subtotal: {money(String(lineSubtotal(line)), 2)}</span>{lineCount > 1 && <button type="button" className="secondary" onClick={() => setLines(lines.filter(l => l.id !== line.id))}>Quitar</button>}</div>
         {item && <p className="muted" data-testid={`purchase-entry-${n}`}>{preview
-          ? <>Entran {amount(preview.baseQuantity)} {baseUnitName(item.baseUnit)} al inventario{Number(line.unitPrice) > 0 && <> · el costo del artículo pasa a {money(String(preview.basePrice), 2)} por {baseUnitName(item.baseUnit)}</>}.</>
-          : <>El inventario se lleva en {baseUnitName(item.baseUnit)}; el sistema convierte la cantidad al guardar y el costo del artículo pasa a ser el precio de esta compra por {baseUnitName(item.baseUnit)}.</>}</p>}
+          ? <>Entran {amount(preview.baseQuantity)} {baseUnitName(item.baseUnit)} al inventario{line.unit !== item.baseUnit && <> · {money(preview.unitPrice, 2)} por {unitName}</>} · el costo del artículo pasa a {money(String(preview.basePrice), 2)} por {baseUnitName(item.baseUnit)}.</>
+          : <>Escribe cuánto llegó y el valor total que pagaste por este artículo. El sistema calcula el precio por {baseUnitName(item.baseUnit)}.</>}</p>}
       </section>;
     })}
     {expenses.map((expense, index) => {
