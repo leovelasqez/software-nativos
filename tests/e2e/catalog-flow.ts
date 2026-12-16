@@ -103,6 +103,18 @@ export async function exerciseCatalog(page: Page) {
   const recipeReport = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(recipeReport.violations.map(v => v.id)).toEqual([]);
   await page.screenshot({ path: 'test-results/unified-web/regression/regression/mobile-recipe-form.png', fullPage: true });
   await dialog.getByRole('button', { name: 'Guardar receta', exact: true }).scrollIntoViewIfNeeded(); await expect(dialog.getByRole('button', { name: 'Guardar receta', exact: true })).toBeVisible();
+  // Crear un ingrediente desde la receta (16-12-2026): queda elegido en una línea nueva con su unidad base.
+  const recipeDialog = page.getByRole('dialog', { name: 'Editar receta' });
+  await recipeDialog.getByRole('button', { name: '+ Crear ingrediente nuevo', exact: true }).click();
+  const itemDialog = page.getByRole('dialog', { name: 'Crear ingrediente' });
+  await itemDialog.getByLabel('Nombre del ingrediente').fill('Crema de avellanas de prueba');
+  await itemDialog.getByRole('button', { name: 'Crear ingrediente', exact: true }).click(); await expect(itemDialog).toHaveCount(0);
+  await expect(recipeDialog.getByLabel('Línea 2 · Artículo', { exact: true }).locator('option:checked')).toHaveText('Crema de avellanas de prueba (g)');
+  await expect(recipeDialog.getByLabel('Línea 2 · Unidad', { exact: true })).toHaveValue('g');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '+ Crear ingrediente', exact: true }).click();
+  await itemDialog.getByLabel('Nombre del ingrediente').fill('Crema de avellanas de prueba');
+  await itemDialog.getByRole('button', { name: 'Crear ingrediente', exact: true }).click(); await expect(itemDialog.getByRole('alert')).toContainText('Ya existe');
   await page.keyboard.press('Escape');
   await nav('Inventario'); await page.getByRole('button', { name: 'Revertir inicial', exact: true }).click(); await reason(); await save('Guardar registro');
   await expect(page.getByText('0 ml', { exact: true })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Reversión · Leche de prueba', exact: true })).toBeVisible();

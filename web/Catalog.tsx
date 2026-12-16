@@ -8,6 +8,7 @@ import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../src/cat
 import { Dialog, Heading, Notice, Reason, SaveForm } from './components.tsx';
 import { Icon } from './Icon.tsx';
 import { ProductForm } from './ProductForm.tsx';
+import { NewItemDialog } from './NewItemDialog.tsx';
 import { matchesSearch } from './pos-ui.ts';
 type ArchivedProduct = { id: string; name: string; reference: string; version: number; archivedAt: string };
 type TypeFilter = 'all' | 'prepared' | 'finished';
@@ -94,7 +95,8 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
   const [recipes, setRecipes] = useState<Recipe[]>([]); const [error, setError] = useState(''); const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [cost, setCost] = useState<{ cost: string | null; recipeVersion: number; warehouse: string } | null>(null);
-  const canCreate = me.user.actions.includes('recipe.create');
+  const canCreate = me.user.actions.includes('recipe.create'); const canCreateItem = me.user.actions.includes('inventory.manage');
+  const [newItem, setNewItem] = useState(false); const [createdItem, setCreatedItem] = useState('');
   const normalizeSearch = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const missing = products.filter(p => !p.activeRecipeVersion).length;
   // Orden alfabético (con números naturales) para que las presentaciones de un producto queden juntas.
@@ -136,7 +138,7 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
       {recipesLoaded && active && canCreate && <button type="button" className="text-button recipe-from-scratch" onClick={() => setEditing('new')}>Empezar una receta nueva desde cero</button>}
     </div>;
   };
-  return <><Heading eyebrow="PREPARACIÓN" title="Recetas">Ingredientes que la Caja descuenta de la bodega principal en cada venta de un producto preparado.</Heading>{error && <Notice error>{error}</Notice>}
+  return <><Heading eyebrow="PREPARACIÓN" title="Recetas" action={canCreateItem && <button className="secondary" onClick={() => { setCreatedItem(''); setNewItem(true); }}>+ Crear ingrediente</button>}>Ingredientes que la Caja descuenta de la bodega principal en cada venta de un producto preparado.</Heading>{error && <Notice error>{error}</Notice>}{createdItem && <Notice>Ingrediente «{createdItem}» creado. Ya puedes elegirlo al crear o editar una receta.</Notice>}
     <section className="panel operation-panel recipes-panel"><div className="panel-toolbar"><label className="search">Buscar receta<input type="search" value={search} onChange={e => { setSearch(e.target.value); setSelected(''); }} placeholder="Nombre, referencia o presentación" /></label>{loaded && products.length > 0 && <span className="muted">{search.trim() || onlyMissing ? `${filteredProducts.length} de ${products.length}` : products.length} {products.length === 1 ? 'producto preparado' : 'productos preparados'}</span>}</div>
       {missing > 0 && <div className="notice warning-notice" role="status"><Icon name="warning"/> {missing === 1 ? '1 producto preparado no tiene receta activa y la Caja no lo puede vender.' : `${missing} productos preparados no tienen receta activa y la Caja no los puede vender.`} <button type="button" className="text-button" aria-pressed={onlyMissing} onClick={() => { setOnlyMissing(!onlyMissing); setSelected(''); }}>{onlyMissing ? 'Ver todos' : 'Ver solo esos'}</button></div>}
       {!loaded && !error && <p className="empty" role="status">Cargando recetas…</p>}
@@ -148,9 +150,11 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
         {selected === p.id && details(p)}
       </section>)}
     </section>
-    {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}</>;
+    {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} canCreateItem={canCreateItem} itemCreated={item => setItems(list => [...list, item])} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}
+    {newItem && <NewItemDialog branchId={branchId} items={items} close={() => setNewItem(false)} created={item => { setItems(list => [...list, item]); setCreatedItem(item.name); setNewItem(false); }} />}</>;
 }
-function RecipeForm({ product, original, items, branchId, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; close: () => void; saved: () => Promise<void> }) {
+function RecipeForm({ product, original, items, branchId, canCreateItem, itemCreated, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; canCreateItem: boolean; itemCreated: (item: Item) => void; close: () => void; saved: () => Promise<void> }) {
+  const [newItem, setNewItem] = useState(false);
   const [lines, setLines] = useState<RecipeLine[]>(original?.lines ?? [blankLine()]); const [options, setOptions] = useState<RecipeOption[]>(original?.options ?? []); const send = useBranchOperation(branchId);
   const cleanLine = ({ baseQuantity: _, ...line }: RecipeLine) => line;
   const fromActive = original !== null && original.version === product.activeRecipeVersion;
@@ -158,7 +162,14 @@ function RecipeForm({ product, original, items, branchId, close, saved }: { prod
     await send(`/products/${product.id}/recipes`, { name: formText(d, 'name'), instructions: formText(d, 'instructions'), state: formText(d, 'state'), expectedActiveVersion: product.activeRecipeVersion ?? 0, lines: lines.map(cleanLine), options: options.map(o => ({ ...o, line: cleanLine(o.line) })), reason: formText(d, 'reason') }); await saved();
   }}><label>Nombre de receta<input name="name" defaultValue={original?.name ?? product.name} minLength={2} maxLength={100} required /></label><p className="muted">{product.name} · {product.presentation}. Se guarda como una versión nueva; la anterior queda en el historial. Guarda borrador si faltan cantidades o conversiones.</p>
     {lines.map((l, i) => <section className="recipe-line" key={l.id}><LineEditor line={l} items={items} prefix={`Línea ${i + 1}`} set={v => setLines(lines.map(x => x.id === l.id ? v : x))} /><button type="button" className="secondary" onClick={() => { setLines(lines.filter(x => x.id !== l.id)); setOptions(options.filter(o => o.replacesLineId !== l.id)); }}>Eliminar línea {i + 1}</button></section>)}
-    <button type="button" className="secondary" onClick={() => setLines([...lines, blankLine()])}>+ Agregar ingrediente o empaque</button><h3>Adicionales y sustituciones</h3>
+    <div className="row-actions"><button type="button" className="secondary" onClick={() => setLines([...lines, blankLine()])}>+ Agregar ingrediente o empaque</button>{canCreateItem && <button type="button" className="secondary" onClick={() => setNewItem(true)}>+ Crear ingrediente nuevo</button>}</div><h3>Adicionales y sustituciones</h3>
     {options.map((o, i) => { const set = (v: RecipeOption) => setOptions(options.map(x => x.id === o.id ? v : x)); return <section className="recipe-line" key={o.id}><label>Opción {i + 1} · Nombre<input value={o.name} minLength={2} maxLength={100} required onChange={e => set({ ...o, name: e.target.value })} /></label><div className="fields"><label>Opción {i + 1} · Tipo<select aria-label={`Opción ${i + 1} · Tipo`} value={o.kind} onChange={e => set({ ...o, kind: e.target.value as RecipeOption['kind'], replacesLineId: e.target.value === 'addition' ? null : lines[0]?.id ?? null })}><option value="addition">Adicional</option><option value="substitution">Sustitución</option></select></label><label>Opción {i + 1} · Precio adicional (COP)<input value={o.price ?? ''} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" onChange={e => set({ ...o, price: e.target.value || null })} /></label>{o.kind === 'substitution' && <label>Opción {i + 1} · Reemplaza<select aria-label={`Opción ${i + 1} · Reemplaza`} value={o.replacesLineId ?? ''} onChange={e => set({ ...o, replacesLineId: e.target.value })} required>{lines.map((l, j) => <option key={l.id} value={l.id}>Línea {j + 1} · {items.find(i => i.id === l.itemId)?.name}</option>)}</select></label>}</div><LineEditor line={o.line} items={items} prefix={`Opción ${i + 1}`} set={line => set({ ...o, line })} /><button type="button" className="secondary" onClick={() => setOptions(options.filter(x => x.id !== o.id))}>Eliminar opción {i + 1}</button></section>; })}
-    <button type="button" className="secondary" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: '', kind: 'addition', replacesLineId: null, price: null, line: blankLine() }])}>+ Agregar opción</button><label>Instrucciones<textarea name="instructions" defaultValue={original?.instructions} maxLength={4000} /></label><label>Estado<select aria-label="Estado" name="state" defaultValue={fromActive ? 'active' : 'draft'}><option value="draft">Guardar borrador</option><option value="active">Activar receta</option></select></label><Reason auto="Cambio de receta" /></SaveForm></Dialog>;
+    <button type="button" className="secondary" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: '', kind: 'addition', replacesLineId: null, price: null, line: blankLine() }])}>+ Agregar opción</button><label>Instrucciones<textarea name="instructions" defaultValue={original?.instructions} maxLength={4000} /></label><label>Estado<select aria-label="Estado" name="state" defaultValue={fromActive ? 'active' : 'draft'}><option value="draft">Guardar borrador</option><option value="active">Activar receta</option></select></label><Reason auto="Cambio de receta" /></SaveForm>
+    {newItem && <NewItemDialog branchId={branchId} items={items} close={() => setNewItem(false)} created={item => {
+      // El ingrediente nuevo entra en la primera línea vacía (o en una línea nueva) con su unidad base.
+      itemCreated(item); setNewItem(false);
+      const filled = { itemId: item.id, unit: item.baseUnit, conversion: null };
+      const empty = lines.find(l => !l.itemId);
+      setLines(empty ? lines.map(l => l.id === empty.id ? { ...l, ...filled } : l) : [...lines, { ...blankLine(), ...filled }]);
+    }} />}</Dialog>;
 }
