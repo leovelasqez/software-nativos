@@ -5,7 +5,8 @@ import { audit, transaction } from './db.ts';
 import type { Actor } from './db.ts';
 import { ApiError, authenticate, requireAccess } from './security.ts';
 import { categoryText, expenseCategoryFor } from '../classification.ts';
-import { calculatorFields, calculatorResults, daysInMonth, profitAndLoss, PRODUCT_MARGIN_GOAL } from '../projections.ts';
+import { calculatorFields, calculatorResults, daysInMonth, FIXED_EXPENSES, forecastMonth, profitAndLoss, PRODUCT_MARGIN_GOAL } from '../projections.ts';
+import type { ForecastInput } from '../projections.ts';
 import { consumption, decimal, multiply, formatted } from '../catalog.ts';
 import type { Recipe } from '../catalog.ts';
 import { warehouseCosts } from './catalog-api.ts';
@@ -88,6 +89,17 @@ async function activeClose(db: Db, branchId: string, month: string) {
     WHERE c.branch_id=$1 AND c.month=$2::date AND c.reopened_at IS NULL`, [branchId, `${month}-01`])).rows[0] ?? null;
 }
 
+/** Ventas (respuesta 3): sin IVA, sin propinas, con domicilios. Cobrado − propina, menos devoluciones del rango − su propina. */
+async function salesIn(db: Db, branches: string[], start: string, end: string) {
+  const range = [branches, start, end];
+  const sales = (await db.query<{ total: string; count: string }>(`SELECT coalesce(sum((data->>'total')::numeric-coalesce((data->>'tipPaid')::numeric,0)),0)::text AS total,count(*)::text AS count
+    FROM pos_sales WHERE branch_id=ANY($1::text[]) AND occurred_at>=$2::timestamptz AND occurred_at<$3::timestamptz`, range)).rows[0]!;
+  const refunds = (await db.query<{ total: string; count: string }>(`SELECT coalesce(sum((r.data->>'total')::numeric-coalesce((r.data->>'tip')::numeric,0)),0)::text AS total,count(*)::text AS count
+    FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id WHERE s.branch_id=ANY($1::text[])
+      AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)>=$2::timestamptz AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)<$3::timestamptz`, range)).rows[0]!;
+  return { sales: toPesos(sales.total) - toPesos(refunds.total), count: Number(sales.count), refunds: Number(refunds.count) };
+}
+
 /** El mes de una sucursal calculado con los datos de hoy. */
 async function liveBranchMonth(db: Db, branchId: string, month: string, now: Date): Promise<BranchMonth> {
   const branches = [branchId];
@@ -99,12 +111,7 @@ async function liveBranchMonth(db: Db, branchId: string, month: string, now: Dat
     : bounds.end.toISOString();
   const range = [branches, bounds.start.toISOString(), bounds.end.toISOString()];
 
-  // Ventas (respuesta 3): sin IVA, sin propinas, con domicilios. Cobrado − propina, menos devoluciones del mes − su propina.
-  const sales = (await db.query<{ total: string; count: string }>(`SELECT coalesce(sum((data->>'total')::numeric-coalesce((data->>'tipPaid')::numeric,0)),0)::text AS total,count(*)::text AS count
-    FROM pos_sales WHERE branch_id=ANY($1::text[]) AND occurred_at>=$2::timestamptz AND occurred_at<$3::timestamptz`, range)).rows[0]!;
-  const refunds = (await db.query<{ total: string; count: string }>(`SELECT coalesce(sum((r.data->>'total')::numeric-coalesce((r.data->>'tip')::numeric,0)),0)::text AS total,count(*)::text AS count
-    FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id WHERE s.branch_id=ANY($1::text[])
-      AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)>=$2::timestamptz AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)<$3::timestamptz`, range)).rows[0]!;
+  const sold = await salesIn(db, branches, bounds.start.toISOString(), bounds.end.toISOString());
 
   // Gastos: los registrados en Compras (por la fecha de compra) y los de la Caja (por su hora).
   const aliases = new Map((await db.query<{ alias: string; category: string }>('SELECT alias,category FROM expense_category_aliases')).rows.map(r => [r.alias, r.category]));
@@ -140,9 +147,9 @@ async function liveBranchMonth(db: Db, branchId: string, month: string, now: Dat
   const end = await inventoryValue(db, branches, endInstant);
   const employees = (await db.query<{ employees: number | null }>('SELECT employees FROM projection_month_inputs WHERE branch_id=$1 AND month=$2::date', [branchId, from])).rows[0]?.employees ?? null;
   return {
-    version: 1, sales: toPesos(sales.total) - toPesos(refunds.total), employees, expenses, purchases,
+    version: 1, sales: sold.sales, employees, expenses, purchases,
     inventoryStart: start.value, inventoryEnd: end.value, inventoryStartSource: previous ? 'closed' : 'live',
-    counts: { sales: Number(sales.count), refunds: Number(refunds.count) },
+    counts: { sales: sold.count, refunds: sold.refunds },
     warnings: {
       unclassifiedExpenses, unclassifiedPurchases,
       negativeItems: [...new Set([...start.negativeItems, ...end.negativeItems])].sort(),
@@ -157,6 +164,36 @@ const sumRecords = (records: Record<string, number>[]) => {
   for (const r of records) for (const [k, v] of Object.entries(r)) out[k] = (out[k] ?? 0) + v;
   return out;
 };
+
+/** Cuántos meses cerrados se promedian para el % de costo y los gastos fijos de la proyección. */
+const REFERENCE_MONTHS = 3;
+
+/** Base de la proyección del mes: el ritmo de venta, el % de costo y los gastos fijos de los últimos meses cerrados. */
+async function forecastInput(db: Db, branches: string[], month: string, now: Date, input: { days: number; sales: number; expenses: Record<string, number> }, monthCostRate: number): Promise<ForecastInput & { costRateSource: 'closed' | 'month'; referenceMonths: string[] }> {
+  const closes = (await db.query<{ branch_id: string; month: string; data: BranchMonth }>(`SELECT branch_id,to_char(month,'YYYY-MM') AS month,data FROM (
+      SELECT c.*,row_number() OVER (PARTITION BY c.branch_id ORDER BY c.month DESC) AS n FROM projection_month_closes c
+      WHERE c.branch_id=ANY($1::text[]) AND c.month<$2::date AND c.reopened_at IS NULL) ranked WHERE n<=$3`, [branches, `${month}-01`, REFERENCE_MONTHS])).rows;
+  const referenceMonths = [...new Set(closes.map(c => c.month))].sort();
+  let fixedReference: Record<string, number> | null = null;
+  if (closes.length) {
+    fixedReference = {};
+    for (const branchId of branches) {
+      const own = closes.filter(c => c.branch_id === branchId);
+      for (const key of FIXED_EXPENSES) fixedReference[key] = (fixedReference[key] ?? 0) + (own.length ? own.reduce((a, c) => a + (c.data.expenses[key] ?? 0), 0) / own.length : 0);
+    }
+  }
+  const closedSales = closes.reduce((a, c) => a + c.data.sales, 0);
+  const closedCost = closes.reduce((a, c) => a + c.data.inventoryStart + Object.values(c.data.purchases).reduce((x, y) => x + y, 0) - c.data.inventoryEnd, 0);
+  const current = month === bogotaMonth(now);
+  const base = { days: input.days, sales: input.sales, expenses: input.expenses, fixedReference, referenceMonths };
+  if (!current) return { ...base, completedDays: input.days, salesCompleted: input.sales, elapsedDays: input.days, costRate: monthCostRate, costRateSource: 'month' };
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const elapsedDays = Number(today.slice(8, 10));
+  const bounds = (await db.query<{ start: Date; today: Date }>(`SELECT ($1::date::timestamp AT TIME ZONE 'America/Bogota') AS start,($2::date::timestamp AT TIME ZONE 'America/Bogota') AS today`, [`${month}-01`, today])).rows[0]!;
+  const salesCompleted = elapsedDays > 1 ? (await salesIn(db, branches, bounds.start.toISOString(), bounds.today.toISOString())).sales : 0;
+  const useClosed = closedSales > 0;
+  return { ...base, completedDays: elapsedDays - 1, salesCompleted, elapsedDays, costRate: useClosed ? closedCost / closedSales * 100 : monthCostRate, costRateSource: useClosed ? 'closed' : 'month' };
+}
 
 export async function monthProjection(db: Db, branches: string[], month: string, now = new Date()) {
   checkMonth(month, now);
@@ -174,6 +211,8 @@ export async function monthProjection(db: Db, branches: string[], month: string,
   };
   const fields = calculatorFields(input);
   const closed = parts.every(p => p.close !== null);
+  const pnl = profitAndLoss(input);
+  const base = await forecastInput(db, branches, month, now, input, pnl.metrics.find(m => m.key === 'costoProduccion')!.value);
   return {
     month, branchIds: branches, partial: month === bogotaMonth(now) && !closed, closed, canClose: month < bogotaMonth(now),
     from: `${month}-01`, to: `${nextMonth(month)}-01`, days, asOf: data.map(d => d.asOf).sort().at(-1)!,
@@ -181,7 +220,8 @@ export async function monthProjection(db: Db, branches: string[], month: string,
     inventoryStartFromClose: data.every(d => d.inventoryStartSource === 'closed'),
     counts: { sales: data.reduce((a, d) => a + d.counts.sales, 0), refunds: data.reduce((a, d) => a + d.counts.refunds, 0) },
     calculator: { fields, results: calculatorResults(fields, days) },
-    profitAndLoss: profitAndLoss(input),
+    profitAndLoss: pnl,
+    forecast: { input: base, result: forecastMonth(base) },
     employees,
     employeesByBranch: Object.fromEntries(parts.map(p => [p.branchId, p.data.employees])),
     manual: ['numEmpleados'],

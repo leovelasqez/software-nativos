@@ -95,7 +95,7 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
   const [recipes, setRecipes] = useState<Recipe[]>([]); const [error, setError] = useState(''); const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [cost, setCost] = useState<{ cost: string | null; recipeVersion: number; warehouse: string } | null>(null);
-  const canCreate = me.user.actions.includes('recipe.create'); const canCreateItem = me.user.actions.includes('inventory.manage');
+  const canCreate = me.user.actions.includes('recipe.create'); const canCreateItem = me.user.actions.includes('inventory.manage'); const canCost = me.user.role === 'owner' && me.user.actions.includes('cost.write');
   const [newItem, setNewItem] = useState(false); const [createdItem, setCreatedItem] = useState('');
   const normalizeSearch = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const missing = products.filter(p => !p.activeRecipeVersion).length;
@@ -150,10 +150,10 @@ export function Recipes({ me, branchId }: { me: Me; branchId: string }) {
         {selected === p.id && details(p)}
       </section>)}
     </section>
-    {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} canCreateItem={canCreateItem} itemCreated={item => setItems(list => [...list, item])} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}
-    {newItem && <NewItemDialog branchId={branchId} items={items} close={() => setNewItem(false)} created={item => { setItems(list => [...list, item]); setCreatedItem(item.name); setNewItem(false); }} />}</>;
+    {editing && product && <RecipeForm product={product} original={editing === 'new' ? null : editing} items={items} branchId={branchId} canCreateItem={canCreateItem} canCost={canCost} itemCreated={item => setItems(list => [...list, item])} close={() => setEditing(null)} saved={async () => { setEditing(null); await refresh(); }} />}
+    {newItem && <NewItemDialog branchId={branchId} items={items} canCost={canCost} close={() => setNewItem(false)} created={item => { setItems(list => [...list, item]); setCreatedItem(item.name); setNewItem(false); }} />}</>;
 }
-function RecipeForm({ product, original, items, branchId, canCreateItem, itemCreated, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; canCreateItem: boolean; itemCreated: (item: Item) => void; close: () => void; saved: () => Promise<void> }) {
+function RecipeForm({ product, original, items, branchId, canCreateItem, canCost = false, itemCreated, close, saved }: { product: Product; original: Recipe | null; items: Item[]; branchId: string; canCreateItem: boolean; canCost?: boolean; itemCreated: (item: Item) => void; close: () => void; saved: () => Promise<void> }) {
   const [newItem, setNewItem] = useState(false);
   const [lines, setLines] = useState<RecipeLine[]>(original?.lines ?? [blankLine()]); const [options, setOptions] = useState<RecipeOption[]>(original?.options ?? []); const send = useBranchOperation(branchId);
   const cleanLine = ({ baseQuantity: _, ...line }: RecipeLine) => line;
@@ -165,7 +165,7 @@ function RecipeForm({ product, original, items, branchId, canCreateItem, itemCre
     <div className="row-actions"><button type="button" className="secondary" onClick={() => setLines([...lines, blankLine()])}>+ Agregar ingrediente o empaque</button>{canCreateItem && <button type="button" className="secondary" onClick={() => setNewItem(true)}>+ Crear ingrediente nuevo</button>}</div><h3>Adicionales y sustituciones</h3>
     {options.map((o, i) => { const set = (v: RecipeOption) => setOptions(options.map(x => x.id === o.id ? v : x)); return <section className="recipe-line" key={o.id}><label>Opción {i + 1} · Nombre<input value={o.name} minLength={2} maxLength={100} required onChange={e => set({ ...o, name: e.target.value })} /></label><div className="fields"><label>Opción {i + 1} · Tipo<select aria-label={`Opción ${i + 1} · Tipo`} value={o.kind} onChange={e => set({ ...o, kind: e.target.value as RecipeOption['kind'], replacesLineId: e.target.value === 'addition' ? null : lines[0]?.id ?? null })}><option value="addition">Adicional</option><option value="substitution">Sustitución</option></select></label><label>Opción {i + 1} · Precio adicional (COP)<input value={o.price ?? ''} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" onChange={e => set({ ...o, price: e.target.value || null })} /></label>{o.kind === 'substitution' && <label>Opción {i + 1} · Reemplaza<select aria-label={`Opción ${i + 1} · Reemplaza`} value={o.replacesLineId ?? ''} onChange={e => set({ ...o, replacesLineId: e.target.value })} required>{lines.map((l, j) => <option key={l.id} value={l.id}>Línea {j + 1} · {items.find(i => i.id === l.itemId)?.name}</option>)}</select></label>}</div><LineEditor line={o.line} items={items} prefix={`Opción ${i + 1}`} set={line => set({ ...o, line })} /><button type="button" className="secondary" onClick={() => setOptions(options.filter(x => x.id !== o.id))}>Eliminar opción {i + 1}</button></section>; })}
     <button type="button" className="secondary" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: '', kind: 'addition', replacesLineId: null, price: null, line: blankLine() }])}>+ Agregar opción</button><label>Instrucciones<textarea name="instructions" defaultValue={original?.instructions} maxLength={4000} /></label><label>Estado<select aria-label="Estado" name="state" defaultValue={fromActive ? 'active' : 'draft'}><option value="draft">Guardar borrador</option><option value="active">Activar receta</option></select></label><Reason auto="Cambio de receta" /></SaveForm>
-    {newItem && <NewItemDialog branchId={branchId} items={items} close={() => setNewItem(false)} created={item => {
+    {newItem && <NewItemDialog branchId={branchId} items={items} canCost={canCost} close={() => setNewItem(false)} created={item => {
       // El ingrediente nuevo entra en la primera línea vacía (o en una línea nueva) con su unidad base.
       itemCreated(item); setNewItem(false);
       const filled = { itemId: item.id, unit: item.baseUnit, conversion: null };

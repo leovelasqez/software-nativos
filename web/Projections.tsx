@@ -4,6 +4,8 @@ import { api } from './api.ts';
 import type { Me } from './api.ts';
 import { Heading, Notice } from './components.tsx';
 import type { Metric } from '../src/projections.ts';
+import { ProjectionForecast } from './ProjectionForecast.tsx';
+import type { ForecastBase } from './ProjectionForecast.tsx';
 
 type Field = { key: string; label: string; value: number };
 type PnL = Record<'ventas' | 'promedioVentaDia' | 'inventarioInicial' | 'compras' | 'inventarioFinal' | 'costoVendido' | 'utilidadBruta' | 'gastosOp' | 'gastosNoOp' | 'totalGastos' | 'utilidadOperacional' | 'utilidadNeta' | 'inventarioSugerido', number> & { metrics: Metric[]; costShare: Metric[] };
@@ -16,12 +18,13 @@ type Projection = {
     results: Record<'promedioVentaDia' | 'totalGastos' | 'gastosOp' | 'gastosNoOp' | 'totalCostos' | 'pctCostos' | 'inventarioSugerido' | 'utilidadBruta' | 'utilidadOperacional' | 'utilidadNeta' | 'utilidadNetaMenosInv' | 'ratioUtilInvVentas' | 'margenNeto' | 'margenOperacional', number>;
   };
   profitAndLoss: PnL;
+  forecast: { input: ForecastBase };
   warnings: { unclassifiedExpenses: number; unclassifiedPurchases: number; negativeItems: string[]; itemsWithoutCost: string[] };
 };
 type Summary = { month: string; closed: boolean; partial: boolean; ventas: number; costoVendido: number; totalGastos: number; utilidadNeta: number; inventarioFinal: number; margenNeto: number; costoProduccion: number };
 type Compare = { month: string; branches: (Summary & { branchId: string; name: string; profitAndLoss: PnL; employees: number | null })[]; total: Summary & { profitAndLoss: PnL; employees: number | null } };
 type Margins = { goal: number; items: { productId: string; name: string; category: string; price: number; cost: number | null; margin: number | null; ok: boolean | null; missing: string[] }[] };
-type Tab = 'month' | 'compare' | 'history' | 'products';
+type Tab = 'month' | 'forecast' | 'compare' | 'history' | 'products';
 
 const FIRST_MONTH = '2026-12';
 const pesos = (value: number) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Math.round(value));
@@ -128,7 +131,7 @@ export function Projections({ me }: { me: Me }) {
   };
   useEffect(() => {
     setError(''); setNotice('');
-    if (tab === 'month') { setData(null); void load().catch(e => setError((e as Error).message)); }
+    if (tab === 'month' || tab === 'forecast') { setData(null); void load().catch(e => setError((e as Error).message)); }
     if (tab === 'compare') { setCompare(null); void api<Compare>(`/projections/compare?month=${month}`).then(setCompare).catch(e => setError((e as Error).message)); }
     if (tab === 'history') { setHistory(null); void api<{ items: Summary[] }>(`/projections/history?branchId=${encodeURIComponent(branchId)}`).then(r => setHistory(r.items)).catch(e => setError((e as Error).message)); }
     if (tab === 'products') { setMargins(null); if (branchId !== 'all') void api<Margins>(`/projections/product-margins?branchId=${encodeURIComponent(branchId)}`).then(setMargins).catch(e => setError((e as Error).message)); }
@@ -145,8 +148,8 @@ export function Projections({ me }: { me: Me }) {
   const f = data?.calculator.fields; const r = data?.calculator.results; const p = data?.profitAndLoss;
   const branchName = branchId === 'all' ? 'Todas las sucursales' : me.branches.find(b => b.id === branchId)?.name ?? branchId;
   const close = branchId === 'all' ? null : data?.closes[branchId] ?? null;
-  const tabs: [Tab, string][] = [['month', 'El mes'], ['compare', 'Comparar sucursales'], ['history', 'Mes a mes'], ['products', 'Margen por producto']];
-  const showBranch = tab !== 'compare'; const showMonth = tab === 'month' || tab === 'compare';
+  const tabs: [Tab, string][] = [['month', 'El mes'], ['forecast', 'Proyectar'], ['compare', 'Comparar sucursales'], ['history', 'Mes a mes'], ['products', 'Margen por producto']];
+  const showBranch = tab !== 'compare'; const showMonth = tab === 'month' || tab === 'forecast' || tab === 'compare';
   const marginRows = (margins?.items ?? []).filter(i => (!onlyBelow || i.ok === false) && (!search.trim() || `${i.name} ${i.category}`.toLowerCase().includes(search.trim().toLowerCase())));
   return <div className="projections"><Heading eyebrow="PROYECCIONES" title="Proyecciones del mes">
     Ventas, gastos, compras e inventario reales de cada sucursal, listos para copiar a la calculadora de la franquicia.
@@ -236,6 +239,11 @@ export function Projections({ me }: { me: Me }) {
           <h3 className="proj-group">Participación dentro de las compras</h3><MetricRows items={p.costShare} />
         </section>
       </>}
+    </>}
+
+    {tab === 'forecast' && <>
+      {!data && !error && <Notice>Calculando la proyección…</Notice>}
+      {data && <ProjectionForecast key={`${branchId}-${data.month}`} base={data.forecast.input} partial={data.partial} monthLabel={monthName(data.month)} branchName={branchName} />}
     </>}
 
     {tab === 'compare' && <section className="panel proj-panel" aria-labelledby="compare-title">

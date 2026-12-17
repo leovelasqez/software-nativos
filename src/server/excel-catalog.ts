@@ -3,14 +3,17 @@ import yauzl from 'yauzl';
 import { randomUUID } from 'node:crypto';
 import { freezeRecipe } from '../catalog.ts';
 import type { Item, Product, Recipe, RecipeLine, RecipeOption } from '../catalog.ts';
-import { excelHeaders, MAX_EXCEL_BYTES } from '../catalog-import.ts';
+import { excelHeaders, MAX_EXCEL_BYTES, optionalExcelHeaders } from '../catalog-import.ts';
+import { COST_CATEGORIES, categoryText } from '../classification.ts';
 import type { ImportIssue } from '../catalog-import.ts';
 
 export type Located<T> = { sheet: string; row: number; value: T };
 export type ImportProduct = Omit<Product, 'id' | 'version' | 'activeRecipeVersion' | 'sellable' | 'unit'>;
 export type PendingLine = Located<RecipeLine>;
 export type PendingRecipe = Located<{ reference: string; name: string; instructions: string; lines: PendingLine[]; options: Located<RecipeOption>[] }>;
-export type ExcelPlan = { items: Located<Item>[]; products: Located<ImportProduct>[]; recipes: PendingRecipe[] };
+/** costCategory: tipo de costo para proyecciones (columna opcional; solo el Dueño puede ponerla). */
+export type ExcelItem = Item & { costCategory?: string | null };
+export type ExcelPlan = { items: Located<ExcelItem>[]; products: Located<ImportProduct>[]; recipes: PendingRecipe[] };
 const key = (s: string) => s.trim().toLowerCase();
 export { key as referenceKey };
 
@@ -63,7 +66,7 @@ export async function parseCatalogExcel(buffer: Buffer): Promise<{ plan: ExcelPl
     if (sheet.rowCount > 20001 || sheet.columnCount > 30) { issue(name, 1, 'Tamaño', 'Máximo 20.000 filas y 30 columnas por hoja.'); continue; }
     const columns = new Map<string, number>();
     sheet.getRow(1).eachCell((cell, col) => { const label = cell.text.trim(); if (columns.has(label)) issue(name, 1, label, 'Encabezado repetido.'); columns.set(label, col); });
-    for (const header of headers) if (!columns.has(header)) issue(name, 1, header, 'Falta esta columna en la fila 1.');
+    for (const header of headers) if (!columns.has(header) && !optionalExcelHeaders.has(header)) issue(name, 1, header, 'Falta esta columna en la fila 1.');
     for (const label of columns.keys()) if (!(headers as readonly string[]).includes(label)) issue(name, 1, label, 'Columna no reconocida.');
     if (issues.some(i => i.sheet === name)) continue;
     const rows: DataRow[] = [];
@@ -73,11 +76,12 @@ export async function parseCatalogExcel(buffer: Buffer): Promise<{ plan: ExcelPl
       row.eachCell((cell, col) => {
         if (cell.value !== null && cell.value !== '') populated = true;
         if (cell.isMerged) issue(name, number, String(cell.address), 'No se permiten celdas combinadas.');
-        if (col > headers.length && cell.value !== null) issue(name, number, String(cell.address), 'Hay datos fuera de las columnas de la plantilla.');
+        if (col > columns.size && cell.value !== null) issue(name, number, String(cell.address), 'Hay datos fuera de las columnas de la plantilla.');
       });
       if (!populated) return;
       totalRows++;
       for (const header of headers) {
+        if (!columns.has(header)) { values[header] = ''; continue; }
         const cell = row.getCell(columns.get(header)!); const value = cell.value;
         if (value === null || value === undefined) values[header] = '';
         else if (typeof value === 'string' || typeof value === 'number') values[header] = typeof value === 'string' ? value.trim() : value;
@@ -111,9 +115,16 @@ export async function parseCatalogExcel(buffer: Buffer): Promise<{ plan: ExcelPl
     const code = (field: string) => { const value = text(field, 1, 128); if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value)) issue(sheet, row.number, field, 'Usa letras sin tildes, números, guion o guion bajo.'); return value; };
     return { text, choice, number, code };
   }
+  const costTypes = new Map(COST_CATEGORIES.flatMap(c => [[categoryText(c.label), c.key], [categoryText(c.key), c.key]] as const));
+  const costType = (text: string, row: number) => {
+    if (!text) return null;
+    const found = costTypes.get(categoryText(text));
+    if (!found) issue('Insumos nuevos', row, 'Tipo de costo', `Elige: ${COST_CATEGORIES.map(c => c.label).join(', ')}; o déjalo vacío.`);
+    return found ?? null;
+  };
   for (const row of tables.get('Insumos nuevos') ?? []) {
     const r = reader('Insumos nuevos', row);
-    plan.items.push({ sheet: 'Insumos nuevos', row: row.number, value: { id: randomUUID(), reference: r.text('Referencia', 2, 100), name: r.text('Nombre', 2, 160), kind: r.choice('Tipo insumo', { 'materia prima': 'raw', consumible: 'consumable' }), baseUnit: r.choice('Unidad base', { g: 'g', ml: 'ml', unit: 'unit' }) } });
+    plan.items.push({ sheet: 'Insumos nuevos', row: row.number, value: { id: randomUUID(), reference: r.text('Referencia', 2, 100), name: r.text('Nombre', 2, 160), kind: r.choice('Tipo insumo', { 'materia prima': 'raw', consumible: 'consumable' }), baseUnit: r.choice('Unidad base', { g: 'g', ml: 'ml', unit: 'unit' }), costCategory: costType(r.text('Tipo de costo', 0, 80), row.number) } });
   }
   for (const row of tables.get('Productos') ?? []) {
     const r = reader('Productos', row); const label = r.text('Impuesto', 0, 80); let tax: Product['tax'] = null;

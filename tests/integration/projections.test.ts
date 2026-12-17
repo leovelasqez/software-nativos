@@ -15,7 +15,7 @@ import type { OrderEvent, SaleV2 } from '../../src/orders-domain.ts';
 import type { Operation } from '../../src/contracts.ts';
 import type { PosEvent, Signed, Snapshot } from '../../src/pos-domain.ts';
 import { EXPENSE_CATEGORIES, COST_CATEGORIES } from '../../src/classification.ts';
-import { calculatorFields, calculatorResults, daysInMonth, profitAndLoss } from '../../src/projections.ts';
+import { calculatorFields, calculatorResults, daysInMonth, FIXED_EXPENSES, forecastMonth, profitAndLoss } from '../../src/projections.ts';
 
 // Leo 14-12-2026, fase 2 de la calculadora de proyecciones: el mes real de cada sucursal.
 // Ventas sin propinas y con domicilios; gastos y compras por categoría; costo = inventario inicial + compras − final.
@@ -177,5 +177,44 @@ test('Propiedad: la calculadora y el estado de resultados cuadran', () => {
       const share = p.costShare.reduce((a, m) => a + m.value, 0);
       assert.ok(totalPurchases === 0 ? share === 0 : Math.abs(share - 100) < 1e-6);
       for (const m of p.metrics) assert.equal(m.ok, m.comparison === 'lt' ? m.value < m.target : m.value > m.target);
+    }), propertyOptions());
+});
+
+// Fase 4: la proyección del mes en curso y los escenarios.
+test('Propiedad: proyección del mes y escenarios', () => {
+  const money = fc.integer({ min: 0, max: 50_000_000 });
+  const expensesArb = fc.record(Object.fromEntries(EXPENSE_CATEGORIES.map(c => [c.key, money])) as Record<string, fc.Arbitrary<number>>);
+  const fixedArb = fc.option(fc.record(Object.fromEntries(FIXED_EXPENSES.map(k => [k, money])) as Record<string, fc.Arbitrary<number>>), { nil: null });
+  const close = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+  fc.assert(fc.property(fc.integer({ min: 28, max: 31 }), fc.integer({ min: 1, max: 31 }), money, money, expensesArb, fc.double({ min: 0, max: 100, noNaN: true }), fixedArb,
+    fc.integer({ min: -50, max: 50 }), money,
+    (days, dayOfMonth, salesCompleted, salesToday, expenses, costRate, fixedReference, salesChange, rent) => {
+      const elapsedDays = Math.min(dayOfMonth, days);
+      const input = { days, elapsedDays, completedDays: elapsedDays - 1, salesCompleted, sales: salesCompleted + salesToday, expenses, costRate, fixedReference };
+      const base = forecastMonth(input);
+      // Sin cambios, el escenario es la proyección.
+      assert.deepEqual(forecastMonth(input, { salesChange: 0, expenses: {} }), base);
+      // Las ventas proyectadas nunca bajan de lo ya vendido; el costo es su porcentaje.
+      assert.ok(base.ventas >= input.sales - 1e-6);
+      if (input.completedDays > 0) assert.ok(close(base.ventas, Math.max(input.sales, salesCompleted / input.completedDays * days)));
+      assert.ok(close(base.costoVendido, base.ventas * costRate / 100));
+      for (const e of base.expenses) {
+        assert.ok(e.projected >= e.toDate - 1e-6, e.key);
+        if (e.fixed) assert.equal(e.projected, Math.max(e.toDate, fixedReference?.[e.key] ?? 0));
+        else assert.ok(close(e.projected, e.toDate / elapsedDays * days));
+      }
+      assert.ok(close(base.utilidadNeta, base.ventas - base.costoVendido - base.totalGastos));
+      // Escenarios: cambiar el arriendo mueve la utilidad peso a peso; subir las ventas la sube si el costo es menor al 100 %.
+      const withRent = forecastMonth(input, { expenses: { arriendo: rent } });
+      const projectedRent = base.expenses.find(e => e.key === 'arriendo')!.projected;
+      assert.ok(close(withRent.utilidadNeta, base.utilidadNeta - (rent - projectedRent)));
+      const moved = forecastMonth(input, { salesChange });
+      assert.ok(close(moved.ventas, base.ventas * (1 + salesChange / 100)));
+      if (salesChange > 0 && costRate < 99 && base.ventas >= 1000) assert.ok(moved.utilidadNeta > base.utilidadNeta);
+      // Un mes terminado se proyecta como fue.
+      const finished = forecastMonth({ ...input, completedDays: days, elapsedDays: days, salesCompleted: input.sales });
+      assert.equal(finished.ventas, input.sales);
+      assert.ok(close(finished.totalGastos, Object.values(expenses).reduce((a, b) => a + b, 0)));
+      assert.ok(finished.expenses.every(e => !e.missing));
     }), propertyOptions());
 });

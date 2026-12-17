@@ -18,6 +18,11 @@ function permissions(actor: Actor, branch: string, plan: ExcelPlan) {
   requireAccess(actor, branch, 'product.create');
   if (plan.recipes.length) requireAccess(actor, branch, 'recipe.create');
   if (plan.items.length) requireAccess(actor, branch, 'inventory.manage');
+  // El tipo de costo es parte de los costos: solo el Dueño (proyecciones, Leo 16-12-2026).
+  if (plan.items.some(i => i.value.costCategory)) {
+    if (actor.user.role !== 'owner') throw new ApiError(403, 'cost_denied', 'Solo el dueño puede poner el Tipo de costo. Deja esa columna vacía.');
+    requireAccess(actor, branch, 'cost.write');
+  }
 }
 async function validateAgainstDatabase(db: Pool | PoolClient, plan: ExcelPlan, issues: ImportIssue[]) {
   const references = [...new Set([
@@ -61,7 +66,7 @@ export function registerExcelImport(app: FastifyInstance, pool: Pool) {
     const response: ExcelPreview = {
       valid, issues: parsed.issues.slice(0, 1000), summary: summary(parsed.plan),
       products: parsed.plan.products.slice(0, 1000).map(p => ({ reference: p.value.reference, name: p.value.name, price: p.value.price, type: p.value.type })),
-      items: parsed.plan.items.slice(0, 2000).map(i => ({ reference: i.value.reference, name: i.value.name, kind: i.value.kind, baseUnit: i.value.baseUnit })),
+      items: parsed.plan.items.slice(0, 2000).map(i => ({ reference: i.value.reference, name: i.value.name, kind: i.value.kind, baseUnit: i.value.baseUnit, costCategory: i.value.costCategory ?? null })),
       recipes: valid ? parsed.plan.recipes.map(({ value: r }) => ({ reference: r.reference, name: r.name, instructions: r.instructions, lines: r.lines.map(l => line(l.value)), options: r.options.map(({ value: o }) => ({ name: o.name, kind: o.kind, replaces: o.replacesLineId, price: o.price ?? '', line: line(o.line) })) })) : [],
       previewId: null, expiresAt: null,
     };
@@ -82,7 +87,10 @@ export function registerExcelImport(app: FastifyInstance, pool: Pool) {
     if (new Date(draft.expires_at as string).getTime() < Date.now()) throw new ApiError(409, 'preview_expired', 'La vista previa venció. Vuelve a validar el archivo.');
     const issues: ImportIssue[] = []; const checked = await validateAgainstDatabase(c, plan, issues);
     if (issues.length || checked.fingerprint !== draft.inventory_fingerprint) throw new ApiError(409, 'catalog_changed', 'El catálogo cambió desde la validación. Vuelve a validar el archivo para revisar los conflictos.');
-    for (const { value: i } of plan.items) await c.query('INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES($1,$2,$3,$4,$5)', [i.id, i.name, i.reference, i.kind, i.baseUnit]);
+    for (const { value: i } of plan.items) {
+      await c.query('INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES($1,$2,$3,$4,$5)', [i.id, i.name, i.reference, i.kind, i.baseUnit]);
+      if (i.costCategory) await c.query('INSERT INTO inventory_item_cost_categories(item_id,category,actor_id) VALUES($1,$2,$3)', [i.id, i.costCategory, actor.user.id]);
+    }
     const products = await insertCatalogRows(c, checked.rows);
     const response: ExcelImportResult = { importId: previewId, summary: summary(plan) };
     await audit(c, actor, 'catalog.excel_imported', draft.reason as string, { importId: previewId, fileName: draft.file_name, summary: response.summary, products, itemIds: plan.items.map(i => i.value.id) }, draft.branch_id as string);

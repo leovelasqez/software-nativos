@@ -103,3 +103,59 @@ export function profitAndLoss(input: MonthInput) {
     inventarioSugerido: (input.days > 0 ? ventas / input.days : 0) * (input.targetDays ?? 7), metrics, costShare,
   };
 }
+
+// Fase 4 (Leo, 16-12-2026): proyección del mes en curso y escenarios "¿y si…?".
+/** Gastos que llegan una vez al mes: se proyectan completos, no al ritmo de los días. */
+export const FIXED_EXPENSES: readonly string[] = ['arriendo', 'nomina', 'servicios', 'contador', 'plataformas', 'credito'];
+
+export type ForecastInput = {
+  days: number;
+  /** Días ya terminados del mes (sin hoy) y lo vendido en ellos; el ritmo de venta sale de aquí. */
+  completedDays: number; salesCompleted: number;
+  /** Días transcurridos contando hoy: el ritmo de los gastos variables. */
+  elapsedDays: number;
+  sales: number; expenses: Record<string, number>;
+  /** Costo de lo vendido como % de las ventas (0 a 100). */
+  costRate: number;
+  /** Promedio de cada gasto fijo en los meses cerrados; null si aún no hay meses cerrados. */
+  fixedReference: Record<string, number> | null;
+};
+export type Scenario = { salesChange?: number; expenses?: Record<string, number | null | undefined> };
+
+/** Si sigue así: ventas al ritmo de los días terminados, gastos fijos completos, variables al ritmo de los días, costo según su %. */
+export function forecastMonth(input: ForecastInput, scenario: Scenario = {}) {
+  const finished = input.completedDays >= input.days;
+  const pace = input.completedDays > 0 ? input.salesCompleted / input.completedDays : input.elapsedDays > 0 ? input.sales / input.elapsedDays : 0;
+  const baseSales = finished ? input.sales : Math.max(input.sales, pace * input.days);
+  const ventas = baseSales * (1 + (scenario.salesChange ?? 0) / 100);
+  const costoVendido = ventas * input.costRate / 100;
+  const expenses = EXPENSE_CATEGORIES.map(c => {
+    const toDate = input.expenses[c.key] ?? 0;
+    const fixed = FIXED_EXPENSES.includes(c.key);
+    const reference = input.fixedReference?.[c.key] ?? 0;
+    const projected = finished ? toDate : fixed ? Math.max(toDate, reference) : input.elapsedDays > 0 ? toDate / input.elapsedDays * input.days : toDate;
+    const override = scenario.expenses?.[c.key];
+    const value = override === null || override === undefined ? projected : override;
+    return { key: c.key, label: c.label, operational: c.operational, fixed, toDate, projected, value, changed: value !== projected,
+      missing: !finished && fixed && toDate === 0 };
+  });
+  const gastosOp = sum(expenses.filter(e => e.operational).map(e => e.value));
+  const gastosNoOp = sum(expenses.filter(e => !e.operational).map(e => e.value));
+  const utilidadBruta = ventas - costoVendido;
+  const utilidadOperacional = utilidadBruta - gastosOp;
+  const utilidadNeta = utilidadOperacional - gastosNoOp;
+  const valueOf = (key: string) => expenses.find(e => e.key === key)!.value;
+  return {
+    ventas, baseSales, promedioVentaDia: ventas / input.days, costRate: input.costRate, costoVendido, expenses, gastosOp, gastosNoOp, totalGastos: gastosOp + gastosNoOp,
+    utilidadBruta, utilidadOperacional, utilidadNeta,
+    metrics: [
+      metric('costoProduccion', 'Costo de producción', input.costRate),
+      metric('arriendo', 'Participación arriendo', pct(valueOf('arriendo'), ventas)),
+      metric('servicios', 'Participación servicios', pct(valueOf('servicios'), ventas)),
+      metric('nomina', 'Participación nómina', pct(valueOf('nomina'), ventas)),
+      metric('margenNeto', 'Margen neto', pct(utilidadNeta, ventas)),
+      metric('margenOperacional', 'Margen operacional', pct(utilidadOperacional, ventas)),
+    ] as Metric[],
+  };
+}
+export type Forecast = ReturnType<typeof forecastMonth>;

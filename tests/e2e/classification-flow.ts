@@ -29,6 +29,13 @@ export async function exerciseProjections(page: Page) {
   await expect(page.getByText('Número de empleados guardado.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copiar Número de empleados' })).toBeVisible();
   await expect(page.getByRole('img', { name: /^Cascada: ventas/ })).toBeVisible();
+  // Fase 4: proyección del mes en curso y escenario que no se guarda.
+  await page.getByRole('button', { name: 'Proyectar' }).click();
+  await expect(page.getByRole('heading', { name: /^Si sigue así, cierras/ })).toBeVisible();
+  await page.getByLabel('Arriendo más administración del escenario').fill('90000000');
+  await expect(page.getByRole('table', { name: 'Proyección contra escenario' }).getByRole('row', { name: /^Utilidad neta/ })).toContainText('−$');
+  await page.getByRole('button', { name: 'Restablecer' }).click();
+  await expect(page.getByLabel('Arriendo más administración del escenario')).toHaveValue('');
   // Fase 3: comparar sucursales, mes a mes y margen por producto.
   await page.getByRole('button', { name: 'Comparar sucursales' }).click();
   await expect(page.getByRole('heading', { name: /^Sucursales lado a lado/ })).toBeVisible();
