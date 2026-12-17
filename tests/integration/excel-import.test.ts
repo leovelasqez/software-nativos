@@ -133,6 +133,30 @@ test('AC-002-08 (propiedad): Caja conserva textos largos y decimales de catálog
     const changed = (await post('preview', itemPayload)).json();
     await db.pool.query("INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES('conflict','Conflicto sintético','NEW-ONLY','raw','g')");
     assert.equal((await post('confirm', { previewId: changed.previewId })).statusCode, 409);
+    // Tipo de costo (proyecciones, 16-12-2026): columna opcional; los archivos sin ella siguen sirviendo.
+    const costed = await excelFixture(w => {
+      for (const name of ['Productos', 'Recetas', 'Ingredientes', 'Opciones', 'Insumos nuevos']) w.getWorksheet(name)!.eachRow((r, n) => { if (n > 1) r.values = []; });
+      w.getWorksheet('Insumos nuevos')!.addRows([['COST-LECHE', 'Leche con tipo sintética', 'Materia prima', 'ml', 'leche'], ['COST-NONE', 'Sin tipo sintético', 'Materia prima', 'g', '']]);
+    });
+    const costedPreview = (await post('preview', { ...payload, content: costed.toString('base64') })).json();
+    assert.equal(costedPreview.valid, true, JSON.stringify(costedPreview.issues));
+    assert.deepEqual(costedPreview.items.map((i: { costCategory: string | null }) => i.costCategory), ['leche', null]);
+    assert.equal((await post('confirm', { previewId: costedPreview.previewId })).statusCode, 200);
+    assert.deepEqual((await db.pool.query("SELECT i.reference,c.category FROM inventory_items i JOIN inventory_item_cost_categories c ON c.item_id=i.id WHERE i.reference LIKE 'COST-%'")).rows, [{ reference: 'COST-LECHE', category: 'leche' }]);
+    const wrongType = await excelFixture(w => { w.getWorksheet('Insumos nuevos')!.getCell('E2').value = 'Gasolina'; });
+    const wrongPreview = (await post('preview', { ...payload, content: wrongType.toString('base64') })).json();
+    assert.equal(wrongPreview.valid, false); assert.ok(wrongPreview.issues.some((i: { field: string }) => i.field === 'Tipo de costo'));
+    const oldTemplate = await excelFixture(w => { w.getWorksheet('Insumos nuevos')!.spliceColumns(5, 1); w.getWorksheet('Insumos nuevos')!.addRow(['OLD-TPL', 'Plantilla anterior sintética', 'Consumible', 'unit']); });
+    const oldPreview = (await post('preview', { ...payload, content: oldTemplate.toString('base64') })).json();
+    assert.ok(!oldPreview.issues.some((i: { field: string }) => i.field === 'Tipo de costo'), JSON.stringify(oldPreview.issues));
+    // Sin permiso de escribir costos se pueden importar insumos, pero no ponerles tipo de costo.
+    await db.pool.query("UPDATE app_users SET actions=array_remove(actions,'cost.write') WHERE login='excel-owner'");
+    const managerCosted = await excelFixture(w => {
+      for (const name of ['Productos', 'Recetas', 'Ingredientes', 'Opciones', 'Insumos nuevos']) w.getWorksheet(name)!.eachRow((r, n) => { if (n > 1) r.values = []; });
+      w.getWorksheet('Insumos nuevos')!.addRow(['COST-MGR', 'Gerente sintético', 'Materia prima', 'g', 'Leche']);
+    });
+    assert.equal((await post('preview', { ...payload, content: managerCosted.toString('base64') })).statusCode, 403);
+    await db.pool.query("UPDATE app_users SET actions=array_append(actions,'cost.write') WHERE login='excel-owner'");
     // Revoke access after preview: even an idempotent retry must check current permissions.
     await db.pool.query("UPDATE app_users SET actions=ARRAY['data.read']::text[] WHERE login='excel-owner'");
     assert.equal((await post('confirm', { previewId })).statusCode, 403);

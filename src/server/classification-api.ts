@@ -89,6 +89,14 @@ export function registerClassification(app: FastifyInstance, pool: Pool) {
     await audit(c, actor, 'classification.cash_movement', 'Clasificación de gasto de caja', { movementId: id, category }, movement.branch_id, [movement.branch_id]);
     return { id, category };
   }));
+  // Tipo de costo de un artículo, para el detalle de Inventario.
+  app.get('/api/classification/items/:id', { schema: { params: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: idSchema } } } }, async req => {
+    const actor = await authenticate(pool, req); const { id } = req.params as { id: string };
+    ownerOf(actor, actor.user.branch_ids, 'cost.read');
+    const row = (await pool.query<{ category: string | null }>('SELECT c.category FROM inventory_items i LEFT JOIN inventory_item_cost_categories c ON c.item_id=i.id WHERE i.id=$1', [id])).rows[0];
+    if (!row) throw notFound();
+    return { id, category: row.category };
+  });
   app.put('/api/classification/items/:id', { schema: { params: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: idSchema } },
     body: { type: 'object', additionalProperties: false, required: ['category'], properties: { category: nullable(costCategoryKeys) } } } }, req => mutate(req, async (c, actor) => {
     const { id } = req.params as { id: string }; const { category } = req.body as { category: string | null };

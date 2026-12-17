@@ -89,6 +89,26 @@ test('Proyecciones: cerrar mes, comparar, exportar y margen por producto', { tim
       assert.equal(history.items[0].closed, true); assert.equal(history.items[1].partial, true);
     });
 
+    await t.test('Proyectar el mes en curso con los meses cerrados', async () => {
+      // Día 5 del mes siguiente: 4 días terminados; el arriendo aún no se registra y se proyecta con el del mes cerrado.
+      const centro = await get(`/api/projections?branchId=centro&month=${next}`);
+      assert.equal(centro.partial, true);
+      const input = centro.forecast.input;
+      assert.equal(input.elapsedDays, 5); assert.equal(input.completedDays, 4);
+      assert.deepEqual(input.referenceMonths, [month]); assert.equal(input.fixedReference.arriendo, 500000);
+      const rent = centro.forecast.result.expenses.find((e: { key: string }) => e.key === 'arriendo');
+      assert.equal(rent.toDate, 0); assert.equal(rent.projected, 500000); assert.equal(rent.missing, true);
+      assert.ok(centro.forecast.result.gastosOp >= 500000);
+      // Milán no tiene meses cerrados: los gastos fijos son lo registrado.
+      const milan = await get(`/api/projections?branchId=milan&month=${next}`);
+      assert.equal(milan.forecast.input.fixedReference, null); assert.deepEqual(milan.forecast.input.referenceMonths, []);
+      assert.equal(milan.forecast.input.costRateSource, 'month');
+      // Un mes terminado: la base es lo real.
+      const past = await get(`/api/projections?branchId=centro&month=${month}`);
+      assert.equal(past.forecast.input.completedDays, past.days); assert.equal(past.forecast.result.ventas, past.profitAndLoss.ventas);
+      assert.equal(past.forecast.result.totalGastos, past.profitAndLoss.totalGastos);
+    });
+
     await t.test('Exportar a Excel', async () => {
       const r = await call('GET', `/api/projections/export?branchId=centro&month=${month}`);
       assert.equal(r.statusCode, 200);

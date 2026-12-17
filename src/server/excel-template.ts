@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { excelHeaders } from '../catalog-import.ts';
+import { COST_CATEGORIES } from '../classification.ts';
 import type { Item } from '../catalog.ts';
 
 export async function catalogTemplate(items: Item[]) {
@@ -22,7 +23,7 @@ export async function catalogTemplate(items: Item[]) {
     ['Factor', 'Cantidad × factor = cantidad base. Ejemplo: 1 porción × 150 = 150 g. Fuente: Ficha de porcionado.'],
     ['Opciones', 'Adición o Sustitución. Código opción único por receta. Sustitución requiere Línea reemplazada (Código línea de Ingredientes).'],
     ['Opciones: campos', 'Referencia producto, Código opción, Nombre opción, Tipo opción, Referencia insumo, Cantidad, Unidad, Tipo línea y Precio adicional COP son obligatorios.'],
-    ['Insumos nuevos', 'Referencia, Nombre, Tipo insumo (Materia prima/Consumible) y Unidad base (g/ml/unit) son obligatorios.'],
+    ['Insumos nuevos', 'Referencia, Nombre, Tipo insumo (Materia prima/Consumible) y Unidad base (g/ml/unit) son obligatorios. Tipo de costo es opcional y solo lo usa el Dueño: Proveeduría Nativos, Naranja, Frutas y verduras, Leche, Panadería, Alimentos, Yogurt, Material de empaque u Otros costos.'],
     ['Códigos', 'Código línea y Código opción: letras sin tildes, números, guion o guion bajo; comenzar por letra o número.'],
     ['Límites', '5 MB, 1.000 productos, 2.000 insumos, 20.000 filas en total. Hasta 100 líneas y 100 opciones por receta.'],
     ['Confirmación', 'Validar no cambia el catálogo. La vista previa vence en 30 minutos. Confirmar guarda todo el lote o nada.'],
@@ -38,7 +39,7 @@ export async function catalogTemplate(items: Item[]) {
     for (let row = 2; row <= 1001; row++) headers.forEach((h, index) => {
       const cell = sheet.getCell(row, index + 1);
       cell.numFmt = /Referencia|Código|Línea reemplazada/.test(h) ? '@' : /Precio|Cantidad|Factor|Tasa/.test(h) ? '0.######' : 'General';
-      const choices: Record<string, string[]> = { Tipo: ['Preparado', 'Terminado'], Exento: ['Sí', 'No'], 'Tipo línea': ['Ingrediente', 'Empaque'], 'Tipo opción': ['Adición', 'Sustitución'], 'Tipo insumo': ['Materia prima', 'Consumible'], 'Unidad base': ['g', 'ml', 'unit'] };
+      const choices: Record<string, string[]> = { Tipo: ['Preparado', 'Terminado'], Exento: ['Sí', 'No'], 'Tipo línea': ['Ingrediente', 'Empaque'], 'Tipo opción': ['Adición', 'Sustitución'], 'Tipo insumo': ['Materia prima', 'Consumible'], 'Unidad base': ['g', 'ml', 'unit'], 'Tipo de costo': COST_CATEGORIES.map(c => c.label) };
       if (choices[h]) cell.dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + choices[h]!.join(',') + '"'], showErrorMessage: true, errorTitle: 'Valor no permitido', error: 'Selecciona un valor de la lista.' };
     });
   }
