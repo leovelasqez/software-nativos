@@ -97,3 +97,7 @@
   .purchase-summary .stat-card { display: block; }
   .purchase-summary .stat-card > strong { margin: 8px 0 4px; font-size: 24px; }
 }
+/* Periodo "Fechas": Desde/Hasta debajo de los botones (17-12-2026). */
+.purchase-custom-range { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.purchase-custom-range label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+.purchase-custom-range input { min-height: 40px; }

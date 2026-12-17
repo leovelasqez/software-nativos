@@ -185,6 +185,12 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       assert.equal(listed.voided.reason, 'Se digitaron 10 kg en vez de 1 kg');
       const report = (await req('GET', '/api/reports/purchases?branchId=centro', undefined, owner)).json();
       assert.ok(!report.items.some((p: { id: string }) => p.id === wrong.json().id));
+      // Leo (17-12-2026): cada compra del informe trae su detalle (artículo, cantidad comprada y valor) para Administración.
+      for (const item of report.items as { lineCount: number; detail: { kind: string; name: string; quantity: string; unit: string; lineTotal: string }[] }[]) {
+        assert.equal(item.detail.filter(line => line.kind === 'item').length, item.lineCount);
+        for (const line of item.detail) assert.ok(line.name && line.quantity && line.unit && line.lineTotal, JSON.stringify(line));
+      }
+      assert.ok(report.items.length > 0);
       const moves = (await db.pool.query("SELECT quantity::text FROM inventory_movements WHERE purchase_id=$1 ORDER BY kind", [wrong.json().id])).rows.map(r => r.quantity);
       assert.deepEqual(moves, ['10000.000000', '-10000.000000']);
       await assert.rejects(db.pool.query('DELETE FROM purchase_voids'), /history_is_append_only/);

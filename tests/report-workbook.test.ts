@@ -61,3 +61,21 @@ test('Excel de informes (propiedad): encabezados legibles y únicos, sucursales 
     }));
   }), propertyOptions(80));
 });
+
+// Leo (17-12-2026): el detalle de compras y gastos se exporta como texto legible, una línea por artículo o gasto.
+test('Excel de Compras y Gastos de proveedor: el detalle sale legible, no como JSON', async () => {
+  const context: ReportContext = { kind: 'purchases', branchIds: ['centro'], from: '2026-12-16', to: '2026-12-16', timeZone: 'America/Bogota',
+    filters: { productId: null, customerId: null, supplierId: null, paymentMethod: null, sellerId: null }, lastSynchronizedAt: { centro: null } };
+  const items = [{ id: 'c1', supplier: 'ARA', detail: [
+    { kind: 'item', name: 'Café molido', quantity: '1', unit: 'paquete', baseUnit: 'g', package: 'Paquete de 250 g', lineTotal: '14000' },
+    { kind: 'expense', name: 'Domicilio', category: 'Otros gastos', lineTotal: '6000' }] },
+  { id: 'g1', category: 'Nómina', entries: [{ purchasedOn: '2026-12-16', supplier: 'Carolina', concept: 'Turno Erika', lineTotal: '45000' }] }];
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Uint8Array.from(reportWorkbook(context, new Map([['centro', 'Centro']]), items, { total: '1' })).buffer);
+  const sheet = workbook.getWorksheet('Datos')!;
+  const headers = (sheet.getRow(1).values as unknown[]).slice(1).map(String);
+  const cell = (row: number, header: string) => sheet.getRow(row).getCell(headers.indexOf(header) + 1).text;
+  assert.deepEqual(headers.filter(h => h === 'Detalle').length, 2);
+  assert.equal(cell(2, 'Detalle'), 'Café molido: 1 paquete (Paquete de 250 g) = 14000\nGasto Domicilio (Otros gastos) = 6000');
+  assert.equal(sheet.getRow(3).getCell(headers.lastIndexOf('Detalle') + 1).text, '2026-12-16 Carolina: Turno Erika = 45000');
+});
