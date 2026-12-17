@@ -1,18 +1,24 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
 import type { Actor } from './db.ts';
 import { ApiError, authenticate, requireAccess } from './security.ts';
 import { categoryText, expenseCategoryFor } from '../classification.ts';
-import { calculatorFields, calculatorResults, daysInMonth, profitAndLoss } from '../projections.ts';
+import { calculatorFields, calculatorResults, daysInMonth, profitAndLoss, PRODUCT_MARGIN_GOAL } from '../projections.ts';
+import { consumption, decimal, multiply, formatted } from '../catalog.ts';
+import type { Recipe } from '../catalog.ts';
+import { warehouseCosts } from './catalog-api.ts';
+import { xlsx } from './xlsx.ts';
 
-// Fase 2 de la calculadora de proyecciones (Leo, 14-12-2026): el mes de cada sucursal con sus datos reales.
+// Calculadora de proyecciones (Leo, 14 y 16-12-2026): el mes de cada sucursal con sus datos reales.
 // Solo los dueños (Leo y Brenda) lo ven, como el resto de costos.
 
 const monthPattern = '^20[0-9]{2}-(0[1-9]|1[0-2])$';
 /** Nativos empezó en diciembre de 2026: no hay reportes de meses anteriores (respuesta 9 de Leo). */
 export const FIRST_MONTH = '2026-12';
 const toPesos = (value: string | number | null | undefined) => Number(value ?? 0);
+type Db = Pool | PoolClient;
 
 function ownerOf(actor: Actor, branches: string[], action: 'cost.read' | 'cost.write') {
   if (actor.user.role !== 'owner') throw new ApiError(403, 'cost_denied', 'Las proyecciones son solo para los dueños.');
@@ -20,16 +26,24 @@ function ownerOf(actor: Actor, branches: string[], action: 'cost.read' | 'cost.w
   for (const branch of branches) requireAccess(actor, branch, action);
 }
 
-function bogotaMonth(date = new Date()) {
+export function bogotaMonth(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit' }).format(date);
 }
-function nextMonth(month: string) {
+export function nextMonth(month: string) {
   const [year, m] = month.split('-').map(Number) as [number, number];
   return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
 }
+export function previousMonth(month: string) {
+  const [year, m] = month.split('-').map(Number) as [number, number];
+  return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, '0')}`;
+}
+function checkMonth(month: string, now: Date) {
+  if (month < FIRST_MONTH) throw new ApiError(400, 'month_before_start', 'Los reportes empiezan en diciembre de 2026.');
+  if (month > bogotaMonth(now)) throw new ApiError(400, 'future_month', 'Ese mes todavía no empieza.');
+}
 
 /** Valor del inventario de las bodegas de las sucursales en un instante, con el costo vigente ese día (último precio de compra). */
-async function inventoryValue(db: Pool | PoolClient, branches: string[], instant: string) {
+async function inventoryValue(db: Db, branches: string[], instant: string) {
   const rows = (await db.query<{ item_id: string; name: string; quantity: string; unit_cost: string | null }>(`
     WITH balances AS (
       SELECT m.warehouse_id,m.item_id,sum(m.quantity) AS quantity FROM inventory_movements m JOIN warehouses w ON w.id=m.warehouse_id
@@ -58,14 +72,29 @@ async function inventoryValue(db: Pool | PoolClient, branches: string[], instant
   return { value, negativeItems: [...negative].sort(), itemsWithoutCost: [...withoutCost].sort() };
 }
 
-export async function monthProjection(db: Pool | PoolClient, branches: string[], month: string, now = new Date()) {
-  const current = bogotaMonth(now);
-  if (month > current) throw new ApiError(400, 'future_month', 'Ese mes todavía no empieza.');
+/** Lo que se guarda al cerrar un mes de una sucursal, y lo que se calcula en vivo para uno abierto. */
+export type BranchMonth = {
+  version: 1;
+  sales: number; employees: number | null; expenses: Record<string, number>; purchases: Record<string, number>;
+  inventoryStart: number; inventoryEnd: number; inventoryStartSource: 'closed' | 'live';
+  counts: { sales: number; refunds: number };
+  warnings: { unclassifiedExpenses: number; unclassifiedPurchases: number; negativeItems: string[]; itemsWithoutCost: string[] };
+  asOf: string;
+};
+type CloseRow = { id: string; data: BranchMonth; closedAt: string; closedBy: string };
+
+async function activeClose(db: Db, branchId: string, month: string) {
+  return (await db.query<CloseRow>(`SELECT c.id,c.data,c.closed_at AS "closedAt",u.name AS "closedBy" FROM projection_month_closes c JOIN app_users u ON u.id=c.actor_id
+    WHERE c.branch_id=$1 AND c.month=$2::date AND c.reopened_at IS NULL`, [branchId, `${month}-01`])).rows[0] ?? null;
+}
+
+/** El mes de una sucursal calculado con los datos de hoy. */
+async function liveBranchMonth(db: Db, branchId: string, month: string, now: Date): Promise<BranchMonth> {
+  const branches = [branchId];
   const from = `${month}-01`, to = `${nextMonth(month)}-01`;
   const bounds = (await db.query<{ start: Date; end: Date }>(`SELECT ($1::date::timestamp AT TIME ZONE 'America/Bogota') AS start,($2::date::timestamp AT TIME ZONE 'America/Bogota') AS "end"`, [from, to])).rows[0]!;
-  const partial = month === current;
   // Mes en curso: hasta el reloj de la base (microsegundos), nunca antes de lo ya registrado aunque el reloj del proceso vaya atrás.
-  const endInstant = partial
+  const endInstant = month === bogotaMonth(now)
     ? (await db.query<{ t: string }>(`SELECT to_char(greatest($1::timestamptz, clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS t`, [now.toISOString()])).rows[0]!.t
     : bounds.end.toISOString();
   const range = [branches, bounds.start.toISOString(), bounds.end.toISOString()];
@@ -105,49 +134,225 @@ export async function monthProjection(db: Pool | PoolClient, branches: string[],
     if (line.category) add(purchases, line.category, toPesos(line.amount)); else { unclassifiedPurchases += toPesos(line.amount); add(purchases, 'otrosCostos', toPesos(line.amount)); }
   }
 
-  const start = await inventoryValue(db, branches, bounds.start.toISOString());
+  // El inventario inicial es el final congelado del mes anterior si ese mes se cerró; si no, el valor en vivo.
+  const previous = month > FIRST_MONTH ? await activeClose(db, branchId, previousMonth(month)) : null;
+  const start = previous ? { value: previous.data.inventoryEnd, negativeItems: [], itemsWithoutCost: [] } : await inventoryValue(db, branches, bounds.start.toISOString());
   const end = await inventoryValue(db, branches, endInstant);
-  const inputs = (await db.query<{ branch_id: string; employees: number | null }>(`SELECT branch_id,employees FROM projection_month_inputs WHERE branch_id=ANY($1::text[]) AND month=$2::date`, [branches, from])).rows;
-  const employees = inputs.length === branches.length && inputs.every(r => r.employees !== null) ? inputs.reduce((a, r) => a + r.employees!, 0) : null;
-
-  const days = daysInMonth(month);
-  const input = { days, sales: toPesos(sales.total) - toPesos(refunds.total), employees, expenses, purchases, inventoryStart: start.value, inventoryEnd: end.value };
-  const fields = calculatorFields(input);
+  const employees = (await db.query<{ employees: number | null }>('SELECT employees FROM projection_month_inputs WHERE branch_id=$1 AND month=$2::date', [branchId, from])).rows[0]?.employees ?? null;
   return {
-    month, branchIds: branches, partial, from, to, days, asOf: endInstant,
+    version: 1, sales: toPesos(sales.total) - toPesos(refunds.total), employees, expenses, purchases,
+    inventoryStart: start.value, inventoryEnd: end.value, inventoryStartSource: previous ? 'closed' : 'live',
     counts: { sales: Number(sales.count), refunds: Number(refunds.count) },
-    calculator: { fields, results: calculatorResults(fields, days) },
-    profitAndLoss: profitAndLoss(input),
-    employees,
-    employeesByBranch: Object.fromEntries(branches.map(id => [id, inputs.find(r => r.branch_id === id)?.employees ?? null])),
     warnings: {
       unclassifiedExpenses, unclassifiedPurchases,
       negativeItems: [...new Set([...start.negativeItems, ...end.negativeItems])].sort(),
       itemsWithoutCost: [...new Set([...start.itemsWithoutCost, ...end.itemsWithoutCost])].sort(),
     },
+    asOf: endInstant,
   };
 }
 
-export function registerProjections(app: FastifyInstance, pool: Pool) {
-  const branchSchema = { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$' };
-  app.get('/api/projections', { schema: { querystring: { type: 'object', additionalProperties: false, required: ['branchId', 'month'],
-    properties: { branchId: branchSchema, month: { type: 'string', pattern: monthPattern } } } } }, async req => {
-    const actor = await authenticate(pool, req); const q = req.query as { branchId: string; month: string };
-    const branches = q.branchId === 'all' ? actor.user.branch_ids : [q.branchId];
-    ownerOf(actor, branches, 'cost.read');
-    if (q.month < FIRST_MONTH) throw new ApiError(400, 'month_before_start', 'Los reportes empiezan en diciembre de 2026.');
-    return monthProjection(pool, branches, q.month);
+const sumRecords = (records: Record<string, number>[]) => {
+  const out: Record<string, number> = {};
+  for (const r of records) for (const [k, v] of Object.entries(r)) out[k] = (out[k] ?? 0) + v;
+  return out;
+};
+
+export async function monthProjection(db: Db, branches: string[], month: string, now = new Date()) {
+  checkMonth(month, now);
+  const parts = await Promise.all(branches.map(async branchId => {
+    const close = await activeClose(db, branchId, month);
+    return { branchId, close, data: close ? close.data : await liveBranchMonth(db, branchId, month, now) };
+  }));
+  const data = parts.map(p => p.data);
+  const days = daysInMonth(month);
+  const employees = data.every(d => d.employees !== null) ? data.reduce((a, d) => a + d.employees!, 0) : null;
+  const input = {
+    days, sales: data.reduce((a, d) => a + d.sales, 0), employees,
+    expenses: sumRecords(data.map(d => d.expenses)), purchases: sumRecords(data.map(d => d.purchases)),
+    inventoryStart: data.reduce((a, d) => a + d.inventoryStart, 0), inventoryEnd: data.reduce((a, d) => a + d.inventoryEnd, 0),
+  };
+  const fields = calculatorFields(input);
+  const closed = parts.every(p => p.close !== null);
+  return {
+    month, branchIds: branches, partial: month === bogotaMonth(now) && !closed, closed, canClose: month < bogotaMonth(now),
+    from: `${month}-01`, to: `${nextMonth(month)}-01`, days, asOf: data.map(d => d.asOf).sort().at(-1)!,
+    closes: Object.fromEntries(parts.map(p => [p.branchId, p.close ? { closedAt: p.close.closedAt, closedBy: p.close.closedBy } : null])),
+    inventoryStartFromClose: data.every(d => d.inventoryStartSource === 'closed'),
+    counts: { sales: data.reduce((a, d) => a + d.counts.sales, 0), refunds: data.reduce((a, d) => a + d.counts.refunds, 0) },
+    calculator: { fields, results: calculatorResults(fields, days) },
+    profitAndLoss: profitAndLoss(input),
+    employees,
+    employeesByBranch: Object.fromEntries(parts.map(p => [p.branchId, p.data.employees])),
+    manual: ['numEmpleados'],
+    warnings: {
+      unclassifiedExpenses: data.reduce((a, d) => a + d.warnings.unclassifiedExpenses, 0),
+      unclassifiedPurchases: data.reduce((a, d) => a + d.warnings.unclassifiedPurchases, 0),
+      negativeItems: [...new Set(data.flatMap(d => d.warnings.negativeItems))].sort(),
+      itemsWithoutCost: [...new Set(data.flatMap(d => d.warnings.itemsWithoutCost))].sort(),
+    },
+  };
+}
+export type MonthProjection = Awaited<ReturnType<typeof monthProjection>>;
+
+function monthsUntil(now: Date, count: number) {
+  const months: string[] = [];
+  for (let m = bogotaMonth(now); m >= FIRST_MONTH && months.length < count; m = previousMonth(m)) months.unshift(m);
+  return months;
+}
+const summaryOf = (p: MonthProjection) => ({
+  month: p.month, closed: p.closed, partial: p.partial, ventas: p.profitAndLoss.ventas, costoVendido: p.profitAndLoss.costoVendido,
+  totalGastos: p.profitAndLoss.totalGastos, utilidadNeta: p.profitAndLoss.utilidadNeta, inventarioFinal: p.profitAndLoss.inventarioFinal,
+  margenNeto: p.profitAndLoss.metrics.find(m => m.key === 'margenNeto')!.value, costoProduccion: p.profitAndLoss.metrics.find(m => m.key === 'costoProduccion')!.value,
+});
+
+async function branchNames(db: Db, ids: string[]) {
+  return new Map((await db.query<{ id: string; name: string }>('SELECT id,name FROM branches WHERE id=ANY($1::text[])', [ids])).rows.map(r => [r.id, r.name]));
+}
+
+/** Margen de cada producto con receta activa: precio contra el costo de su receta al último precio de compra de la bodega de venta. */
+export async function productMargins(db: Db, branchId: string) {
+  const warehouse = (await db.query<{ id: string }>('SELECT id FROM warehouses WHERE branch_id=$1 AND is_default', [branchId])).rows[0];
+  if (!warehouse) throw new ApiError(404, 'not_found', 'La sucursal no tiene bodega de venta.');
+  const costs = new Map((await warehouseCosts(db, warehouse.id, '', 100_000)).map(r => [r.itemId, r.unitCost]));
+  const names = new Map((await db.query<{ id: string; name: string }>('SELECT id,name FROM inventory_items')).rows.map(r => [r.id, r.name]));
+  const rows = (await db.query<{ id: string; name: string; category: string; price: string; recipe: Recipe }>(`SELECT p.id,v.data->>'name' AS name,coalesce(v.data->>'category','') AS category,v.data->>'price' AS price,r.data AS recipe
+    FROM catalog_products p JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version
+    JOIN recipe_versions r ON r.product_id=p.id AND r.version=p.active_recipe_version WHERE p.archived_at IS NULL ORDER BY v.data->>'name'`)).rows;
+  const items = rows.map(row => {
+    let total = 0n; const missing: string[] = [];
+    try {
+      for (const line of consumption(row.recipe).items) {
+        const unitCost = costs.get(line.itemId);
+        if (unitCost === null || unitCost === undefined) { missing.push(names.get(line.itemId) ?? line.itemId); continue; }
+        total += decimal(multiply(line.quantity, unitCost));
+      }
+    } catch { missing.push('Receta sin consumo validado'); }
+    const price = Number(row.price); const cost = missing.length ? null : Number(formatted(total));
+    const margin = cost === null || price <= 0 ? null : (price - cost) / price * 100;
+    return { productId: row.id, name: row.name, category: row.category, price, cost, margin, ok: margin === null ? null : margin >= PRODUCT_MARGIN_GOAL, missing };
   });
+  items.sort((a, b) => (a.margin ?? Infinity) - (b.margin ?? Infinity) || a.name.localeCompare(b.name, 'es'));
+  return { branchId, goal: PRODUCT_MARGIN_GOAL, items };
+}
+
+function projectionWorkbook(p: MonthProjection, branchLabel: string) {
+  const f = p.calculator.fields; const r = p.calculator.results; const s = p.profitAndLoss;
+  const pct = (v: number) => Math.round(v * 10) / 10;
+  return xlsx([
+    { name: 'Para la calculadora', rows: [
+      ['Campo', 'Valor'], ['Sucursal', branchLabel], ['Mes de análisis', p.month], ['Ventas del mes', f.ventasMes], ['Número de empleados (escrito a mano)', f.numEmpleados ?? ''],
+      ...f.gastos.map(g => [g.label, g.value]), ...f.costos.map(c => [`Costo: ${c.label}`, c.value]),
+      ['Inventario', f.inventario], ['Días objetivo inventario', f.diasObjetivoInventario],
+      [], ['Lo que mostrará la calculadora', ''], ['Total gastos', r.totalGastos], ['Total costos', r.totalCostos], ['% costos', pct(r.pctCostos)],
+      ['Utilidad bruta (suma el inventario)', r.utilidadBruta], ['Utilidad operacional', r.utilidadOperacional], ['Utilidad neta', r.utilidadNeta],
+      ['Utilidad neta − inventario', r.utilidadNetaMenosInv], ['% utilidad neta − inventario', pct(r.ratioUtilInvVentas)],
+    ] },
+    { name: 'Estado de resultados', rows: [
+      ['Concepto', 'Valor'], ['Ventas', s.ventas], ['Promedio por día', Math.round(s.promedioVentaDia)], ['Inventario inicial', s.inventarioInicial], ['Compras del mes', s.compras],
+      ['Inventario final', s.inventarioFinal], ['Costo de lo vendido', s.costoVendido], ['Utilidad bruta', s.utilidadBruta], ['Gastos operacionales', s.gastosOp],
+      ['Utilidad operacional', s.utilidadOperacional], ['Gastos no operacionales', s.gastosNoOp], ['Utilidad neta', s.utilidadNeta], ['Inventario sugerido', Math.round(s.inventarioSugerido)],
+    ] },
+    { name: 'Metas', rows: [['Métrica', '% de las ventas', 'Meta', 'Estado'],
+      ...s.metrics.map(m => [m.label, pct(m.value), `${m.comparison === 'lt' ? 'menor a' : 'mayor a'} ${m.target} %`, m.ok ? 'Cumple' : 'No cumple']),
+      [], ['Participación dentro de las compras', '%', 'Meta', 'Estado'],
+      ...s.costShare.map(m => [m.label, pct(m.value), `menor a ${m.target} %`, m.ok ? 'Cumple' : 'No cumple'])] },
+    { name: 'Contexto', rows: [['Dato', 'Valor'], ['Sucursal', branchLabel], ['Mes', p.month], ['Estado', p.closed ? 'Mes cerrado (copia fija)' : p.partial ? 'Mes en curso' : 'Mes abierto'],
+      ['Cifras hasta', p.asOf], ['Ventas', p.counts.sales], ['Devoluciones', p.counts.refunds],
+      ['Gastos sin clasificar', p.warnings.unclassifiedExpenses], ['Compras sin clasificar', p.warnings.unclassifiedPurchases],
+      ['Artículos con existencias negativas', p.warnings.negativeItems.join(', ')], ['Artículos sin costo', p.warnings.itemsWithoutCost.join(', ')]] },
+  ]);
+}
+
+/** clock: reloj para decidir qué mes está en curso (las pruebas lo adelantan para cerrar un mes). */
+export function registerProjections(app: FastifyInstance, pool: Pool, clock: () => Date = () => new Date()) {
+  const branchSchema = { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$' };
+  const monthSchema = { type: 'string', pattern: monthPattern };
+  const scope = (actor: Actor, branchId: string) => branchId === 'all' ? actor.user.branch_ids : [branchId];
+  const query = { querystring: { type: 'object', additionalProperties: false, required: ['branchId', 'month'], properties: { branchId: branchSchema, month: monthSchema } } };
+
+  app.get('/api/projections', { schema: query }, async req => {
+    const actor = await authenticate(pool, req); const q = req.query as { branchId: string; month: string };
+    const branches = scope(actor, q.branchId); ownerOf(actor, branches, 'cost.read');
+    return monthProjection(pool, branches, q.month, clock());
+  });
+
+  app.get('/api/projections/export', { schema: query }, async (req, reply) => {
+    const actor = await authenticate(pool, req); const q = req.query as { branchId: string; month: string };
+    const branches = scope(actor, q.branchId); ownerOf(actor, branches, 'cost.read');
+    const projection = await monthProjection(pool, branches, q.month, clock());
+    const names = await branchNames(pool, branches);
+    const label = q.branchId === 'all' ? 'Todas las sucursales' : names.get(q.branchId) ?? q.branchId;
+    return reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="nativos-proyecciones-${q.branchId}-${q.month}.xlsx"`).send(projectionWorkbook(projection, label));
+  });
+
+  // Comparar: las sucursales lado a lado en un mes.
+  app.get('/api/projections/compare', { schema: { querystring: { type: 'object', additionalProperties: false, required: ['month'], properties: { month: monthSchema } } } }, async req => {
+    const actor = await authenticate(pool, req); const q = req.query as { month: string };
+    const branches = actor.user.branch_ids; ownerOf(actor, branches, 'cost.read');
+    const names = await branchNames(pool, branches);
+    const each = await Promise.all(branches.map(async id => ({ branchId: id, name: names.get(id) ?? id, projection: await monthProjection(pool, [id], q.month, clock()) })));
+    const total = await monthProjection(pool, branches, q.month, clock());
+    const view = (p: MonthProjection) => ({ ...summaryOf(p), profitAndLoss: p.profitAndLoss, employees: p.employees });
+    return { month: q.month, branches: each.sort((a, b) => a.name.localeCompare(b.name, 'es')).map(b => ({ branchId: b.branchId, name: b.name, ...view(b.projection) })), total: view(total) };
+  });
+
+  // Mes a mes: los últimos 12 meses (desde diciembre de 2026) de una sucursal o de todas.
+  app.get('/api/projections/history', { schema: { querystring: { type: 'object', additionalProperties: false, required: ['branchId'], properties: { branchId: branchSchema } } } }, async req => {
+    const actor = await authenticate(pool, req); const q = req.query as { branchId: string };
+    const branches = scope(actor, q.branchId); ownerOf(actor, branches, 'cost.read');
+    const months = monthsUntil(clock(), 12);
+    const items = [];
+    for (const month of months) items.push(summaryOf(await monthProjection(pool, branches, month, clock())));
+    return { branchId: q.branchId, items };
+  });
+
+  app.get('/api/projections/product-margins', { schema: { querystring: { type: 'object', additionalProperties: false, required: ['branchId'], properties: { branchId: branchSchema } } } }, async req => {
+    const actor = await authenticate(pool, req); const q = req.query as { branchId: string };
+    if (q.branchId === 'all') throw new ApiError(400, 'branch_required', 'Elige una sucursal: el costo depende de su bodega.');
+    ownerOf(actor, [q.branchId], 'cost.read');
+    return productMargins(pool, q.branchId);
+  });
+
   app.put('/api/projections/inputs', { schema: { body: { type: 'object', additionalProperties: false, required: ['branchId', 'month', 'employees'],
-    properties: { branchId: branchSchema, month: { type: 'string', pattern: monthPattern }, employees: { anyOf: [{ type: 'integer', minimum: 0, maximum: 1000 }, { type: 'null' }] } } } } },
+    properties: { branchId: branchSchema, month: monthSchema, employees: { anyOf: [{ type: 'integer', minimum: 0, maximum: 1000 }, { type: 'null' }] } } } } },
   req => transaction(pool, async c => {
     await c.query('SELECT pg_advisory_xact_lock(7301)');
     const actor = await authenticate(c, req); const b = req.body as { branchId: string; month: string; employees: number | null };
-    ownerOf(actor, [b.branchId], 'cost.write');
-    if (b.month < FIRST_MONTH) throw new ApiError(400, 'month_before_start', 'Los reportes empiezan en diciembre de 2026.');
+    ownerOf(actor, [b.branchId], 'cost.write'); checkMonth(b.month, clock());
+    if (await activeClose(c, b.branchId, b.month)) throw new ApiError(409, 'month_closed', 'Ese mes está cerrado. Reábrelo para cambiar el número de empleados.');
     await c.query(`INSERT INTO projection_month_inputs(branch_id,month,employees,actor_id) VALUES($1,$2::date,$3,$4)
       ON CONFLICT (branch_id,month) DO UPDATE SET employees=EXCLUDED.employees,actor_id=EXCLUDED.actor_id,updated_at=now()`, [b.branchId, `${b.month}-01`, b.employees, actor.user.id]);
     await audit(c, actor, 'classification.projection_input', 'Dato manual del mes para proyecciones', { month: b.month, employees: b.employees }, b.branchId, [b.branchId]);
     return { branchId: b.branchId, month: b.month, employees: b.employees };
+  }));
+
+  // Cerrar mes: congela el reporte de la sucursal. Solo meses que ya terminaron.
+  app.post('/api/projections/close', { schema: { body: { type: 'object', additionalProperties: false, required: ['branchId', 'month'], properties: { branchId: branchSchema, month: monthSchema } } } },
+  req => transaction(pool, async c => {
+    await c.query('SELECT pg_advisory_xact_lock(7301)');
+    const actor = await authenticate(c, req); const b = req.body as { branchId: string; month: string }; const now = clock();
+    ownerOf(actor, [b.branchId], 'cost.write'); checkMonth(b.month, now);
+    if (b.month >= bogotaMonth(now)) throw new ApiError(409, 'month_open', 'Solo se cierra un mes que ya terminó.');
+    if (await activeClose(c, b.branchId, b.month)) throw new ApiError(409, 'month_closed', 'Ese mes ya está cerrado.');
+    const data = await liveBranchMonth(c, b.branchId, b.month, now);
+    await c.query('INSERT INTO projection_month_closes(id,branch_id,month,data,actor_id) VALUES($1,$2,$3::date,$4,$5)', [randomUUID(), b.branchId, `${b.month}-01`, JSON.stringify(data), actor.user.id]);
+    await audit(c, actor, 'projection.month_closed', 'Cierre del mes en proyecciones', { month: b.month, sales: data.sales, inventoryEnd: data.inventoryEnd }, b.branchId, [b.branchId]);
+    return monthProjection(c, [b.branchId], b.month, now);
+  }));
+
+  app.post('/api/projections/reopen', { schema: { body: { type: 'object', additionalProperties: false, required: ['branchId', 'month', 'reason'],
+    properties: { branchId: branchSchema, month: monthSchema, reason: { type: 'string', minLength: 3, maxLength: 500 } } } } },
+  req => transaction(pool, async c => {
+    await c.query('SELECT pg_advisory_xact_lock(7301)');
+    const actor = await authenticate(c, req); const b = req.body as { branchId: string; month: string; reason: string }; const now = clock();
+    ownerOf(actor, [b.branchId], 'cost.write'); checkMonth(b.month, now);
+    if (b.reason.trim().length < 3) throw new ApiError(422, 'reason_required', 'Escribe por qué reabres el mes.');
+    const close = await activeClose(c, b.branchId, b.month);
+    if (!close) throw new ApiError(409, 'month_not_closed', 'Ese mes no está cerrado.');
+    await c.query('UPDATE projection_month_closes SET reopened_at=now(),reopened_by=$2,reopen_reason=$3 WHERE id=$1', [close.id, actor.user.id, b.reason.trim()]);
+    await audit(c, actor, 'projection.month_reopened', b.reason.trim(), { month: b.month, closedAt: close.closedAt }, b.branchId, [b.branchId]);
+    return monthProjection(c, [b.branchId], b.month, now);
   }));
 }

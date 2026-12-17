@@ -24,6 +24,8 @@ export const GOALS = {
   margenNeto: { target: 16, comparison: 'gt' },
   margenOperacional: { target: 18, comparison: 'gt' },
 } as const;
+/** Calculadora "Costos Producto" de la franquicia: margen bruto de cada producto, meta 65 % o más. */
+export const PRODUCT_MARGIN_GOAL = 65;
 export const COST_SHARE_GOALS: Record<string, number> = { proveeduria: 40, frutasVerduras: 25 };
 export type Metric = { key: string; label: string; value: number; target: number; comparison: 'lt' | 'gt'; ok: boolean };
 
