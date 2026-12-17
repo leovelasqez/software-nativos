@@ -47,6 +47,26 @@ function costAccess(actor: Actor, branch: string, action: 'cost.read' | 'cost.wr
   requireAccess(actor, branch, action);
   if (actor.user.role !== 'owner') throw new ApiError(403, 'cost_denied', 'Costos disponibles solo para el dueño.');
 }
+/** Costo vigente por unidad base de cada artículo en una bodega (también lo usan las proyecciones). */
+export async function warehouseCosts(db: Pool | PoolClient, warehouseId: string, after = '', limit = 101) {
+  // Current cost per base unit: the newest of the owner's reconciliation and the last purchase price
+  // (by effective/purchase date, then registration time); the initial inventory cost is only a fallback.
+  // A purchase whose inventory entry was reversed no longer sets the cost.
+  return (await db.query(`SELECT i.id AS "itemId",coalesce(latest.unit_cost,initial.unit_cost)::text AS "unitCost" FROM inventory_items i
+    LEFT JOIN LATERAL (SELECT c.unit_cost FROM (
+        SELECT r.unit_cost,r.effective_from AS day,r.created_at,r.id FROM inventory_cost_reconciliations r
+          WHERE r.warehouse_id=$1 AND r.item_id=i.id AND r.effective_from<=CURRENT_DATE
+        UNION ALL
+        SELECT round(l.line_total/l.base_quantity,6),p.purchased_on,p.created_at,l.id FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id
+          WHERE p.warehouse_id=$1 AND l.item_id=i.id AND p.purchased_on<=CURRENT_DATE
+            AND NOT EXISTS(SELECT 1 FROM inventory_movements pm JOIN inventory_movements rv ON rv.reverses_id=pm.id WHERE pm.purchase_id=p.id AND pm.item_id=l.item_id)
+      ) c ORDER BY c.day DESC,c.created_at DESC,c.id DESC LIMIT 1) latest ON true
+    LEFT JOIN LATERAL (SELECT m.unit_cost FROM inventory_movements m
+      WHERE m.item_id=i.id AND m.warehouse_id=$1 AND m.kind='initial' AND NOT EXISTS(SELECT 1 FROM inventory_movements reversal WHERE reversal.reverses_id=m.id)
+      ORDER BY m.created_at DESC,m.id DESC LIMIT 1) initial ON true
+    WHERE i.archived_at IS NULL AND i.id>$2 ORDER BY i.id LIMIT $3`, [warehouseId, after, limit])).rows as { itemId: string; unitCost: string | null }[];
+}
+
 export function registerCatalog(app: FastifyInstance, pool: Pool) {
   async function read(req: FastifyRequest, action: Action = 'data.read') {
     const q = req.query as Query; const actor = await authenticate(pool, req); requireAccess(actor, q.branchId, action);
@@ -309,24 +329,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
     for (const line of lines) { const lineId = randomUUID(); await c.query('INSERT INTO inventory_internal_consumption_lines(id,consumption_id,item_id,base_quantity,entry) VALUES($1,$2,$3,$4,$5)', [lineId, id, line.itemId, line.baseQuantity, JSON.stringify({ quantity: line.quantity, unit: line.unit, conversion: line.conversion })]); await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,internal_consumption_id,reason,entry) VALUES($1,$2,$3,'internal_consumption',-$4::numeric,$5,$6,$7)`, [randomUUID(), line.itemId, warehouseId, line.baseQuantity, id, b.reason, JSON.stringify({ consumptionId: id, lineId })]); }
     return { id, warehouseId, lines: lines.map(({ itemId, baseQuantity }) => ({ itemId, baseQuantity })) };
   }));
-  async function costs(warehouseId: string, after = '', limit = 101) {
-    // Current cost per base unit: the newest of the owner's reconciliation and the last purchase price
-    // (by effective/purchase date, then registration time); the initial inventory cost is only a fallback.
-    // A purchase whose inventory entry was reversed no longer sets the cost.
-    return (await pool.query(`SELECT i.id AS "itemId",coalesce(latest.unit_cost,initial.unit_cost)::text AS "unitCost" FROM inventory_items i
-      LEFT JOIN LATERAL (SELECT c.unit_cost FROM (
-          SELECT r.unit_cost,r.effective_from AS day,r.created_at,r.id FROM inventory_cost_reconciliations r
-            WHERE r.warehouse_id=$1 AND r.item_id=i.id AND r.effective_from<=CURRENT_DATE
-          UNION ALL
-          SELECT round(l.line_total/l.base_quantity,6),p.purchased_on,p.created_at,l.id FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id
-            WHERE p.warehouse_id=$1 AND l.item_id=i.id AND p.purchased_on<=CURRENT_DATE
-              AND NOT EXISTS(SELECT 1 FROM inventory_movements pm JOIN inventory_movements rv ON rv.reverses_id=pm.id WHERE pm.purchase_id=p.id AND pm.item_id=l.item_id)
-        ) c ORDER BY c.day DESC,c.created_at DESC,c.id DESC LIMIT 1) latest ON true
-      LEFT JOIN LATERAL (SELECT m.unit_cost FROM inventory_movements m
-        WHERE m.item_id=i.id AND m.warehouse_id=$1 AND m.kind='initial' AND NOT EXISTS(SELECT 1 FROM inventory_movements reversal WHERE reversal.reverses_id=m.id)
-        ORDER BY m.created_at DESC,m.id DESC LIMIT 1) initial ON true
-      WHERE i.archived_at IS NULL AND i.id>$2 ORDER BY i.id LIMIT $3`, [warehouseId, after, limit])).rows as { itemId: string; unitCost: string | null }[];
-  }
+  const costs = (warehouseId: string, after = '', limit = 101) => warehouseCosts(pool, warehouseId, after, limit);
   app.get('/api/warehouses/:id/costs', { schema: routeSchema('/api/warehouses/{id}/costs', 'get') }, async req => {
     const { q, actor, after, limit } = await read(req); costAccess(actor, q.branchId, 'cost.read'); const id = (req.params as Params).id;
     await warehouse(pool, id, q.branchId); return page(await costs(id, after, limit + 1), limit, r => r.itemId);

@@ -34,9 +34,9 @@ import { internalErrorLog } from './error-log.ts';
 interface UserInput { name: string; login: string; password: string; role: Role; branchIds: string[]; actions?: Action[]; active?: boolean; reason: string }
 interface ResourceInput { name: string; reason: string; active: boolean; isDefault: boolean; printerModel: string | null }
 type Params = { id: string; resourceId: string };
-export interface AppOptions { pool: Pool; origin: string; setupToken?: string; staticRoot?: string; backupDirectory?: string; backupRestoreDatabase?: string; backupRestoreConnection?: PoolConfig; whatsapp?: WhatsAppConfig; notificationTransport?: SendTransport; notificationScheduler?: boolean }
+export interface AppOptions { pool: Pool; origin: string; setupToken?: string; staticRoot?: string; backupDirectory?: string; backupRestoreDatabase?: string; backupRestoreConnection?: PoolConfig; whatsapp?: WhatsAppConfig; notificationTransport?: SendTransport; notificationScheduler?: boolean; projectionClock?: () => Date }
 
-export async function createApp({ pool, origin, setupToken, staticRoot, backupDirectory, backupRestoreDatabase, backupRestoreConnection, whatsapp = whatsappConfig(), notificationTransport, notificationScheduler = true }: AppOptions) {
+export async function createApp({ pool, origin, setupToken, staticRoot, backupDirectory, backupRestoreDatabase, backupRestoreConnection, whatsapp = whatsappConfig(), notificationTransport, notificationScheduler = true, projectionClock }: AppOptions) {
   const allowed = new URL(origin);
   const localSetup = allowed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(allowed.hostname);
   const setupTokenRequired = setupToken !== undefined || !localSetup;
@@ -56,7 +56,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   registerSellers(app, pool);
   registerLoyalty(app, pool);
   registerClassification(app, pool);
-  registerProjections(app, pool);
+  registerProjections(app, pool, projectionClock);
   const dummyHash = await hashPassword(randomBytes(32).toString('hex'));
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'no-referrer')
@@ -284,7 +284,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   // UX-1312-05: grupos de la Auditoría por tarea (patrones LIKE sobre audit_events.action).
   const auditGroups = { sales: ['sale.%', 'order.%', 'shift.%', 'cash.%', 'pos.%', 'customer.%', 'loyalty.%', 'catalog.post./api/customers%', 'catalog.post./api/loyalty%'],
     inventory: ['catalog.%/api/warehouses%', 'catalog.%/api/transfers%', 'catalog.%/api/purchases%', 'catalog.%/api/suppliers%', 'agent.inventory_imported', 'agent.purchase_registered', 'agent.supplier_created'],
-    catalog: ['catalog.%/api/products%', 'catalog.%/api/items%', 'catalog.excel_imported', 'agent.catalog_imported', 'agent.product_price_updated', 'seller.%', 'classification.%'],
+    catalog: ['catalog.%/api/products%', 'catalog.%/api/items%', 'catalog.excel_imported', 'agent.catalog_imported', 'agent.product_price_updated', 'seller.%', 'classification.%', 'projection.%'],
     access: ['session.%', 'user.%', 'setup.%', 'agent.created', 'agent.rotated', 'agent.access_updated'],
     settings: ['branch.%', 'warehouses.%', 'devices.%', 'backup.%', 'alegra_history.%', 'notification%', 'whatsapp%'] };
   app.get('/api/audit', { schema: routeSchema('/api/audit', 'get') }, async req => {

@@ -28,4 +28,16 @@ export async function exerciseProjections(page: Page) {
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.getByText('Número de empleados guardado.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copiar Número de empleados' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Cascada: ventas/ })).toBeVisible();
+  // Fase 3: comparar sucursales, mes a mes y margen por producto.
+  await page.getByRole('button', { name: 'Comparar sucursales' }).click();
+  await expect(page.getByRole('heading', { name: /^Sucursales lado a lado/ })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Utilidad neta' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mes a mes' }).click();
+  await expect(page.getByRole('heading', { name: /^Mes a mes/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Margen por producto' }).click();
+  await expect(page.getByRole('heading', { name: /^Margen por producto/ })).toBeVisible();
+  await expect(page.getByText(/productos · \d+ bajo la meta/)).toBeVisible();
+  await page.getByRole('button', { name: 'El mes' }).click();
+  await expect(page.getByRole('heading', { name: /^Tu estado de resultados/ })).toBeVisible();
 }
