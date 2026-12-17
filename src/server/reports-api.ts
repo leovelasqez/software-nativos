@@ -75,20 +75,24 @@ function purchaseDateRange(q: Query, parameters: unknown[]) {
 }
 async function summarizeSupplierExpenses(db: Pool | PoolClient, branches: string[], query: Query) {
   const params: unknown[] = [branches];
-  const { rows } = await db.query<{ branchId: string; category: string; lineTotal: string; paymentStatus: 'paid' | 'pending' }>(`
+  const { rows } = await db.query<{ branchId: string; category: string; lineTotal: string; paymentStatus: 'paid' | 'pending'; concept: string; purchasedOn: string; supplier: string; paymentMethod: string }>(`
     SELECT p.branch_id AS "branchId",e.line->>'category' AS category,
-      e.line->>'lineTotal' AS "lineTotal",p.data->>'paymentStatus' AS "paymentStatus"
-    FROM purchases p
+      e.line->>'lineTotal' AS "lineTotal",p.data->>'paymentStatus' AS "paymentStatus",
+      e.line->>'concept' AS concept,p.purchased_on::text AS "purchasedOn",s.data->>'name' AS supplier,p.payment_method AS "paymentMethod"
+    FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
     CROSS JOIN LATERAL jsonb_array_elements(p.data->'expenseLines') WITH ORDINALITY AS e(line, position)
     WHERE p.branch_id=ANY($1::text[]) AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)${purchaseDateRange(query, params)}
     ORDER BY p.purchased_on,p.id,e.position`, params);
   const zero = { paidAmount: 0n, pendingAmount: 0n };
   const total = { ...zero };
-  const groups = new Map<string, { id: string; branchId: string; category: string } & typeof zero>();
+  type Entry = { purchasedOn: string; supplier: string; concept: string; paymentMethod: string; paymentStatus: 'paid' | 'pending'; lineTotal: string };
+  const groups = new Map<string, { id: string; branchId: string; category: string; entries: Entry[] } & typeof zero>();
   for (const row of rows) {
     const categoryKey = row.category.normalize('NFC').toLocaleLowerCase('es-CO');
     const id = payloadHash(JSON.stringify([row.branchId, categoryKey]));
-    const group = groups.get(id) ?? { id, branchId: row.branchId, category: row.category, ...zero };
+    const group = groups.get(id) ?? { id, branchId: row.branchId, category: row.category, entries: [], ...zero };
+    // Detalle de cada gasto de la categoría (Leo, 17-12-2026): fecha, a quién, concepto y valor.
+    group.entries.push({ purchasedOn: row.purchasedOn, supplier: row.supplier, concept: row.concept, paymentMethod: row.paymentMethod, paymentStatus: row.paymentStatus === 'pending' ? 'pending' : 'paid', lineTotal: formatted(decimal(row.lineTotal)) });
     const status = row.paymentStatus === 'pending' ? 'pendingAmount' : 'paidAmount';
     const amount = decimal(row.lineTotal);
     group[status] += amount;
@@ -99,7 +103,7 @@ async function summarizeSupplierExpenses(db: Pool | PoolClient, branches: string
     amount: formatted(paidAmount + pendingAmount), paidAmount: formatted(paidAmount), pendingAmount: formatted(pendingAmount)
   });
   return {
-    items: Array.from(groups.values(), group => ({ id: group.id, branchId: group.branchId, category: group.category, ...amounts(group) })),
+    items: Array.from(groups.values(), group => ({ id: group.id, branchId: group.branchId, category: group.category, ...amounts(group), entries: group.entries.reverse() })),
     totals: amounts(total)
   };
 }
@@ -225,7 +229,11 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       items = sortInventory(rows.map(row => ({ id: `${row.warehouse_id}:${row.item_id}`, warehouseId: row.warehouse_id, warehouse: row.warehouse_name, itemId: row.item_id, name: row.name, reference: row.reference, unit: row.base_unit, quantity: row.quantity, minimum: row.minimum })));
       summary = summarizeInventory(items as { quantity?: string; minimum?: string | null }[]);
     } else if (kind === 'purchases') {
-      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text,p.data->>'invoiceNumber' AS invoice_number,p.data->>'paymentStatus' AS payment_status,jsonb_array_length(coalesce(p.data->'lines','[]'::jsonb)) AS line_count FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[]) AND p.warehouse_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)${purchaseDateRange(q, params)}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount, invoiceNumber: row.invoice_number ?? null, paymentStatus: row.payment_status ?? 'paid', lineCount: Number(row.line_count) }));
+      const params: unknown[] = [branches]; const rows = (await db.query(`SELECT p.id,p.branch_id,p.supplier_id,p.purchased_on::text,s.data->>'name' AS supplier,p.payment_method,p.paid_amount::text,p.data->>'invoiceNumber' AS invoice_number,p.data->>'paymentStatus' AS payment_status,jsonb_array_length(coalesce(p.data->'lines','[]'::jsonb)) AS line_count,
+        (SELECT coalesce(jsonb_agg(jsonb_build_object('kind','item','name',coalesce(i.name,'Artículo'),'quantity',l.line->>'quantity','unit',l.line->>'unit','baseUnit',i.base_unit,'package',l.line->'conversion'->>'source','lineTotal',l.line->>'lineTotal') ORDER BY l.position),'[]'::jsonb)
+          FROM jsonb_array_elements(coalesce(p.data->'lines','[]'::jsonb)) WITH ORDINALITY AS l(line, position) LEFT JOIN inventory_items i ON i.id=l.line->>'itemId')
+        || (SELECT coalesce(jsonb_agg(jsonb_build_object('kind','expense','name',e.line->>'concept','category',e.line->>'category','lineTotal',e.line->>'lineTotal') ORDER BY e.position),'[]'::jsonb)
+          FROM jsonb_array_elements(coalesce(p.data->'expenseLines','[]'::jsonb)) WITH ORDINALITY AS e(line, position)) AS detail FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=ANY($1::text[]) AND p.warehouse_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=p.id)${purchaseDateRange(q, params)}${q.supplierId ? ` AND p.supplier_id=$${params.push(q.supplierId)}` : ''}${q.paymentMethod ? ` AND p.payment_method=ANY($${params.push(purchaseMethods[q.paymentMethod] ?? [q.paymentMethod])}::text[])` : ''} ORDER BY p.id`, params)).rows; items = rows.map(row => ({ id: row.id, branchId: row.branch_id, supplierId: row.supplier_id, purchasedOn: row.purchased_on, supplier: row.supplier, paymentMethod: row.payment_method, paidAmount: row.paid_amount, invoiceNumber: row.invoice_number ?? null, paymentStatus: row.payment_status ?? 'paid', lineCount: Number(row.line_count), ...(agent ? {} : { detail: row.detail }) }));
       summary = summarizePurchases(items as { supplier?: string; paymentMethod?: string; paidAmount?: string; paymentStatus?: string }[]);
     } else if (kind === 'expenses') {
       const summary = await summarizeSupplierExpenses(db, branches, q);

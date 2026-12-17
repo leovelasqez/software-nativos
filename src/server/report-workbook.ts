@@ -19,7 +19,16 @@ const workbookLabels: Record<string, string> = {
 };
 const columnLabel = (key: string) => Object.hasOwn(workbookLabels, key) ? workbookLabels[key]! : reportLabel(key);
 // null is an empty cell (e.g. an item without a minimum), not the text "null".
-const cell = (value: unknown) => value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : value;
+// Detalle de compras y gastos (listas): una línea legible por elemento, no JSON.
+const detailLine = (entry: Record<string, unknown>) => entry.kind === 'item'
+  ? `${entry.name}: ${entry.quantity} ${entry.unit}${entry.package ? ` (${entry.package})` : ''} = ${entry.lineTotal}`
+  : entry.kind === 'expense' ? `Gasto ${entry.name} (${entry.category}) = ${entry.lineTotal}`
+  : `${entry.purchasedOn} ${entry.supplier}: ${entry.concept} = ${entry.lineTotal}`;
+const isDetail = (value: unknown): value is Record<string, unknown>[] => Array.isArray(value) && value.length > 0 && value.every(entry =>
+  entry !== null && typeof entry === 'object' && (['item', 'expense'].includes((entry as { kind?: unknown }).kind as string) || ('concept' in entry && 'purchasedOn' in entry)));
+const cell = (value: unknown, column = '') => value === null || value === undefined ? ''
+  : (column === 'detail' || column === 'entries') && Array.isArray(value) ? (isDetail(value) ? value.map(detailLine).join('\n') : '')
+  : typeof value === 'object' ? JSON.stringify(value) : value;
 
 export function reportWorkbook(context: ReportContext, branches: Map<string, string>,
   items: Record<string, unknown>[], totals: Record<string, string>) {
@@ -40,7 +49,7 @@ export function reportWorkbook(context: ReportContext, branches: Map<string, str
         .map(([key, value]) => [`Filtro: ${columnLabel(key)}`, value]),
       ...context.branchIds.map(id => [`Última sincronización (UTC) · ${branchCaption(id)}`, context.lastSynchronizedAt[id] ?? 'Sin confirmar']),
     ] },
-    { name: 'Datos', rows: [columns.map(columnLabel), ...items.map(item => columns.map(column => cell(item[column])))] },
+    { name: 'Datos', rows: [columns.map(columnLabel), ...items.map(item => columns.map(column => cell(item[column], column)))] },
     { name: 'Totales', rows: [['Concepto', 'Importe'], ...Object.entries(totals).map(([key, value]) => [reportLabel(key), value])] },
   ]);
 }

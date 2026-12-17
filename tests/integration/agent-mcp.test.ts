@@ -422,8 +422,12 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
         const expenseReport = expenseReportResponse.json() as { totals: Record<string, string>; items: { id: string; category: string }[] };
         assert.deepEqual(expenseReport.totals, { amount: '1300', paidAmount: '100', pendingAmount: '1200' });
         assert.deepEqual(expenseReport.items.map(({ id: _id, ...item }) => item).sort((a, b) => a.category.localeCompare(b.category)), [
-          { branchId: 'centro', category: 'Arriendo', amount: '1230', paidAmount: '30', pendingAmount: '1200' },
-          { branchId: 'centro', category: 'Servicios', amount: '70', paidAmount: '70', pendingAmount: '0' }
+          { branchId: 'centro', category: 'Arriendo', amount: '1230', paidAmount: '30', pendingAmount: '1200', entries: [
+            // Detalle por gasto (Leo, 17-12-2026): lo más reciente primero.
+            { purchasedOn: '2026-10-16', supplier: 'Insumos Sintéticos', concept: 'Arriendo de equipo', paymentMethod: 'transferencia', paymentStatus: 'paid', lineTotal: '30' },
+            { purchasedOn: '2026-10-15', supplier: 'Insumos Sintéticos', concept: 'Arrendamiento de octubre', paymentMethod: 'transferencia', paymentStatus: 'pending', lineTotal: '1200' }] },
+          { branchId: 'centro', category: 'Servicios', amount: '70', paidAmount: '70', pendingAmount: '0', entries: [
+            { purchasedOn: '2026-10-16', supplier: 'Insumos Sintéticos', concept: 'Mantenimiento', paymentMethod: 'transferencia', paymentStatus: 'paid', lineTotal: '70' }] }
         ]);
         const dailyReport = (await app.inject({ method: 'GET', url: expenseReportPath + '&from=2026-10-16&to=2026-10-16', headers: admin })).json();
         assert.deepEqual(dailyReport.totals, { amount: '100', paidAmount: '100', pendingAmount: '0' });

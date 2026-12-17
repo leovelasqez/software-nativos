@@ -2,6 +2,8 @@
 // y una tabla con solo las columnas que se leen (sin identificadores internos).
 import type { ReactNode } from 'react';
 import { reportValue } from './report-format.ts';
+import { purchaseUnitWord } from '../src/purchase-units.ts';
+import type { BaseUnit } from '../src/catalog.ts';
 
 type Row = Record<string, unknown>;
 type Summary = Record<string, unknown>;
@@ -96,6 +98,22 @@ export function InventoryView({ rows, summary }: { rows: Row[]; summary?: Summar
 }
 
 // ——— Compras ———
+// Detalle de cada compra y de cada gasto, plegado para no alargar la tabla (Leo, 17-12-2026).
+type DetailLine = { kind?: string; name?: string; quantity?: string; unit?: string; baseUnit?: string; package?: string | null; category?: string; lineTotal?: string };
+function boughtText(line: DetailLine) {
+  const quantity = Number(line.quantity);
+  const word = line.baseUnit ? purchaseUnitWord(str(line.unit), line.baseUnit as BaseUnit, quantity) : unit(line.unit);
+  const content = line.package ? ` de ${line.package.replace(/^Paquete de /i, '')}` : '';
+  return `${qty(line.quantity)} ${word}${content}`;
+}
+function PurchaseDetail({ lines }: { lines: DetailLine[] }) {
+  if (!lines.length) return null;
+  const items = lines.filter(line => line.kind === 'item').length; const expenses = lines.length - items;
+  const label = [items && plural(items, 'artículo', 'artículos'), expenses && plural(expenses, 'gasto', 'gastos')].filter(Boolean).join(' · ');
+  return <details className="report-detail"><summary>Ver {label}</summary><ul>
+    {lines.map((line, index) => <li key={index}><span><strong>{str(line.name)}</strong><small>{line.kind === 'expense' ? `Gasto · ${str(line.category)}` : boughtText(line)}</small></span><span>{money(line.lineTotal)}</span></li>)}
+  </ul></details>;
+}
 const purchaseMethods: Record<string, string> = { caja: 'Efectivo de la caja', cash: 'Efectivo guardado', efectivo: 'Efectivo guardado', card: 'Tarjeta', tarjeta: 'Tarjeta', transfer: 'Transferencia', transferencia: 'Transferencia', other: 'Otro', otro: 'Otro' };
 const purchaseMethod = (value: unknown) => purchaseMethods[str(value)] ?? str(value);
 export function PurchasesView({ rows, summary }: { rows: Row[]; summary?: Summary }) {
@@ -113,7 +131,7 @@ export function PurchasesView({ rows, summary }: { rows: Row[]; summary?: Summar
     </div>}
     <Table rows={rows} columns={[
       { label: 'Fecha', render: row => day(row.purchasedOn) },
-      { label: 'Proveedor', render: row => <><strong>{str(row.supplier)}</strong>{row.invoiceNumber || row.lineCount ? <Sub>{[row.invoiceNumber && `Factura ${str(row.invoiceNumber)}`, Number(row.lineCount) && plural(Number(row.lineCount), 'artículo', 'artículos')].filter(Boolean).join(' · ')}</Sub> : null}</> },
+      { label: 'Proveedor', render: row => <><strong>{str(row.supplier)}</strong>{row.invoiceNumber ? <Sub>Factura {str(row.invoiceNumber)}</Sub> : null}{Array.isArray(row.detail) ? <PurchaseDetail lines={row.detail as DetailLine[]} /> : Number(row.lineCount) ? <Sub>{plural(Number(row.lineCount), 'artículo', 'artículos')}</Sub> : null}</> },
       { label: 'Medio', render: row => <>{purchaseMethod(row.paymentMethod)}{row.paymentStatus === 'pending' && <Sub><span className="badge warning">Por pagar</span></Sub>}</> },
       { label: 'Pagado', numeric: true, render: row => money(row.paidAmount) },
     ]} />
@@ -121,6 +139,13 @@ export function PurchasesView({ rows, summary }: { rows: Row[]; summary?: Summar
 }
 
 // ——— Gastos de proveedor ———
+type ExpenseEntry = { purchasedOn?: string; supplier?: string; concept?: string; paymentStatus?: string; lineTotal?: string };
+function ExpenseEntries({ entries }: { entries: ExpenseEntry[] }) {
+  if (!entries.length) return null;
+  return <details className="report-detail"><summary>Ver {plural(entries.length, 'gasto', 'gastos')}</summary><ul>
+    {entries.map((entry, index) => <li key={index}><span><strong>{str(entry.concept)}</strong><small>{day(entry.purchasedOn)} · {str(entry.supplier)}{entry.paymentStatus === 'pending' ? ' · Por pagar' : ''}</small></span><span>{money(entry.lineTotal)}</span></li>)}
+  </ul></details>;
+}
 export function ExpensesView({ rows, totals, branchNames }: { rows: Row[]; totals: Record<string, string>; branchNames: boolean }) {
   const total = Number(totals.amount) || 0;
   return <>
@@ -130,7 +155,7 @@ export function ExpensesView({ rows, totals, branchNames }: { rows: Row[]; total
       Number(totals.pendingAmount) !== 0 && ['Por pagar', money(totals.pendingAmount)],
     ]} />
     <Table rows={rows} columns={[
-      { label: 'Categoría', render: row => <><strong>{str(row.category)}</strong>{branchNames && <Sub>{reportValue('branchId', row.branchId)}</Sub>}<span className="report-bar" aria-hidden="true"><span style={{ width: `${Math.max(2, Math.round((Number(row.amount) || 0) / (total || 1) * 100))}%` }} /></span></> },
+      { label: 'Categoría', render: row => <><strong>{str(row.category)}</strong>{branchNames && <Sub>{reportValue('branchId', row.branchId)}</Sub>}<span className="report-bar" aria-hidden="true"><span style={{ width: `${Math.max(2, Math.round((Number(row.amount) || 0) / (total || 1) * 100))}%` }} /></span><ExpenseEntries entries={Array.isArray(row.entries) ? row.entries as ExpenseEntry[] : []} /></> },
       { label: '% del total', numeric: true, render: row => total ? `${Math.round((Number(row.amount) || 0) / total * 100)}%` : '—' },
       { label: 'Pagado', numeric: true, render: row => money(row.paidAmount) },
       { label: 'Por pagar', numeric: true, render: row => Number(row.pendingAmount) ? money(row.pendingAmount) : '—' },

@@ -3,6 +3,8 @@ import { ItemPicker } from './ItemPicker.tsx';
 import './purchases.css';
 import { useEffect, useRef, useState } from 'react';
 import { dashboardDates } from '../src/dashboard.ts';
+import { PURCHASE_RANGES, inPurchaseRange, purchaseRangeBounds, purchaseRangeText } from '../src/purchase-range.ts';
+import type { PurchaseRange } from '../src/purchase-range.ts';
 import { allPages, api, date } from './api.ts';
 import { useBranchOperation } from './useBranchOperation.ts';
 import { formText, money, unitLabel } from './format.ts';
@@ -40,7 +42,6 @@ const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: ''
 const decimalPattern = '(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?';
 const amount = (value: number | string) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6 }).format(Number(value));
 
-type Range = 'month' | 'previous' | 'all';
 const paymentNames: Record<string, string> = { [CASH_DRAWER]: 'Efectivo de la caja', efectivo: 'Efectivo guardado', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
 const paymentLabel = (method: string) => paymentNames[method] ?? method;
 /** Nombre sin tildes ni mayúsculas, para avisar de proveedores repetidos. */
@@ -48,17 +49,11 @@ const foldName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f
 const shortDate = (day: string) => new Date(day + 'T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric' });
 const linesTotal = (rows: { lineTotal: string }[]) => rows.reduce((sum, row) => sum + Number(row.lineTotal), 0);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-/** Mes anterior a `month` ("2026-12" → "2026-11"). */
-function previousMonth(month: string) {
-  const [year, m] = month.split('-').map(Number) as [number, number];
-  return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, '0')}`;
-}
-
 export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   const [suppliers, setSuppliers] = useState<Supplier[] | null>(null); const [items, setItems] = useState<Item[]>([]); const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [purchases, setPurchases] = useState<Purchase[] | null>(null); const [error, setError] = useState(''); const [dialog, setDialog] = useState<'supplier' | 'purchase' | null>(null);
   const [voiding, setVoiding] = useState<Purchase | null>(null); const [offerCopy, setOfferCopy] = useState<{ purchase: Purchase; cashReturned: boolean | null } | null>(null); const [copyFrom, setCopyFrom] = useState<Purchase | null>(null);
-  const [range, setRange] = useState<Range>('month'); const [supplierFilter, setSupplierFilter] = useState(''); const [search, setSearch] = useState('');
+  const [range, setRange] = useState<PurchaseRange>('month'); const [customFrom, setCustomFrom] = useState(''); const [customTo, setCustomTo] = useState(''); const [supplierFilter, setSupplierFilter] = useState(''); const [search, setSearch] = useState('');
   const refreshId = useRef(0); const listRef = useRef<HTMLElement>(null);
   const canWrite = me.user.actions.includes('purchase.write');
   // Anular compras queda para Gerente y Dueño (Leo, 13-12-2026); el cajero solo registra.
@@ -79,9 +74,9 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   const itemName = (id: string) => items.find(i => i.id === id)?.name ?? 'Artículo';
   // La API entrega las compras por id (aleatorio): se ordenan por fecha de compra y, el mismo día, por hora de registro.
   const sorted = [...(purchases ?? [])].sort((a, b) => b.purchasedOn.localeCompare(a.purchasedOn) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
-  const thisMonth = dashboardDates(new Date()).today.slice(0, 7);
-  const ranges: { id: Range; label: string }[] = [{ id: 'month', label: 'Este mes' }, { id: 'previous', label: 'Mes anterior' }, { id: 'all', label: 'Todo' }];
-  const inRange = (p: Purchase) => range === 'all' || p.purchasedOn.startsWith(range === 'month' ? thisMonth : previousMonth(thisMonth));
+  const bounds = purchaseRangeBounds(range, dashboardDates(new Date()).today, { from: customFrom, to: customTo });
+  const inRange = (p: Purchase) => inPurchaseRange(p.purchasedOn, bounds);
+  const rangeText = purchaseRangeText(range);
   const needle = search.trim().toLowerCase();
   const matches = (p: Purchase) => !needle || [p.supplierName, p.invoiceNumber ?? '', p.notes ?? '', ...p.lines.map(l => itemName(l.itemId)), ...(p.expenseLines ?? []).flatMap(e => [e.concept, e.category])].some(text => text.toLowerCase().includes(needle));
   const visible = sorted.filter(p => inRange(p) && (!supplierFilter || p.supplierId === supplierFilter) && matches(p));
@@ -106,7 +101,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   </div>}>Lo que se compra y se paga en esta sucursal: mercancía que entra al inventario y gastos (gas, transporte, reparaciones…).</Heading>
     {error && <Notice error>{error} <button className="text-button" onClick={() => void refresh()}>Reintentar consulta</button></Notice>}
     {purchases && purchases.length > 0 && <div className="summary-grid purchase-summary" aria-live="polite">
-      <section className="stat-card"><span className="eyebrow">{range === 'month' ? 'PAGADO ESTE MES' : range === 'previous' ? 'PAGADO EL MES ANTERIOR' : 'PAGADO EN TOTAL'}{supplierFilter || needle ? ' · CON FILTRO' : ''}</span><strong>{money(String(totals.paid), 0)}</strong>
+      <section className="stat-card"><span className="eyebrow">{rangeText ? `PAGADO ${rangeText.toUpperCase()}` : 'PAGADO EN TOTAL'}{supplierFilter || needle ? ' · CON FILTRO' : ''}</span><strong>{money(String(totals.paid), 0)}</strong>
         <p>{plural(valid.length, 'compra', 'compras')}{voidedCount > 0 && ` · ${plural(voidedCount, 'anulada', 'anuladas')} (no suman)`}</p>
         {byPayment.length > 0 && <dl className="purchase-by-payment">{byPayment.map(([method, value]) => <div key={method}><dt>{paymentLabel(method)}</dt><dd>{money(String(value), 0)}</dd></div>)}</dl>}</section>
       <section className="stat-card"><span className="eyebrow">MERCANCÍA AL INVENTARIO</span><strong>{money(String(totals.items), 0)}</strong><p>Artículos que entraron a la bodega.</p></section>
@@ -114,7 +109,8 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
     </div>}
     <section className="panel purchase-list" ref={listRef}><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{filtered && purchases?.length && visible.length !== purchases.length ? `${visible.length} de ${plural(purchases.length, 'compra', 'compras')}` : plural(purchases?.length ?? 0, 'compra', 'compras')}</span></header>
       {purchases && purchases.length > 0 && <div className="purchase-filters">
-        <div className="purchase-range"><span id="purchase-range-label">Periodo</span><div className="report-ranges" role="group" aria-labelledby="purchase-range-label">{ranges.map(r => <button key={r.id} type="button" className="report-range" aria-pressed={range === r.id} onClick={() => setRange(r.id)}>{r.label}</button>)}</div></div>
+        <div className="purchase-range"><span id="purchase-range-label">Periodo</span><div className="report-ranges" role="group" aria-labelledby="purchase-range-label">{PURCHASE_RANGES.map(r => <button key={r.id} type="button" className="report-range" aria-pressed={range === r.id} onClick={() => { if (r.id === 'custom' && !customFrom && !customTo) { const day = dashboardDates(new Date()).today; setCustomFrom(day); setCustomTo(day); } setRange(r.id); }}>{r.label}</button>)}</div>
+          {range === 'custom' && <div className="purchase-custom-range"><label>Desde<input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} /></label><label>Hasta<input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)} /></label></div>}</div>
         <label>Proveedor<select value={supplierFilter} onChange={e => setSupplierFilter(e.target.value)}><option value="">Todos los proveedores</option>{(suppliers ?? []).map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
         <label>Buscar<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Artículo, gasto, categoría o factura" /></label>
       </div>}
@@ -122,7 +118,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       {purchases?.length === 0 && <div className="empty purchase-empty"><p>Aún no hay compras registradas en esta sucursal.</p>
         {canWrite && <p className="muted">{needsSupplier ? 'Empieza con «Crear proveedor»: la tienda, el distribuidor o quien te vende.' : 'Registra aquí la mercancía que compras —entra sola al inventario con su costo— y los gastos que pagas, como el gas o el transporte.'}</p>}
         {canWrite && suppliers && !needsSupplier && <button className="primary" onClick={openPurchase}>Registrar la primera compra</button>}</div>}
-      {purchases && purchases.length > 0 && !visible.length && <div className="empty purchase-empty"><p>No hay compras con estos filtros{range === 'month' ? ' este mes' : range === 'previous' ? ' el mes anterior' : ''}.</p><button className="secondary" onClick={clearFilters}>Ver todas las compras</button></div>}
+      {purchases && purchases.length > 0 && !visible.length && <div className="empty purchase-empty"><p>No hay compras con estos filtros{rangeText ? ` ${rangeText}` : ''}.</p><button className="secondary" onClick={clearFilters}>Ver todas las compras</button></div>}
       {visible.map(p => {
         const expenses = p.expenseLines ?? [];
         const warehouse = p.warehouseId ? warehouses.find(w => w.id === p.warehouseId)?.name ?? 'Bodega' : null;
