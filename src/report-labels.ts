@@ -1,5 +1,5 @@
 export const reportNames = {
-  sales: 'Ventas', sellers: 'Ventas por vendedor', cash: 'Caja', inventory: 'Inventario',
+  sales: 'Ventas', products: 'Ventas por producto', sellers: 'Ventas por vendedor', cash: 'Caja', inventory: 'Inventario',
   purchases: 'Compras', expenses: 'Gastos de proveedor', waste: 'Desperdicio y consumo', loyalty: 'Fidelización',
 } as const;
 export type ReportKind = keyof typeof reportNames;
@@ -15,7 +15,8 @@ const labels: Record<string, string> = {
   redemption: 'Canje de puntos', redeemedAmount: 'Valor canjeado', tips: 'Propinas', tip: 'Propina', shipping: 'Domicilio',
   refunds: 'Devoluciones', cash: 'Efectivo', digital: 'Pagos digitales', total: 'Total', subtotal: 'Subtotal',
   rounding: 'Redondeo', gross: 'Importe bruto', amount: 'Importe', paidAmount: 'Pagado', pendingAmount: 'Por pagar', received: 'Recibido',
-  category: 'Categoría',
+  category: 'Categoría', units: 'Unidades netas', soldUnits: 'Unidades vendidas', refundedUnits: 'Unidades devueltas',
+  lastSoldAt: 'Última venta', status: 'Estado',
   applied: 'Aplicado', cashApplied: 'Efectivo aplicado', cashDelta: 'Movimiento de efectivo', change: 'Cambio',
   tipPaid: 'Propina pagada', shippingPaid: 'Domicilio pagado', warehouse: 'Bodega', warehouseId: 'Bodega',
   item: 'Artículo', itemId: 'Artículo', quantity: 'Cantidad', minimum: 'Mínimo', supplier: 'Proveedor', supplierId: 'Proveedor',

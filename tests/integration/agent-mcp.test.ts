@@ -71,6 +71,11 @@ test('AC-010-05/06/07 — conexión MCP HTTP real de consulta y administración 
       assert.equal(report.context.lastSynchronizedAt.centro, null);
       const empty = parse(await client.callTool({ name: 'nativos_report_get', arguments: { ...args, from: '2026-10-14', to: '2026-10-14' } }));
       assert.equal(empty.items.length, 0);
+      // Ventas por producto: el producto vendido ese día cuenta la venta; el día anterior sale sin ventas.
+      const byProduct = parse(await client.callTool({ name: 'nativos_report_get', arguments: { branchId: 'centro', kind: 'products', from: args.from, to: args.to, productId: 'mcp-product' } }));
+      assert.deepEqual(byProduct.items.map((row: { id: string; saleCount: number }) => [row.id, row.saleCount]), [['mcp-product', 1]]);
+      const quietDay = parse(await client.callTool({ name: 'nativos_report_get', arguments: { branchId: 'centro', kind: 'products', from: '2026-10-14', to: '2026-10-14', status: 'sold' } }));
+      assert.equal(quietDay.summary.sold, 0); assert.deepEqual(quietDay.items, []);
       const all = parse(await client.callTool({ name: 'nativos_report_get', arguments: { branchId: 'all', kind: 'sales' } }));
       assert.deepEqual(all.context.branchIds, ['centro']);
       for (const arguments_ of [{ ...args, from: '2026-02-30' }, { ...args, sql: 'SELECT 1' }, { ...args, limit: 101 }, { ...args, supplierId: 'supplier' }])

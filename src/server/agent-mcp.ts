@@ -53,10 +53,11 @@ const definitions: Definition[] = [
   read('nativos_recipes_list', 'Consulta recetas activas sin costos. Catálogo compartido; recorre nextCursor para completar resultados.', '/api/agent/v1/recipes', { branchId: id, ...paging }, ['branchId']),
   read('nativos_inventory_list', 'Existencias y mínimos por bodega de la sucursal. Datos centrales; revisa contexto de sincronización. Recorre nextCursor.', '/api/agent/v1/inventory', { branchId: id, ...paging }, ['branchId']),
   read('nativos_movements_list', 'Consulta movimientos de inventario sin costos de la sucursal. Recorre nextCursor.', '/api/agent/v1/movements', { branchId: id, ...paging }, ['branchId']),
-  read('nativos_report_get', 'Informe con totales, filtros y última sincronización. Fechas inclusivas de Colombia YYYY-MM-DD. branchId admite all para las sucursales autorizadas. sales/sellers: producto, cliente, vendedor, medio; purchases: proveedor/medio (requiere purchase.read); waste: producto; loyalty: cliente. Otros filtros incompatibles se rechazan. Recorre nextCursor; no sumes totales de nuevo por página.', '/api/agent/v1/reports', {
-    branchId: id, ...paging, kind: { type: 'string', enum: ['sales', 'sellers', 'cash', 'inventory', 'purchases', 'waste', 'loyalty'] },
+  read('nativos_report_get', 'Informe con totales, filtros y última sincronización. Fechas inclusivas de Colombia YYYY-MM-DD. branchId admite all para las sucursales autorizadas. sales/sellers: producto, cliente, vendedor, medio; purchases: proveedor/medio (requiere purchase.read); waste: producto; products (unidades vendidas por producto, incluye los que no se vendieron): producto y status sold|unsold; loyalty: cliente. Otros filtros incompatibles se rechazan. Recorre nextCursor; no sumes totales de nuevo por página.', '/api/agent/v1/reports', {
+    branchId: id, ...paging, kind: { type: 'string', enum: ['sales', 'products', 'sellers', 'cash', 'inventory', 'purchases', 'waste', 'loyalty'] },
     from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-    productId: id, customerId: id, supplierId: id, sellerId: id, paymentMethod: { type: 'string', maxLength: 30 }
+    productId: id, customerId: id, supplierId: id, sellerId: id, paymentMethod: { type: 'string', maxLength: 30 },
+    status: { type: 'string', enum: ['sold', 'unsold'] }
   }, ['branchId', 'kind']),
   {
     ...read('nativos_suppliers_list', 'Busca proveedores de una sucursal por nombre o NIT. Recorre nextCursor.', '/api/agent/v1/suppliers',

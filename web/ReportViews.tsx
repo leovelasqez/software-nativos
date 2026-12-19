@@ -70,6 +70,29 @@ export function SellersView({ rows, totals }: { rows: Row[]; totals: Record<stri
   </>;
 }
 
+// ——— Ventas por producto ———
+// Cada producto del catálogo con sus unidades del período: lo que se vende arriba, lo que no se vendió al final.
+export function ProductsView({ rows, summary }: { rows: Row[]; summary?: Summary }) {
+  const s = summary as { products: number; sold: number; unsold: number; units: string; amount: string } | undefined;
+  const best = Math.max(1, ...rows.map(row => Number(row.units) || 0));
+  return <>
+    {s && <Figures cards={[
+      ['Productos con ventas', `${s.sold} de ${s.products}`],
+      ['Sin ventas', String(s.unsold), 'Ninguna unidad vendida en el período'],
+      ['Unidades vendidas', qty(s.units), 'Netas de devoluciones'],
+      ['Vendido', money(s.amount)],
+    ]} />}
+    <Table rows={rows} columns={[
+      { label: 'Producto', render: row => <><strong>{str(row.name)}</strong>{row.category || row.reference ? <Sub>{[str(row.category), str(row.reference)].filter(Boolean).join(' · ')}</Sub> : null}{Number(row.units) > 0 ? <span className="report-bar" aria-hidden="true"><span style={{ width: `${Math.max(2, Math.round((Number(row.units) || 0) / best * 100))}%` }} /></span> : null}</> },
+      { label: 'Estado', render: row => <span className={`report-status is-${row.status === 'Con ventas' ? 'ok' : 'warn'}`}>{str(row.status)}</span> },
+      { label: 'Unidades', numeric: true, render: row => <>{qty(row.units)}{Number(row.refundedUnits) ? <Sub>{qty(row.refundedUnits)} {Number(row.refundedUnits) === 1 ? 'devuelta' : 'devueltas'}</Sub> : null}</> },
+      { label: 'Ventas', numeric: true, render: row => str(row.saleCount) },
+      { label: 'Vendido', numeric: true, render: row => money(row.amount) },
+      { label: 'Última venta', render: row => row.lastSoldAt ? dateTime(row.lastSoldAt) : '—' },
+    ]} />
+  </>;
+}
+
 // ——— Inventario ———
 const statusLabel: Record<string, [string, string]> = { negative: ['Negativo', 'bad'], low: ['Bajo mínimo', 'warn'], ok: ['Bien', 'ok'], 'no-minimum': ['Sin mínimo', 'muted'] };
 function inventoryStatus(row: Row) {

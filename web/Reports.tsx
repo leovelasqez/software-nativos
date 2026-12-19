@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Heading, Notice } from './components.tsx';
 import { allPages, api, date } from './api.ts';
 import { reportValue } from './report-format.ts';
-import { ExpensesView, InventoryView, LoyaltyView, PurchasesView, SellersView, WasteView } from './ReportViews.tsx';
+import { ExpensesView, InventoryView, LoyaltyView, ProductsView, PurchasesView, SellersView, WasteView } from './ReportViews.tsx';
 import { reportNames } from '../src/report-labels.ts';
 import { methods as paymentLabels } from './pos-ui.ts';
 import { SalesOverview, SalesReport } from './SalesReport.tsx';
@@ -35,7 +35,7 @@ function CashSummary({ items, net, complete }: { items: CashReportItem[]; net: s
 // Cuántos registros tiene el informe completo (no solo la página que se ve).
 function recordCount(kind: string, report: Report) {
   const total = (key: string) => typeof report.summary?.[key] === 'number' ? report.summary[key] as number : null;
-  const [key, one, many] = ({ sales: ['sales', 'venta', 'ventas'], purchases: ['purchases', 'compra', 'compras'], inventory: ['items', 'artículo', 'artículos'], waste: ['records', 'registro', 'registros'], loyalty: ['movements', 'movimiento', 'movimientos'], sellers: ['', 'vendedor', 'vendedores'], expenses: ['', 'categoría', 'categorías'], cash: ['', 'registro', 'registros'] } as Record<string, [string, string, string]>)[kind] ?? ['', 'registro', 'registros'];
+  const [key, one, many] = ({ sales: ['sales', 'venta', 'ventas'], products: ['listed', 'producto', 'productos'], purchases: ['purchases', 'compra', 'compras'], inventory: ['items', 'artículo', 'artículos'], waste: ['records', 'registro', 'registros'], loyalty: ['movements', 'movimiento', 'movimientos'], sellers: ['', 'vendedor', 'vendedores'], expenses: ['', 'categoría', 'categorías'], cash: ['', 'registro', 'registros'] } as Record<string, [string, string, string]>)[kind] ?? ['', 'registro', 'registros'];
   const count = total(key); const value = count ?? report.items.length;
   return `${value}${count === null && report.nextCursor ? '+' : ''} ${value === 1 ? one : many}`;
 }
@@ -48,12 +48,12 @@ export function Reports({ branchId }: { branchId: string }) {
   const { productId, customerId, supplierId } = selection.branchId === branchId ? selection : emptyFilters;
   function selectFilter(key: keyof typeof emptyFilters, value: string) { setSelection(previous => ({ ...(previous.branchId === branchId ? previous : emptyFilters), branchId, [key]: value })); }
   const [paymentMethod, setPaymentMethod] = useState(''); const [rangeTick, setRangeTick] = useState(0);
-  const [sellerId, setSellerId] = useState('');
+  const [sellerId, setSellerId] = useState(''); const [status, setStatus] = useState('');
   const [sellers, setSellers] = useState<Choice[]>([]);
   useEffect(() => { let active=true; setSellerId(''); setSellers([]); void api<{items:Choice[]}>(`/seller-options?branchId=${branchId}`).then(result=>{if(active)setSellers(result.items);}).catch(()=>{}); return()=>{active=false;}; },[branchId]);
   const [products, setProducts] = useState<Choice[]>([]); const [customers, setCustomers] = useState<Choice[]>([]); const [suppliers, setSuppliers] = useState<Choice[]>([]);
   const [report, setReport] = useState<Report | null>(null); const [error, setError] = useState(''); const [loading,setLoading] = useState(false); const generation=useRef(0);
-  const query = () => new URLSearchParams({ branchId, limit: '20', ...((kind === 'sales' || kind === 'sellers') && sellerId ? { sellerId } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...((kind === 'sales' || kind === 'waste') && productId ? { productId } : {}), ...((kind === 'sales' || kind === 'loyalty') && customerId ? { customerId } : {}), ...(kind === 'purchases' && supplierId ? { supplierId } : {}), ...((kind === 'sales' || kind === 'purchases') && paymentMethod ? { paymentMethod } : {}) });
+  const query = () => new URLSearchParams({ branchId, limit: '20', ...((kind === 'sales' || kind === 'sellers') && sellerId ? { sellerId } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...((kind === 'sales' || kind === 'waste' || kind === 'products') && productId ? { productId } : {}), ...(kind === 'products' && status ? { status } : {}), ...((kind === 'sales' || kind === 'loyalty') && customerId ? { customerId } : {}), ...(kind === 'purchases' && supplierId ? { supplierId } : {}), ...((kind === 'sales' || kind === 'purchases') && paymentMethod ? { paymentMethod } : {}) });
   async function load() {
     const current=++generation.current; setError(''); setReport(null); setLoading(true);
     try { const result=await api<Report>(`/reports/${kind}?${query()}`); if(current===generation.current)setReport(result); }
@@ -88,15 +88,16 @@ export function Reports({ branchId }: { branchId: string }) {
     { id: 'month', label: 'Este mes', from: monthStart(), to: '' },
     { id: 'all', label: 'Todo el historial', from: '', to: '' },
   ];
-  const extraFilters = Boolean(sellerId || productId || customerId || supplierId || paymentMethod);
+  const extraFilters = Boolean(sellerId || productId || customerId || supplierId || paymentMethod || (kind === 'products' && status));
   return <><Heading eyebrow="CONSULTA ONLINE" title="Informes">Ventas, caja, inventario y compras confirmados. Lo que la Caja registra sin internet aparece cuando se sincroniza.</Heading>
     <section className="panel report-filters"><div className="fields report-main-fields">
       <label>Informe<select value={kind} onChange={e => { setKind(e.target.value); setPaymentMethod(''); }}>{kinds.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
       <label>Desde<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Hasta<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-    </div>{(kind === 'sales' || kind === 'sellers' || kind === 'waste' || kind === 'loyalty' || kind === 'purchases') && <details className="report-more" open={extraFilters || undefined}><summary>Más filtros{extraFilters ? ' · con filtros activos' : ''}</summary><div className="fields">
+    </div>{(kind === 'sales' || kind === 'products' || kind === 'sellers' || kind === 'waste' || kind === 'loyalty' || kind === 'purchases') && <details className="report-more" open={extraFilters || kind === 'products' || undefined}><summary>Más filtros{extraFilters ? ' · con filtros activos' : ''}</summary><div className="fields">
       {(kind === 'sales' || kind === 'sellers') && <label>Vendedor<select aria-label="Vendedor del informe" value={sellerId} onChange={e=>setSellerId(e.target.value)}><option value="">Todos</option><option value="unassigned">Sin vendedor registrado</option>{sellers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-      {(kind === 'sales' || kind === 'waste') && <label>Producto<select value={productId} onChange={e => selectFilter('productId', e.target.value)}><option value="">Todos</option>{products.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
+      {(kind === 'sales' || kind === 'waste' || kind === 'products') && <label>Producto<select value={productId} onChange={e => selectFilter('productId', e.target.value)}><option value="">Todos</option>{products.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
+      {kind === 'products' && <label>Ventas<select aria-label="Productos con o sin ventas" value={status} onChange={e => setStatus(e.target.value)}><option value="">Todos</option><option value="sold">Con ventas</option><option value="unsold">Sin ventas</option></select></label>}
       {(kind === 'sales' || kind === 'loyalty') && <label>Cliente<select value={customerId} onChange={e => selectFilter('customerId', e.target.value)}><option value="">Todos</option>{customers.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {kind === 'purchases' && <label>Proveedor<select value={supplierId} onChange={e => selectFilter('supplierId', e.target.value)}><option value="">Todos</option>{suppliers.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'purchases') && <label>Medio<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="">Todos</option>{(kind === 'purchases' ? [...methods, { id: 'other', name: 'Otro' }] : methods).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
@@ -113,6 +114,8 @@ export function Reports({ branchId }: { branchId: string }) {
         <CashSummary items={report.items as CashReportItem[]} net={report.totals.cash ?? '0'} complete={!report.nextCursor} />
         {report.items.length ? <CashReport items={report.items as CashReportItem[]} /> : <p className="empty">No hay turnos para estos filtros.</p>}
       </> : !report.items.length ? <p className="empty">No hay registros para estos filtros.</p>
+        
+        : kind === 'products' ? <ProductsView rows={report.items} summary={report.summary} />
         : kind === 'sellers' ? <SellersView rows={report.items} totals={report.totals} />
         : kind === 'inventory' ? <InventoryView rows={report.items} summary={report.summary} />
         : kind === 'purchases' ? <PurchasesView rows={report.items} summary={report.summary} />

@@ -11,6 +11,8 @@ import { payloadHash } from '../pos-crypto.ts';
 import { shiftReport } from './notification-reports.ts';
 import { summarizeSales } from '../sales-summary.ts';
 import type { SalesSummaryInput } from '../sales-summary.ts';
+import { summarizeProductSales } from '../product-sales.ts';
+import type { ProductStatus } from '../product-sales.ts';
 import { summarizeInventory, summarizeLoyalty, summarizePurchases, summarizeWaste, sortInventory } from '../report-summaries.ts';
 
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
@@ -18,7 +20,7 @@ import type { SellerReportMovement } from '../seller-report.ts';
 import type { SaleV2, RefundV2, PaymentCorrection } from '../orders-domain.ts';
 import type { Snapshot } from '../pos-domain.ts';
 
-type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string };
+type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string; status?: string };
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const cursorPattern = /^[a-zA-Z0-9][a-zA-Z0-9_:-]{0,256}$/;
@@ -124,7 +126,7 @@ export function compareRecent(x: string, y: string) {
 }
 // Informes ordenados por otra cosa que la fecha (inventario por atención, vendedores y gastos por importe):
 // el cursor es la posición dentro de la consulta ("p000020").
-const positionalKinds = new Set(['inventory', 'sellers', 'expenses']);
+const positionalKinds = new Set(['inventory', 'sellers', 'expenses', 'products']);
 function page<T extends { id: string; [key: string]: unknown }>(items: T[], q: Query, recent = false, positional = false) {
   const limit = Number(q.limit ?? 20); const after = q.after ?? '';
   if (positional) {
@@ -143,8 +145,8 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
   async function report(req: FastifyRequest, db: Pool | PoolClient, agent = false) {
     const kind = (req.params as { kind: string }).kind as ReportKind;
     if (!Object.hasOwn(reportNames, kind) || (agent && kind === 'expenses')) throw new ApiError(404, 'not_found', 'Informe no disponible.');
-    const q = req.query as Query; const actor = agent ? await authenticateAgent(db, req) : await authenticate(db, req); const permitted = new Set(['branchId', 'from', 'to', 'after', 'limit', ...((kind === 'sales' || kind === 'sellers') ? ['productId', 'customerId', 'paymentMethod', 'sellerId'] : kind === 'purchases' ? ['supplierId', 'paymentMethod'] : kind === 'waste' ? ['productId'] : kind === 'loyalty' ? ['customerId'] : [])]);
-    if (Object.keys(q).some(key => !permitted.has(key)) || (q.from !== undefined && (typeof q.from !== 'string' || !validDate(q.from))) || (q.to !== undefined && (typeof q.to !== 'string' || !validDate(q.to))) || (q.from && q.to && q.from > q.to) || [q.productId, q.customerId, q.supplierId, q.sellerId].some(value => value !== undefined && !idPattern.test(value)) || (q.paymentMethod && !paymentMethods.has(q.paymentMethod) && !(kind === 'purchases' && Object.hasOwn(purchaseMethods, q.paymentMethod))) || (q.limit !== undefined && (typeof q.limit !== 'string' || !/^\d+$/.test(q.limit) || !Number.isInteger(Number(q.limit)) || Number(q.limit) < 1 || Number(q.limit) > 100)) || (q.after !== undefined && (typeof q.after !== 'string' || !cursorPattern.test(q.after)))) throw new ApiError(400, 'invalid_filter', 'Revisa los filtros del informe.');
+    const q = req.query as Query; const actor = agent ? await authenticateAgent(db, req) : await authenticate(db, req); const permitted = new Set(['branchId', 'from', 'to', 'after', 'limit', ...((kind === 'sales' || kind === 'sellers') ? ['productId', 'customerId', 'paymentMethod', 'sellerId'] : kind === 'purchases' ? ['supplierId', 'paymentMethod'] : kind === 'waste' ? ['productId'] : kind === 'products' ? ['productId', 'status'] : kind === 'loyalty' ? ['customerId'] : [])]);
+    if (Object.keys(q).some(key => !permitted.has(key)) || (q.from !== undefined && (typeof q.from !== 'string' || !validDate(q.from))) || (q.to !== undefined && (typeof q.to !== 'string' || !validDate(q.to))) || (q.from && q.to && q.from > q.to) || [q.productId, q.customerId, q.supplierId, q.sellerId].some(value => value !== undefined && !idPattern.test(value)) || (q.status !== undefined && q.status !== 'sold' && q.status !== 'unsold') || (q.paymentMethod && !paymentMethods.has(q.paymentMethod) && !(kind === 'purchases' && Object.hasOwn(purchaseMethods, q.paymentMethod))) || (q.limit !== undefined && (typeof q.limit !== 'string' || !/^\d+$/.test(q.limit) || !Number.isInteger(Number(q.limit)) || Number(q.limit) < 1 || Number(q.limit) > 100)) || (q.after !== undefined && (typeof q.after !== 'string' || !cursorPattern.test(q.after)))) throw new ApiError(400, 'invalid_filter', 'Revisa los filtros del informe.');
     const branches = q.branchId === 'all' ? actor.user.branch_ids : q.branchId ? [q.branchId] : [];
     if (!branches.length) throw new ApiError(400, 'branch_required', 'Selecciona una sucursal.');
     for (const branchId of branches) requireAccess(actor, branchId, kind === 'purchases' || kind === 'expenses' ? 'purchase.read' : 'data.read');
@@ -153,7 +155,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
     const synchronization = new Map<string, string | null>(branchRows.map(row => [row.id, null]));
     for (const row of (await db.query(`SELECT d.branch_id,max(t.last_sync_at) AS synchronized FROM pos_terminals t JOIN devices d ON d.id=t.device_id WHERE d.branch_id=ANY($1::text[]) GROUP BY d.branch_id`, [branches])).rows)
       synchronization.set(row.branch_id, row.synchronized instanceof Date ? row.synchronized.toISOString() : row.synchronized ?? null);
-    const context: ReportContext = { kind, branchIds: branches, from: q.from ?? null, to: q.to ?? null, filters: { productId: q.productId ?? null, customerId: q.customerId ?? null, supplierId: q.supplierId ?? null, paymentMethod: q.paymentMethod ?? null, sellerId: q.sellerId ?? null }, timeZone: 'America/Bogota', lastSynchronizedAt: Object.fromEntries(synchronization) };
+    const context: ReportContext = { kind, branchIds: branches, from: q.from ?? null, to: q.to ?? null, filters: { productId: q.productId ?? null, customerId: q.customerId ?? null, supplierId: q.supplierId ?? null, paymentMethod: q.paymentMethod ?? null, sellerId: q.sellerId ?? null, ...(kind === 'products' ? { status: q.status ?? null } : {}) }, timeZone: 'America/Bogota', lastSynchronizedAt: Object.fromEntries(synchronization) };
     const amount = zero(); let items: { id: string; [key: string]: unknown }[] = [];
     let customTotals: Record<string, string> | null = null;
     let summary: object | undefined;
@@ -216,6 +218,23 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
         customTotals = { products: sum('products'), tips: sum('tips'), shipping: sum('shipping'), commissionKnown: sum('commissionKnown'),
           commissionPending: String(summary.reduce((count, row) => count + row.commissionPending, 0)) };
       } else items.sort((a, b) => a.id.localeCompare(b.id));
+    } else if (kind === 'products') {
+      // Ventas por producto: todo el catálogo (activo) con las unidades vendidas en el período, también lo que no se vendió.
+      const catalog = (await db.query<{ id: string; name: string; reference: string; category: string | null; archived: boolean }>(`SELECT p.id,coalesce(v.data->>'name','') AS name,p.reference,v.data->>'category' AS category,p.archived_at IS NOT NULL AS archived
+        FROM catalog_products p JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version`)).rows.map(row => ({ ...row, category: row.category ?? '' }));
+      const params: unknown[] = [branches];
+      const sales = (await db.query(`SELECT id,data,occurred_at FROM pos_sales WHERE branch_id=ANY($1::text[])${localRange('occurred_at', q, params)}`, params)).rows
+        .map(row => ({ id: row.id as string, occurredAt: (row.occurred_at as Date).toISOString(), lines: (saleData(row.data as Record<string, unknown>) as unknown as SaleV2).lines }));
+      const refundParams: unknown[] = [branches];
+      const refunds = (await db.query(`SELECT r.data,s.data AS sale_data FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id
+        WHERE s.branch_id=ANY($1::text[])${refundRange(q, refundParams)}`, refundParams)).rows.filter(row => {
+        if (!q.from && !q.to) return true;
+        const occurred = Number((row.data as RefundV2).occurredAtMs);
+        const day = Number.isSafeInteger(occurred) && Math.abs(occurred) <= 8_640_000_000_000_000 ? bogotaDay.format(occurred) : '';
+        return !(q.from && day < q.from || q.to && day > q.to);
+      }).map(row => { const data = row.data as RefundV2; return { lines: data.lines, saleLines: (saleData(row.sale_data as Record<string, unknown>) as unknown as SaleV2).lines }; });
+      const result = summarizeProductSales(catalog, sales, refunds, { productId: q.productId ?? null, status: (q.status as ProductStatus | undefined) ?? null });
+      items = result.items; summary = result.summary; customTotals = result.totals;
     } else if (kind === 'cash') {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT s.id,s.branch_id,s.opening_cash::text,s.expected::text,s.counted::text,s.difference::text,s.opened_at,s.closed_at,u.name AS actor_name FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.branch_id=ANY($1::text[])${localRange('s.opened_at', q, params)} ORDER BY s.id`, params)).rows;
       items = rows.map(row => ({ id: row.id, kind: 'shift', branchId: row.branch_id, openingCash: row.opening_cash, expected: row.expected, counted: row.counted, difference: row.difference, openedAt: row.opened_at instanceof Date ? row.opened_at.toISOString() : row.opened_at, closedAt: row.closed_at instanceof Date ? row.closed_at.toISOString() : row.closed_at ?? null, actorName: row.actor_name }));
