@@ -10,6 +10,7 @@ import type { ForecastInput } from '../projections.ts';
 import { consumption, decimal, multiply, formatted } from '../catalog.ts';
 import type { Recipe } from '../catalog.ts';
 import { warehouseCosts } from './catalog-api.ts';
+import { convertedCashOutflowSql } from './purchase-operations.ts';
 import { xlsx } from './xlsx.ts';
 
 // Calculadora de proyecciones (Leo, 14 y 16-12-2026): el mes de cada sucursal con sus datos reales.
@@ -127,7 +128,7 @@ async function liveBranchMonth(db: Db, branchId: string, month: string, now: Dat
   const cashExpenses = (await db.query<{ category: string | null; amount: string }>(`SELECT coalesce(m.data->>'category',c.category) AS category,m.amount::text AS amount
     FROM pos_cash_movements m LEFT JOIN cash_movement_categories c ON c.movement_id=m.id
     WHERE m.branch_id=ANY($1::text[]) AND m.class='expense' AND coalesce(m.data->>'source','')<>'purchase' AND m.occurred_at>=$2::timestamptz AND m.occurred_at<$3::timestamptz
-      AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=m.id)`, range)).rows;
+      AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=m.id) AND NOT ${convertedCashOutflowSql('m')}`, range)).rows;
   for (const line of cashExpenses) {
     if (line.category) add(expenses, line.category, toPesos(line.amount)); else { unclassifiedExpenses += toPesos(line.amount); add(expenses, 'otrosGastos', toPesos(line.amount)); }
   }

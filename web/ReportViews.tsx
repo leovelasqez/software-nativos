@@ -137,7 +137,7 @@ function PurchaseDetail({ lines }: { lines: DetailLine[] }) {
     {lines.map((line, index) => <li key={index}><span><strong>{str(line.name)}</strong><small>{line.kind === 'expense' ? `Gasto · ${str(line.category)}` : boughtText(line)}</small></span><span>{money(line.lineTotal)}</span></li>)}
   </ul></details>;
 }
-const purchaseMethods: Record<string, string> = { caja: 'Efectivo de la caja', cash: 'Efectivo guardado', efectivo: 'Efectivo guardado', card: 'Tarjeta', tarjeta: 'Tarjeta', transfer: 'Transferencia', transferencia: 'Transferencia', other: 'Otro', otro: 'Otro' };
+const purchaseMethods: Record<string, string> = { caja: 'Efectivo de la caja', 'caja-registrada': 'Efectivo de la caja (salida ya registrada)', cash: 'Efectivo guardado', efectivo: 'Efectivo guardado', card: 'Tarjeta', tarjeta: 'Tarjeta', transfer: 'Transferencia', transferencia: 'Transferencia', other: 'Otro', otro: 'Otro' };
 const purchaseMethod = (value: unknown) => purchaseMethods[str(value)] ?? str(value);
 export function PurchasesView({ rows, summary }: { rows: Row[]; summary?: Summary }) {
   const s = summary as { purchases: number; paid: string; pending: number; suppliers: number; byMethod: { method: string; amount: string; count: number }[]; bySupplier: { supplier: string; amount: string; count: number }[] } | undefined;

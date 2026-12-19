@@ -28,6 +28,8 @@
   .purchase-total { justify-content: space-between; }
 }
 .purchase-payment { grid-column: 1 / -1; }
+.purchase-recorded-cash { display: flex; flex-direction: column; gap: 7px; font-size: 12px; font-weight: 600; }
+.purchase-recorded-cash strong { font-size: 14px; font-weight: 500; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); }
 .purchase-supplier-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .purchase-supplier-list li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
 .purchase-supplier-list li:last-child { border-bottom: 0; }

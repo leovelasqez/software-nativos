@@ -17,6 +17,7 @@ import { handleOrdersSync } from './orders-sync.ts';
 import { CatalogError, decimal, formatted } from '../catalog.ts';
 import { queueShiftClosed } from './notifications-api.ts';
 import { whatsappConfig } from './whatsapp.ts';
+import { convertedCashOutflowSql } from './purchase-operations.ts';
 import { isWithinGrantClock } from '../authorization.ts';
 import { sharedShifts, closedShiftIds, purchaseCashMovements } from './shift-continuation.ts';
 
@@ -217,6 +218,8 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
           const original = (await c.query('SELECT * FROM pos_cash_movements WHERE id=$1 AND shift_id=$2 AND amount=$3::numeric', [payload.reversesMovementId, payload.shiftId, payload.amount])).rows[0];
           if (!original || original.reverses_id || String(original.payment_method) !== payload.method) throw new ApiError(422, 'invalid_payload', 'La corrección no coincide con un movimiento vigente del turno.');
           if (original.data?.source === 'purchase') throw new ApiError(422, 'purchase_cash_movement', 'Esta salida pertenece a una compra. Para devolver el dinero, anula la compra en Compras.');
+          if ((await c.query(`SELECT 1 FROM pos_cash_movements m WHERE m.id=$1 AND ${convertedCashOutflowSql('m')}`, [original.id])).rowCount)
+            throw new ApiError(422, 'purchase_cash_movement', 'Esta salida ya se pasó a una compra. Para devolver el dinero, anula la compra en Compras.');
           if ((await c.query('SELECT 1 FROM pos_cash_movements WHERE reverses_id=$1', [payload.reversesMovementId])).rowCount)
             throw new ApiError(409, 'movement_already_corrected', 'El movimiento ya tiene una corrección registrada.');
           cashDelta = payload.method === 'cash' ? (original.class === 'income' ? -decimal(payload.amount) : decimal(payload.amount)) : 0n;

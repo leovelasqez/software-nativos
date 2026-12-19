@@ -17,11 +17,17 @@ type CalculatedLine = CatalogLine & { baseQuantity: string; lineTotal: string; d
 type ExpenseLine = { concept: string; category: string; lineTotal: string };
 /** Desde la pantalla llega el valor total pagado por línea (lineTotal); unitPrice queda para agentes y clientes viejos. */
 type CatalogInputLine = Omit<CatalogLine, 'unitPrice'> & { unitPrice?: string; lineTotal?: string };
-export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogInputLine[]; expenseLines?: ExpenseLine[]; cashShiftId?: string };
+export type CatalogPurchase = PurchaseDetails & { warehouseId: string; paidAmount: string; reason: string; lines: CatalogInputLine[]; expenseLines?: ExpenseLine[]; cashShiftId?: string; cashMovementId?: string };
 /** Medio de pago "Efectivo de la caja": la compra crea la salida de efectivo en el turno abierto (un solo registro). */
 export const CASH_DRAWER_PAYMENT = 'caja';
 type CashDrawerLink = { cashShiftId: string; cashMovementId: string };
-type PurchaseExtras = Partial<CashDrawerLink> & { expenseLines?: ExpenseLine[] };
+/**
+ * Medio "Efectivo que ya salió de la caja" (Leo, 19-12-2026): corrige una salida de caja ya registrada
+ * (un gasto que en realidad fue compra, o una compra con caja anulada cuyo turno ya cerró). La compra
+ * queda ligada a esa salida en cash_movement_purchases y no saca efectivo otra vez.
+ */
+export const CASH_RECORDED_PAYMENT = 'caja-registrada';
+type PurchaseExtras = Partial<CashDrawerLink> & { expenseLines?: ExpenseLine[]; recordedCashMovementId?: string };
 export type InvoicePurchase = PurchaseDetails & {
   operationId: string; invoiceNumber: string; paymentStatus: 'paid' | 'pending'; currency: 'COP'; notes?: string;
   warehouseId?: string; total: string; lines?: (LineAmounts & { lineTotal: string })[]; expenseLines?: ExpenseLine[];
@@ -224,6 +230,27 @@ async function openCashShift(db: PoolClient, branchId: string, shiftId: unknown)
   return shift;
 }
 
+/**
+ * Salidas de caja que una compra puede tomar como pago ya hecho: gastos de la Caja (manuales) o la salida de una
+ * compra con caja que se anuló sin devolver el dinero (turno ya cerrado). Nunca una salida corregida ni una ya
+ * ligada a otra compra vigente. SQL compartido con la clasificación y las proyecciones.
+ */
+export const reusableCashOutflowSql = (m: string) => `${m}.class='expense'
+  AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=${m}.id)
+  AND (coalesce(${m}.data->>'source','')<>'purchase' OR EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=${m}.data->>'purchaseId'))
+  AND NOT EXISTS(SELECT 1 FROM cash_movement_purchases l WHERE l.movement_id=${m}.id AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=l.purchase_id))`;
+/** Una salida de caja ya pasada a una compra vigente (no debe contarse también como gasto). */
+export const convertedCashOutflowSql = (m: string) => `EXISTS(SELECT 1 FROM cash_movement_purchases l WHERE l.movement_id=${m}.id
+  AND NOT EXISTS(SELECT 1 FROM purchase_voids v WHERE v.purchase_id=l.purchase_id))`;
+
+async function recordedCashOutflow(db: PoolClient, branchId: string, movementId: unknown) {
+  if (typeof movementId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_:-]{0,127}$/.test(movementId)) throw new CatalogError('Elige la salida de caja que pagó esta compra.');
+  const movement = (await db.query<{ id: string; amount: string }>(`SELECT m.id,m.amount::text AS amount FROM pos_cash_movements m
+    WHERE m.id=$1 AND m.branch_id=$2 AND ${reusableCashOutflowSql('m')}`, [movementId, branchId])).rows[0];
+  if (!movement) throw new ApiError(409, 'cash_outflow_unavailable', 'Esa salida de caja ya no se puede usar: ya está en otra compra, se corrigió o es de otra sucursal.');
+  return movement;
+}
+
 /** Turnos abiertos de la sucursal que pueden pagar una compra con su efectivo. */
 export async function openCashShifts(db: Pool | PoolClient, branchId: string) {
   return (await db.query(`SELECT s.id,d.name AS "deviceName",u.name AS "actorName",s.opened_at AS "openedAt",
@@ -277,6 +304,14 @@ export async function createCatalogPurchase(db: PoolClient, actor: Actor, input:
   const total = sumLines(lines) + sumLines(expenseLines);
   if (decimal(input.paidAmount) !== total) throw new CatalogError('El importe pagado debe coincidir exactamente con la suma de artículos y gastos.');
   const extras: PurchaseExtras = expenseLines.length ? { expenseLines } : {};
+  if (input.paymentMethod.trim() === CASH_RECORDED_PAYMENT) {
+    const movement = await recordedCashOutflow(db, input.branchId, input.cashMovementId);
+    if (decimal(movement.amount) !== total)
+      throw new CatalogError(`El valor de la compra debe ser igual a la salida de caja ($${formatted(decimal(movement.amount))}).`);
+    const purchase = await insertPurchase(db, actorId, input, lines, formatted(total), input.reason, undefined, { ...extras, recordedCashMovementId: movement.id });
+    await db.query('INSERT INTO cash_movement_purchases(purchase_id,movement_id,actor_id) VALUES($1,$2,$3)', [purchase.id, movement.id, actorId]);
+    return purchase;
+  }
   if (input.paymentMethod.trim() !== CASH_DRAWER_PAYMENT) return insertPurchase(db, actorId, input, lines, formatted(total), input.reason, undefined, extras);
   // Pagada con el efectivo de la caja: la compra y la salida del turno se guardan juntas, en la misma transacción.
   requireAccess(actor, input.branchId, 'cash.movement');
