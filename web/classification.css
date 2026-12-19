@@ -53,3 +53,4 @@
   .classify-choice{grid-column:2/-1}
   .classify-choice select{min-height:44px;font-size:14px}
 }
+.classify-convert{justify-self:start;padding:2px 0;font-size:12px}

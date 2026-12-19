@@ -24,11 +24,18 @@ type Purchase = {
   createdAt?: string; invoiceNumber?: string | null; notes?: string | null;
   /** Pagada con el efectivo de la caja: la salida quedó en ese turno. */
   cashShiftId?: string; cashMovementId?: string;
+  /** Pagada con efectivo que ya había salido de la caja (corrección de un gasto o de una compra anulada). */
+  recordedCashMovementId?: string;
+  /** Anulada y su salida de caja quedó libre: la corregida puede tomarla sin sacar el efectivo otra vez. */
+  reusableCashMovementId?: string | null;
 };
+/** Una salida de caja ya registrada que la compra toma como pago (Leo, 19-12-2026). */
+export type RecordedCash = { movementId: string; amount: string; reason: string; occurredAt: string };
 type CashShift = { id: string; deviceName: string; actorName: string; openedAt: string; expectedCash: string };
 type VoidResult = { cashReturned?: { shiftId: string; movementId: string } | null };
 // "caja" es el medio en que la compra saca el efectivo del turno abierto (un solo registro).
 const CASH_DRAWER = 'caja';
+const CASH_RECORDED = 'caja-registrada';
 // Se escribe el valor total pagado por el artículo (lo de la factura); el sistema calcula el precio por unidad.
 type Line = { id: string; itemId: string; quantity: string; unit: string; packageContent: string; lineTotal: string };
 // Quita ceros de relleno de los decimales del servidor ("2.500000" → "2.5") para el formulario.
@@ -42,13 +49,16 @@ const newLine = (): Line => ({ id: crypto.randomUUID(), itemId: '', quantity: ''
 const decimalPattern = '(0|[1-9][0-9]{0,8})(\\.[0-9]{1,6})?';
 const amount = (value: number | string) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6 }).format(Number(value));
 
-const paymentNames: Record<string, string> = { [CASH_DRAWER]: 'Efectivo de la caja', efectivo: 'Efectivo guardado', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
+const paymentNames: Record<string, string> = { [CASH_DRAWER]: 'Efectivo de la caja', [CASH_RECORDED]: 'Efectivo de la caja (salida ya registrada)', efectivo: 'Efectivo guardado', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
 const paymentLabel = (method: string) => paymentNames[method] ?? method;
 /** Nombre sin tildes ni mayúsculas, para avisar de proveedores repetidos. */
 const foldName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 const shortDate = (day: string) => new Date(day + 'T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric' });
 const linesTotal = (rows: { lineTotal: string }[]) => rows.reduce((sum, row) => sum + Number(row.lineTotal), 0);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** La salida de caja de una compra anulada que la corregida puede tomar como pago. */
+const reusableCash = (p: Purchase): RecordedCash | undefined => p.reusableCashMovementId
+  ? { movementId: p.reusableCashMovementId, amount: p.paidAmount, reason: `Compra anulada a ${p.supplierName}`, occurredAt: `${p.purchasedOn}T12:00:00-05:00` } : undefined;
 export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   const [suppliers, setSuppliers] = useState<Supplier[] | null>(null); const [items, setItems] = useState<Item[]>([]); const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [purchases, setPurchases] = useState<Purchase[] | null>(null); const [error, setError] = useState(''); const [dialog, setDialog] = useState<'supplier' | 'purchase' | null>(null);
@@ -155,13 +165,13 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       <ul className="purchase-supplier-list">{supplierStats.map(s => <li key={s.id}><div><strong>{s.name}</strong><small>{[s.document && `NIT ${s.document}`, s.contact].filter(Boolean).join(' · ') || 'Sin documento ni contacto'}</small></div>
         <div className="purchase-supplier-stats"><span>{s.count ? `${plural(s.count, 'compra', 'compras')} · ${money(String(s.total), 0)}` : 'Sin compras'}</span>{s.last && <small>Última: {shortDate(s.last)}</small>}</div>
         {s.count > 0 ? <button className="text-button" aria-label={`Ver compras de ${s.name}`} onClick={() => showSupplier(s.id)}>Ver compras</button> : <span />}</li>)}</ul></details>}
-    {dialog === 'supplier' && <SupplierForm branchId={branchId} suppliers={suppliers ?? []} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm key={copyFrom?.id ?? 'new'} branchId={branchId} canPayFromCash={canPayFromCash} suppliers={suppliers} items={items} purchases={purchases ?? []} warehouses={warehouses} copyFrom={copyFrom} close={() => setDialog(null)} supplierCreated={refresh} saved={async () => { setDialog(null); setCopyFrom(null); await refresh(); }} />}
+    {dialog === 'supplier' && <SupplierForm branchId={branchId} suppliers={suppliers ?? []} close={() => setDialog(null)} saved={async () => { setDialog(null); await refresh(); }} />}{dialog === 'purchase' && suppliers && suppliers.length > 0 && <PurchaseForm key={copyFrom?.id ?? 'new'} branchId={branchId} canPayFromCash={canPayFromCash} suppliers={suppliers} items={items} purchases={purchases ?? []} warehouses={warehouses} copyFrom={copyFrom} recordedCash={copyFrom ? reusableCash(copyFrom) : undefined} close={() => setDialog(null)} supplierCreated={refresh} saved={async () => { setDialog(null); setCopyFrom(null); await refresh(); }} />}
     {voiding && <VoidPurchaseForm branchId={branchId} purchase={voiding} items={items} close={() => setVoiding(null)} saved={async result => { const voided = voiding; setVoiding(null); await refresh(); setOfferCopy({ purchase: voided, cashReturned: voided.cashMovementId ? Boolean(result.cashReturned) : null }); }} />}
     {offerCopy && <Dialog className="operation-dialog" title="Compra anulada" onClose={() => setOfferCopy(null)}><p>La compra de {offerCopy.purchase.supplierName} quedó anulada y sus existencias se descontaron.</p>
       {offerCopy.cashReturned === true && <p>Los {money(offerCopy.purchase.paidAmount, 2)} volvieron al efectivo esperado del turno de caja.</p>}
-      {offerCopy.cashReturned === false && <Notice>El turno de caja del que salió el efectivo ya se cerró, así que su cierre no cambia. Si el proveedor devuelve el dinero, regístralo en la Caja como ingreso.</Notice>}
+      {offerCopy.cashReturned === false && <Notice>El turno de caja del que salió el efectivo ya se cerró, así que su cierre no cambia. Si la registras corregida, toma esa misma salida de caja sin sacar el dinero otra vez. Si el proveedor devuelve el dinero, regístralo en la Caja como ingreso.</Notice>}
       <p>Si quieres, regístrala de nuevo con los datos correctos; el formulario se abre con los datos de la compra anulada.</p>
-      <div className="row-actions"><button className="secondary" onClick={() => setOfferCopy(null)}>Listo</button>{<button className="primary" onClick={() => { setCopyFrom(offerCopy.purchase); setOfferCopy(null); setDialog('purchase'); }}>Registrar corregida</button>}</div></Dialog>}</>;
+      <div className="row-actions"><button className="secondary" onClick={() => setOfferCopy(null)}>Listo</button>{<button className="primary" onClick={() => { setCopyFrom(purchases?.find(p => p.id === offerCopy.purchase.id) ?? offerCopy.purchase); setOfferCopy(null); setDialog('purchase'); }}>Registrar corregida</button>}</div></Dialog>}</>;
 }
 function SupplierForm({ branchId, suppliers, close, saved }: { branchId: string; suppliers: Supplier[]; close: () => void; saved: (supplier: Supplier) => Promise<void> }) {
   const send = useBranchOperation(branchId); const [name, setName] = useState('');
@@ -207,7 +217,7 @@ function CashShiftField({ branchId }: { branchId: string }) {
     ? <><p className="muted">El efectivo sale del turno de {describe(shifts[0]!)}. La salida aparece en la Caja como «Compra» y se descuenta del efectivo esperado; no la registres otra vez como gasto.</p><input type="hidden" name="cashShiftId" value={shifts[0]!.id} /></>
     : <label>Turno de caja<select name="cashShiftId" required defaultValue=""><option value="">Selecciona el turno</option>{shifts.map(s => <option value={s.id} key={s.id}>{describe(s)}</option>)}</select></label>}</>;
 }
-function PurchaseForm(props: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void> }) {
+function PurchaseForm(props: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; recordedCash?: RecordedCash; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void> }) {
   const [kind, setKind] = useState<PurchaseKind | null>(props.copyFrom ? copyKind(props.copyFrom) : null);
   if (!kind) return <Dialog className="operation-dialog" title="¿Qué vas a registrar?" onClose={props.close} focusSelector=".purchase-kind button">
     <div className="purchase-kind">
@@ -217,12 +227,12 @@ function PurchaseForm(props: { branchId: string; canPayFromCash: boolean; suppli
   </Dialog>;
   return <PurchaseDetailsForm {...props} kind={kind} changeKind={props.copyFrom ? null : () => setKind(null)} />;
 }
-function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purchases, warehouses, copyFrom, close, saved, supplierCreated, kind, changeKind }: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void>; kind: PurchaseKind; changeKind: (() => void) | null }) {
+function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purchases, warehouses, copyFrom, recordedCash, close, saved, supplierCreated, kind, changeKind }: { branchId: string; canPayFromCash: boolean; suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[]; copyFrom: Purchase | null; recordedCash?: RecordedCash; close: () => void; saved: () => Promise<void>; supplierCreated: () => Promise<void>; kind: PurchaseKind; changeKind: (() => void) | null }) {
   const withItems = kind !== 'gasto'; const withExpenses = kind !== 'compra';
   const [supplierId, setSupplierId] = useState(copyFrom?.supplierId ?? ''); const [addingSupplier, setAddingSupplier] = useState(false);
   const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>(() => copyFrom?.lines.length ? copyFrom.lines.map(l => ({ id: crypto.randomUUID(), itemId: l.itemId, quantity: decimalText(l.quantity),
-    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', lineTotal: copFieldValue(l.lineTotal) })) : withItems ? [newLine()] : []);
-  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [newExpense()] : []);
+    unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', lineTotal: copFieldValue(l.lineTotal) })) : withItems ? [{ ...newLine(), ...(recordedCash ? { lineTotal: copFieldValue(recordedCash.amount) } : {}) }] : []);
+  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [{ ...newExpense(), ...(recordedCash ? { concept: recordedCash.reason.slice(0, 120), lineTotal: decimalText(recordedCash.amount) } : {}) }] : []);
   const lineCount = lines.length + expenses.length;
   const defaultWarehouse = copyFrom?.warehouseId ?? warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
   const previous = lastUnits(purchases);
@@ -231,20 +241,24 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   const itemsTotal = lines.reduce((sum, l) => sum + lineSubtotal(l), 0); const expensesTotal = expenses.reduce((sum, e) => sum + (Number(e.lineTotal) || 0), 0);
   const total = itemsTotal + expensesTotal;
   const onlyExpenses = lines.length === 0 && expenses.length > 0;
-  const [paymentMethod, setPaymentMethod] = useState(copyFrom?.paymentMethod === CASH_DRAWER && !canPayFromCash ? 'efectivo' : copyFrom?.paymentMethod ?? 'efectivo');
-  const title = kind === 'gasto' ? (copyFrom ? 'Registrar gasto corregido' : 'Registrar gasto pagado') : copyFrom ? 'Registrar compra corregida' : 'Registrar compra';
+  const [paymentMethod, setPaymentMethod] = useState(recordedCash ? CASH_RECORDED : (copyFrom?.paymentMethod === CASH_DRAWER && !canPayFromCash) || copyFrom?.paymentMethod === CASH_RECORDED ? 'efectivo' : copyFrom?.paymentMethod ?? 'efectivo');
+  const recordedDay = recordedCash && new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(recordedCash.occurredAt));
+  // Con una salida de caja ya registrada, lo que se reparte debe sumar exactamente esa salida.
+  const pending = recordedCash ? Number(recordedCash.amount) - total : 0;
+  const title = recordedCash && !copyFrom ? (kind === 'gasto' ? 'Corregir gasto de la caja' : 'Pasar a compra') : kind === 'gasto' ? (copyFrom ? 'Registrar gasto corregido' : 'Registrar gasto pagado') : copyFrom ? 'Registrar compra corregida' : 'Registrar compra';
   const paidLabel = kind === 'compra' ? 'Importe pagado (debe coincidir con los artículos)' : kind === 'gasto' ? 'Importe pagado (debe coincidir con los gastos)' : 'Importe pagado (debe coincidir con artículos y gastos)';
   return <Dialog className="operation-dialog" title={title} onClose={close}><SaveForm label={onlyExpenses ? 'Registrar gasto' : 'Registrar compra'} onSave={async d => {
-    await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
+    await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), ...(paymentMethod === CASH_RECORDED && recordedCash ? { cashMovementId: recordedCash.movementId } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
       const base = items.find(i => i.id === l.itemId)?.baseUnit;
       return { itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: base ? purchaseConversion(l.unit, base, l.packageContent) : null, lineTotal: normalizeCop(l.lineTotal) };
     }) }); await saved();
   }}>
     {changeKind && <p className="purchase-kind-current">{kind === 'gasto' ? <>Gasto: <span className="muted">no suma inventario.</span></> : <>Compra: <span className="muted">entra al inventario.</span></>} <button type="button" className="text-button" onClick={changeKind}>{kind === 'gasto' ? 'Es una compra' : 'Es un gasto'}</button></p>}
-    <div className="fields"><div className="purchase-supplier-field"><label>{kind === 'gasto' ? 'Proveedor (a quién se pagó)' : 'Proveedor'}<select name="supplierId" value={supplierId} onChange={e => setSupplierId(e.target.value)} required><option value="">Selecciona un proveedor</option>{suppliers.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="text-button" onClick={() => setAddingSupplier(true)}>+ Nuevo proveedor</button></div><label>{kind === 'gasto' ? 'Fecha del gasto' : 'Fecha de compra'}<input name="purchasedOn" type="date" defaultValue={copyFrom?.purchasedOn ?? dashboardDates(new Date()).today} required /></label><label className="purchase-payment">Medio de pago<select name="paymentMethod" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>{canPayFromCash && <option value={CASH_DRAWER}>Efectivo de la caja (turno abierto)</option>}<option value="efectivo">Efectivo guardado (no sale de la caja)</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label>
+    <div className="fields"><div className="purchase-supplier-field"><label>{kind === 'gasto' ? 'Proveedor (a quién se pagó)' : 'Proveedor'}<select name="supplierId" value={supplierId} onChange={e => setSupplierId(e.target.value)} required><option value="">Selecciona un proveedor</option>{suppliers.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label><button type="button" className="text-button" onClick={() => setAddingSupplier(true)}>+ Nuevo proveedor</button></div><label>{kind === 'gasto' ? 'Fecha del gasto' : 'Fecha de compra'}<input name="purchasedOn" type="date" defaultValue={copyFrom?.purchasedOn ?? recordedDay ?? dashboardDates(new Date()).today} required /></label>{recordedCash ? <div className="purchase-payment purchase-recorded-cash"><span>Medio de pago</span><strong>Efectivo que ya salió de la caja</strong></div> : <label className="purchase-payment">Medio de pago<select name="paymentMethod" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>{canPayFromCash && <option value={CASH_DRAWER}>Efectivo de la caja (turno abierto)</option>}<option value="efectivo">Efectivo guardado (no sale de la caja)</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label>}
       {/* Una bodega por sucursal: solo se pregunta cuando hay más de una. */}
       {lines.length > 0 && (warehouses.length > 1 ? <label>Bodega de entrada<select name="warehouseId" defaultValue={defaultWarehouse} required>{warehouses.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select></label> : <input type="hidden" name="warehouseId" value={defaultWarehouse} />)}</div>
     {paymentMethod === CASH_DRAWER && <CashShiftField branchId={branchId} />}
+    {recordedCash && <Notice>Corrige la salida de caja «{recordedCash.reason}» del {date(recordedCash.occurredAt)} por {money(recordedCash.amount, 0)}. El dinero ya salió de la caja: no se descuenta otra vez y esa salida deja de contar como gasto. Reparte el valor entre los artículos que se compraron.</Notice>}
     {lines.map((line, index) => {
       const item = items.find(i => i.id === line.itemId);
       const set = (next: Partial<Line>) => setLines(lines.map(l => l.id === line.id ? { ...l, ...next } : l));
@@ -287,6 +301,25 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
     })}
     <div className="row-actions">{withItems && <button type="button" className="secondary" onClick={() => setLines([...lines, newLine()])}>+ Agregar artículo</button>}{withExpenses && <button type="button" className="secondary" onClick={() => setExpenses([...expenses, newExpense()])}>+ Agregar gasto</button>}</div>
     <dl className="purchase-total">{kind === 'mixta' && lines.length > 0 && <div><dt>Artículos</dt><dd>{money(String(itemsTotal), 2)}</dd></div>}{kind === 'mixta' && expenses.length > 0 && <div><dt>Gastos</dt><dd>{money(String(expensesTotal), 2)}</dd></div>}<div><dt>Total</dt><dd>{money(String(total), 2)}</dd></div></dl>
+    {recordedCash && Math.abs(pending) >= 0.005 && <p className="field-error" role="alert">{pending > 0 ? `Faltan ${money(String(pending), 2)} por repartir` : `Te pasaste por ${money(String(-pending), 2)}`}: el total debe ser igual a la salida de caja ({money(recordedCash.amount, 0)}).</p>}
     <DecimalField key={`paid-${total}`} money label={paidLabel} name="paidAmount" initial={Number.isFinite(total) ? String(total) : ''} /><Reason auto="Registro de compra" />
   </SaveForm>{addingSupplier && <SupplierForm branchId={branchId} suppliers={suppliers} close={() => setAddingSupplier(false)} saved={async supplier => { await supplierCreated(); setSupplierId(supplier.id); setAddingSupplier(false); }} />}</Dialog>;
+}
+
+/** "Pasar a compra" desde Clasificar: carga proveedores, artículos y bodegas de la sucursal de la salida de caja. */
+export function RecordedCashPurchase({ branchId, recordedCash, close, saved }: { branchId: string; recordedCash: RecordedCash; close: () => void; saved: () => void }) {
+  const [data, setData] = useState<{ suppliers: Supplier[]; items: Item[]; purchases: Purchase[]; warehouses: Warehouse[] } | null>(null); const [error, setError] = useState('');
+  async function load() {
+    try {
+      const [s, i, p, branch] = await Promise.all([
+        allPages<Supplier>(`/suppliers?branchId=${branchId}`), allPages<Item>(`/items?branchId=${branchId}`), allPages<Purchase>(`/purchases?branchId=${branchId}`), api<BranchDetail>(`/branches/${branchId}`),
+      ]);
+      setData({ suppliers: [...s].sort((a, b) => a.name.localeCompare(b.name, 'es')), items: [...i].sort((a, b) => a.name.localeCompare(b.name, 'es')), purchases: p, warehouses: branch.warehouses });
+    } catch (e) { setError((e as Error).message); }
+  }
+  useEffect(() => { void load(); }, [branchId]);
+  if (error || !data) return <Dialog className="operation-dialog" title="Pasar a compra" onClose={close}>{error ? <Notice error>{error}</Notice> : <p className="muted">Cargando proveedores y artículos…</p>}</Dialog>;
+  if (!data.suppliers.length) return <SupplierForm branchId={branchId} suppliers={[]} close={close} saved={async () => { await load(); }} />;
+  return <PurchaseForm branchId={branchId} canPayFromCash={false} suppliers={data.suppliers} items={data.items} purchases={data.purchases} warehouses={data.warehouses} copyFrom={null} recordedCash={recordedCash}
+    close={close} supplierCreated={load} saved={async () => saved()} />;
 }

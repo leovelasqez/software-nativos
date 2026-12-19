@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { audit, transaction } from './db.ts';
 import { catalogReplay, saveCatalogResult, updateProductVersion } from './catalog-operations.ts';
-import { createCatalogPurchase, createSupplier, openCashShifts, voidPurchase } from './purchase-operations.ts';
+import { createCatalogPurchase, createSupplier, openCashShifts, reusableCashOutflowSql, voidPurchase } from './purchase-operations.ts';
 import type { CatalogPurchase, SupplierInput } from './purchase-operations.ts';
 import type { Actor } from './db.ts';
 import { authenticate, requireAccess, requireSupervisor, ApiError, notFound } from './security.ts';
@@ -240,7 +240,9 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
     const { q, limit, after } = await read(req, 'purchase.read');
     const rows = (await pool.query(`SELECT p.id,p.warehouse_id AS "warehouseId",p.supplier_id AS "supplierId",s.data->>'name' AS "supplierName",
       p.paid_amount::text AS "paidAmount",p.payment_method AS "paymentMethod",p.purchased_on::text AS "purchasedOn",p.created_at AS "createdAt",p.data,
-      CASE WHEN v.id IS NULL THEN NULL ELSE jsonb_build_object('reason',v.reason,'voidedAt',v.created_at,'actorName',u.name) END AS voided
+      CASE WHEN v.id IS NULL THEN NULL ELSE jsonb_build_object('reason',v.reason,'voidedAt',v.created_at,'actorName',u.name) END AS voided,
+      CASE WHEN v.id IS NULL THEN NULL ELSE (SELECT m.id FROM pos_cash_movements m WHERE m.id=coalesce(p.data->>'cashMovementId',p.data->>'recordedCashMovementId')
+        AND ${reusableCashOutflowSql('m')}) END AS "reusableCashMovementId"
       FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
       LEFT JOIN purchase_voids v ON v.purchase_id=p.id LEFT JOIN app_users u ON u.id=v.actor_id
       WHERE p.branch_id=$1 AND p.id>$2

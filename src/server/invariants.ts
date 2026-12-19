@@ -180,6 +180,15 @@ export const invariantChecks: InvariantCheck[] = [
         OR (x.data->>'total')::numeric <> (s.data->>'total')::numeric
         OR x.cash_applied <> (x.data->>'cashDelta')::numeric
         OR (x.data->>'cashApplied')::numeric <> (SELECT coalesce(sum((p->>'applied')::numeric), 0) FROM jsonb_array_elements(x.data->'payments') p WHERE p->>'method' = 'cash')` },
+  { id: 'INV-27', rule: 'Una compra pagada con efectivo que ya salió de la caja está ligada a una sola salida de gasto de su sucursal, por lo pagado, y cada salida está en a lo sumo una compra vigente.',
+    sql: `SELECT p.id FROM purchases p WHERE p.payment_method = 'caja-registrada' AND NOT EXISTS (SELECT 1 FROM cash_movement_purchases l
+        JOIN pos_cash_movements m ON m.id = l.movement_id
+        WHERE l.purchase_id = p.id AND m.id = p.data->>'recordedCashMovementId' AND m.class = 'expense' AND m.branch_id = p.branch_id AND m.amount = p.paid_amount)
+      UNION ALL SELECT l.purchase_id FROM cash_movement_purchases l JOIN purchases p ON p.id = l.purchase_id WHERE p.payment_method <> 'caja-registrada'
+      UNION ALL SELECT l.movement_id FROM cash_movement_purchases l WHERE NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = l.purchase_id)
+        GROUP BY l.movement_id HAVING count(*) > 1
+      UNION ALL SELECT l.movement_id FROM cash_movement_purchases l WHERE NOT EXISTS (SELECT 1 FROM purchase_voids v WHERE v.purchase_id = l.purchase_id)
+        AND EXISTS (SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id = l.movement_id)` },
 ];
 
 export async function findViolations(db: Pool | PoolClient, limit = 20) {

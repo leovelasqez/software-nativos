@@ -1,26 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import './classification.css';
 import { api, date } from './api.ts';
 import { money } from './format.ts';
 import { Heading, Notice } from './components.tsx';
 import type { CostCategory, ExpenseCategory } from '../src/classification.ts';
+import type { RecordedCash } from './Purchases.tsx';
+const RecordedCashPurchase = lazy(() => import('./Purchases.tsx').then(m => ({ default: m.RecordedCashPurchase })));
 
 type Summary = {
   expenseCategories: ExpenseCategory[]; costCategories: CostCategory[];
   freeTextCategories: { text: string; lines: number; total: string; category: string | null }[];
-  cashExpenses: { id: string; branchName: string; amount: string; reason: string; occurredAt: string; actorName: string; category: string | null }[];
+  cashExpenses: { id: string; branchId: string; branchName: string; amount: string; reason: string; occurredAt: string; actorName: string; category: string | null }[];
   items: { id: string; name: string; reference: string; kind: string; archived?: boolean; category: string | null }[];
 };
 type View = 'items' | 'expenses' | 'cash';
 /** Una fila para clasificar, sin importar de qué pestaña venga. */
-type Row = { key: string; title: string; meta: string[]; amount?: string; tag?: string; category: string | null; search: string; path: string; body: (category: string | null) => object };
+type Row = { key: string; title: string; meta: string[]; convert?: RecordedCash & { branchId: string }; amount?: string; tag?: string; category: string | null; search: string; path: string; body: (category: string | null) => object };
 
 const kinds: Record<string, string> = { raw: 'Materia prima', consumable: 'Consumible', finished: 'Producto terminado' };
 const plain = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const views: { id: View; name: string; noun: [string, string]; picked: [string, string]; help: string; empty: string }[] = [
   { id: 'items', name: 'Tipo de costo de artículos', noun: ['artículo', 'artículos'], picked: ['seleccionado', 'seleccionados'], help: 'El tipo de costo decide en qué fila de Costos cae cada compra del artículo (Proveeduría Nativos, Naranja, Leche…).', empty: 'No quedan artículos sin tipo de costo.' },
   { id: 'expenses', name: 'Gastos de compras', noun: ['categoría', 'categorías'], picked: ['seleccionada', 'seleccionadas'], help: 'Categorías escritas a mano en gastos de compras anteriores (o enviadas por un agente). Lo que elijas aplica a todas las compras con ese texto.', empty: 'No quedan categorías escritas a mano sin fila.' },
-  { id: 'cash', name: 'Gastos de la Caja', noun: ['gasto', 'gastos'], picked: ['seleccionado', 'seleccionados'], help: 'Gastos registrados en la Caja antes de que pidiera categoría. Las salidas de compras pagadas con la caja ya se clasifican por la compra.', empty: 'No quedan gastos de la Caja sin categoría.' },
+  { id: 'cash', name: 'Gastos de la Caja', noun: ['gasto', 'gastos'], picked: ['seleccionado', 'seleccionados'], help: 'Gastos registrados en la Caja antes de que pidiera categoría. Si un gasto en realidad fue una compra de insumos, usa «Pasar a compra»: entra al inventario sin sacar el dinero otra vez.', empty: 'No quedan gastos de la Caja sin categoría.' },
 ];
 
 /** Fase 1 de la calculadora de proyecciones: agrupar gastos y compras en las filas fijas de la calculadora. */
@@ -30,7 +32,7 @@ export function Classification() {
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null); const [busy, setBusy] = useState(false);
   // Lo clasificado en esta visita sigue a la vista (marcado) hasta cambiar de pestaña o filtro, para que la lista no salte.
   const [kept, setKept] = useState<Set<string>>(new Set()); const [selected, setSelected] = useState<Set<string>>(new Set()); const [bulk, setBulk] = useState('');
-  const selectAll = useRef<HTMLInputElement>(null);
+  const selectAll = useRef<HTMLInputElement>(null); const [converting, setConverting] = useState<Row | null>(null);
   useEffect(() => { void api<Summary>('/classification?branchId=all').then(setData).catch(e => setLoadError((e as Error).message)); }, []);
   useEffect(() => { setKept(new Set()); setSelected(new Set()); setBulk(''); }, [view, onlyPending, search]);
   useEffect(() => { setStatus(null); }, [view]);
@@ -40,7 +42,7 @@ export function Classification() {
       path: `/classification/items/${encodeURIComponent(i.id)}`, body: category => ({ category }) })),
     expenses: data.freeTextCategories.map(c => ({ key: c.text, title: c.text, meta: [`${c.lines} ${c.lines === 1 ? 'gasto' : 'gastos'}`], amount: money(c.total, 0), category: c.category, search: c.text,
       path: '/classification/expense-aliases', body: category => ({ text: c.text, category }) })),
-    cash: data.cashExpenses.map(m => ({ key: m.id, title: m.reason, meta: [date(m.occurredAt), m.branchName, m.actorName], amount: money(m.amount, 0), category: m.category, search: `${m.reason} ${m.branchName} ${m.actorName}`,
+    cash: data.cashExpenses.map(m => ({ key: m.id, title: m.reason, convert: { branchId: m.branchId, movementId: m.id, amount: m.amount, reason: m.reason, occurredAt: m.occurredAt }, meta: [date(m.occurredAt), m.branchName, m.actorName], amount: money(m.amount, 0), category: m.category, search: `${m.reason} ${m.branchName} ${m.actorName}`,
       path: `/classification/cash-movements/${encodeURIComponent(m.id)}`, body: category => ({ category }) })),
   } : { items: [], expenses: [], cash: [] }, [data]);
 
@@ -113,7 +115,8 @@ export function Classification() {
       {!rows.length && status && <p className={status.error ? 'classify-status is-error' : 'classify-status'} role={status.error ? 'alert' : 'status'}>{status.text}</p>}
       {rows.length > 0 && <ul className="classify-list">{rows.map(r => <li key={r.key} className={selected.has(r.key) ? 'classify-row is-selected' : 'classify-row'}>
         <input type="checkbox" aria-label={`Seleccionar ${r.title}`} checked={selected.has(r.key)} disabled={busy} onChange={e => toggle(r.key, e.target.checked)} />
-        <div className="classify-main"><strong>{r.title}{r.tag && <span className="classify-tag">{r.tag}</span>}</strong><small>{r.meta.join(' · ')}</small></div>
+        <div className="classify-main"><strong>{r.title}{r.tag && <span className="classify-tag">{r.tag}</span>}</strong><small>{r.meta.join(' · ')}</small>
+          {r.convert && <button type="button" className="text-button classify-convert" aria-label={`Pasar a compra: ${r.title}`} disabled={busy} onClick={() => setConverting(r)}>¿Fue una compra? Pasar a compra</button>}</div>
         <span className="classify-amount">{r.amount}</span>
         <div className="classify-choice">
           <select aria-label={selectLabel(r)} value={r.category ?? ''} disabled={busy} className={r.category ? undefined : 'is-pending'} onChange={e => void apply([r], e.target.value || null)}>
@@ -123,5 +126,10 @@ export function Classification() {
         </div>
       </li>)}</ul>}
       {!rows.length && <p className="empty">{needle ? 'Nada coincide con la búsqueda.' : onlyPending ? current.empty : 'No hay nada para clasificar aquí.'}</p>}
-    </section></>;
+    </section>
+    {converting?.convert && <Suspense fallback={null}><RecordedCashPurchase branchId={converting.convert.branchId} recordedCash={converting.convert} close={() => setConverting(null)} saved={() => {
+      const done = converting; setConverting(null);
+      setData(old => old && ({ ...old, cashExpenses: old.cashExpenses.filter(m => m.id !== done.key) }));
+      setStatus({ text: `Pasado a compra: ${done.title}. Ya no cuenta como gasto de la Caja.` });
+    }} /></Suspense>}</>;
 }

@@ -97,6 +97,40 @@ test('Clasificación de gastos y costos para las proyecciones', { timeout: 180_0
       assert.equal((await call('PUT', '/api/classification/items/leche-sint', { category: 'leche' }, { cookie, 'x-nativos-request': '' })).statusCode, 403);
     });
 
+    // Leo 19-12-2026: un gasto de la Caja que en realidad fue compra se pasa a compra sin sacar el efectivo otra vez.
+    await t.test('Pasar a compra un gasto de la Caja: entra al inventario, deja de ser gasto y la salida no se usa dos veces', async () => {
+      const shiftId = (await db.pool.query('SELECT id FROM pos_shifts WHERE closed_at IS NULL')).rows[0].id as string;
+      const movementId = randomUUID();
+      const manual = await sync({ kind: 'cash.movement', shiftId, method: 'cash', amount: '19200', reversesMovementId: null, occurredAtMs: Date.now(), movementId, class: 'expense', reason: 'leche' });
+      assert.equal(manual.statusCode, 200, manual.body);
+      const warehouseId = (await call('GET', '/api/branches/centro', undefined, { cookie })).json().warehouses[0].id as string;
+      const convert = (lineTotal: string, id = movementId) => call('POST', '/api/purchases', { ...common(), supplierId: supplier, warehouseId, purchasedOn: '2026-12-13', paymentMethod: 'caja-registrada',
+        cashMovementId: id, paidAmount: lineTotal, lines: [{ itemId: 'leche-sint', quantity: '4000', unit: 'ml', conversion: null, lineTotal }] }, { cookie });
+      const cashBefore = (await db.pool.query('SELECT coalesce(sum(cash_delta),0)::text AS d FROM pos_cash_movements WHERE shift_id=$1', [shiftId])).rows[0].d;
+      const wrong = await convert('19000'); assert.notEqual(wrong.statusCode, 200); assert.match(wrong.body, /salida de caja/);
+      assert.equal((await convert('19200', randomUUID())).statusCode, 409);
+      const done = await convert('19200'); assert.equal(done.statusCode, 200, done.body);
+      const purchaseId = done.json().id as string;
+      // El efectivo del turno no cambia y la salida ya no aparece como gasto por clasificar.
+      assert.equal((await db.pool.query('SELECT coalesce(sum(cash_delta),0)::text AS d FROM pos_cash_movements WHERE shift_id=$1', [shiftId])).rows[0].d, cashBefore);
+      const listed = () => call('GET', '/api/classification?branchId=all', undefined, { cookie }).then(r => r.json().cashExpenses.map((m: { id: string }) => m.id) as string[]);
+      assert.ok(!(await listed()).includes(movementId));
+      assert.equal(Number((await db.pool.query("SELECT quantity FROM inventory_balances WHERE item_id='leche-sint' AND warehouse_id=$1", [warehouseId])).rows[0].quantity), 4000);
+      assert.equal((await convert('19200')).statusCode, 409);
+      const correction = await sync({ kind: 'cash.movement', shiftId, method: 'cash', amount: '19200', reversesMovementId: movementId, occurredAtMs: Date.now(), movementId: randomUUID(), class: 'correction', reason: 'Corregir leche' });
+      assert.equal(correction.statusCode, 422, correction.body); assert.match(correction.body, /purchase_cash_movement/);
+      const purchases = () => call('GET', '/api/purchases?branchId=centro&limit=100', undefined, { cookie }).then(r => r.json().items as { id: string; paymentMethod: string; recordedCashMovementId?: string; reusableCashMovementId: string | null }[]);
+      const saved = (await purchases()).find(p => p.id === purchaseId)!;
+      assert.equal(saved.paymentMethod, 'caja-registrada'); assert.equal(saved.recordedCashMovementId, movementId); assert.equal(saved.reusableCashMovementId, null);
+      assert.deepEqual(await findViolations(db.pool), []);
+      // Anular la compra libera la salida: vuelve a gastos y la corregida puede tomarla.
+      const voided = await call('POST', `/api/purchases/${purchaseId}/void`, { ...common(), reason: 'Cantidad errada' }, { cookie }); assert.equal(voided.statusCode, 200, voided.body);
+      assert.equal((await purchases()).find(p => p.id === purchaseId)!.reusableCashMovementId, movementId);
+      assert.ok((await listed()).includes(movementId));
+      assert.equal((await convert('19200')).statusCode, 200);
+      assert.ok(!(await listed()).includes(movementId));
+    });
+
     assert.deepEqual(await findViolations(db.pool), []);
   } finally { await app.close(); await db.stop(); }
 });

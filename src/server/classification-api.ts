@@ -5,6 +5,7 @@ import type { Actor } from './db.ts';
 import { ApiError, authenticate, notFound, requireAccess } from './security.ts';
 import { COST_CATEGORIES, EXPENSE_CATEGORIES, categoryText, costCategoryKeys, expenseCategoryFor, expenseCategoryKeys } from '../classification.ts';
 import { decimal, formatted } from '../catalog.ts';
+import { convertedCashOutflowSql } from './purchase-operations.ts';
 
 // Fase 1 de la calculadora de proyecciones (Leo, 14-12-2026): el dueño clasifica lo que quedó sin categoría fija.
 // Los costos y la utilidad son solo del Dueño, igual que el resto de costos (cost.read / cost.write).
@@ -40,7 +41,7 @@ export async function classificationSummary(db: Pool | PoolClient, branches: str
     FROM pos_cash_movements m JOIN branches b ON b.id=m.branch_id JOIN app_users u ON u.id=m.actor_id
     LEFT JOIN cash_movement_categories c ON c.movement_id=m.id
     WHERE m.branch_id=ANY($1::text[]) AND m.class='expense' AND m.data->>'category' IS NULL AND coalesce(m.data->>'source','')<>'purchase'
-      AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=m.id) AND NOT ${convertedCashOutflowSql('m')}
     ORDER BY (c.category IS NULL) DESC,m.occurred_at DESC,m.id LIMIT 500`, [branches])).rows
     .map(row => ({ ...row, occurredAt: (row.occurredAt as Date).toISOString(), category: row.category ?? null }));
   const items = (await db.query(`SELECT i.id,i.name,i.reference,i.kind,i.archived_at IS NOT NULL AS archived,c.category FROM inventory_items i
