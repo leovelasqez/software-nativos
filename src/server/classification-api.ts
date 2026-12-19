@@ -43,8 +43,8 @@ export async function classificationSummary(db: Pool | PoolClient, branches: str
       AND NOT EXISTS(SELECT 1 FROM pos_cash_movements r WHERE r.reverses_id=m.id)
     ORDER BY (c.category IS NULL) DESC,m.occurred_at DESC,m.id LIMIT 500`, [branches])).rows
     .map(row => ({ ...row, occurredAt: (row.occurredAt as Date).toISOString(), category: row.category ?? null }));
-  const items = (await db.query(`SELECT i.id,i.name,i.reference,i.kind,c.category FROM inventory_items i
-    LEFT JOIN inventory_item_cost_categories c ON c.item_id=i.id ORDER BY (c.category IS NULL) DESC,lower(i.name),i.id`)).rows
+  const items = (await db.query(`SELECT i.id,i.name,i.reference,i.kind,i.archived_at IS NOT NULL AS archived,c.category FROM inventory_items i
+    LEFT JOIN inventory_item_cost_categories c ON c.item_id=i.id ORDER BY (c.category IS NULL) DESC,(i.archived_at IS NOT NULL),lower(i.name),i.id`)).rows
     .map(row => ({ ...row, category: row.category ?? null }));
   return {
     expenseCategories: EXPENSE_CATEGORIES, costCategories: COST_CATEGORIES, freeTextCategories, cashExpenses, items,
