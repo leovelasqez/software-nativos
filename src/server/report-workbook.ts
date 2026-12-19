@@ -8,7 +8,7 @@ export type ReportContext = {
   from: string | null;
   to: string | null;
   timeZone: 'America/Bogota';
-  filters: Record<'productId' | 'customerId' | 'supplierId' | 'paymentMethod' | 'sellerId', string | null>;
+  filters: Record<'productId' | 'customerId' | 'supplierId' | 'paymentMethod' | 'sellerId', string | null> & { status?: string | null };
   lastSynchronizedAt: Record<string, string | null>;
 };
 
