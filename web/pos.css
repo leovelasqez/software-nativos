@@ -114,3 +114,31 @@
   .shift-period,.shift-identity,.shift-status,.shift-included,.shift-observations{font-size:7.5pt!important;line-height:1.25!important}
   .shift-observations>span{min-height:6mm!important;border-color:#000!important}
 }
+
+/* Precuenta (20-12): tirilla para el cliente antes de cobrar. Usa la misma impresión térmica del comprobante. */
+.pos-charge-actions .pos-pre-bill{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pre-bill-tip{display:grid;gap:8px;margin-bottom:12px}
+.pre-bill-tip-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pre-bill-tip-options button{min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px}
+.pre-bill-tip-options button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:650}
+.pre-bill-tip small{color:var(--muted)}
+.pre-bill>h2{text-align:center;letter-spacing:.04em}
+.pre-bill .pre-bill-head{text-align:center;font-size:12px;line-height:1.4}
+.pre-bill-totals{margin:0;display:grid}
+.pre-bill-totals>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:4px 0}
+.pre-bill-totals dd{margin:0;text-align:right;white-space:nowrap}
+.pre-bill-totals .pre-bill-total{font-weight:700;font-size:16px}
+.pre-bill-totals .pre-bill-note{font-size:12px;color:#333}
+.pre-bill-tip-totals{border-top:1px dashed #000;padding-top:6px}
+.pre-bill-tip-totals .pre-bill-total{font-size:14px}
+.pre-bill .pre-bill-box{border:1px solid #000;padding:8px;font-size:12px;line-height:1.35}
+.pre-bill .pre-bill-legal{text-align:center}
+@media(max-width:380px){.pre-bill-tip-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{
+  .pre-bill .pre-bill-head{font-size:8pt!important}
+  .pre-bill-totals>div{padding:.8mm 0!important;gap:2mm!important;font-size:9pt!important}
+  .pre-bill-totals .pre-bill-total{font-size:11pt!important}
+  .pre-bill-tip-totals{padding-top:1mm!important}
+  .pre-bill-tip-totals .pre-bill-total{font-size:10pt!important}
+  .pre-bill .pre-bill-box{padding:1.5mm!important;font-size:7.5pt!important}
+}
