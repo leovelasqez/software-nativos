@@ -142,3 +142,19 @@
   .pre-bill-tip-totals .pre-bill-total{font-size:10pt!important}
   .pre-bill .pre-bill-box{padding:1.5mm!important;font-size:7.5pt!important}
 }
+
+/* Comanda impresa (20-12): letra grande para cocina, solo lo nuevo de cada envío. */
+.comanda h2{text-align:center;letter-spacing:.08em}
+.comanda .comanda-title{font-size:1.35rem;font-weight:800;text-align:center}
+.comanda .comanda-head{text-align:center}
+.comanda .comanda-line{border-top:1px dashed #000;padding-top:6px}
+.comanda .comanda-line strong{font-size:1.1rem}
+.comanda .comanda-line em{font-style:normal;font-weight:700}
+@media print{
+  .comanda h2{font-size:14pt!important;text-align:center!important}
+  .comanda .comanda-title{font-size:16pt!important;font-weight:800!important}
+  .comanda .comanda-head{font-size:8.5pt!important}
+  .comanda .comanda-line{border-top:1px dashed #000!important;padding-top:1.5mm!important;break-inside:avoid}
+  .comanda .comanda-line strong{font-size:12pt!important}
+  .comanda .comanda-line p{font-size:10pt!important}
+}
