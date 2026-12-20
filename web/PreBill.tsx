@@ -11,10 +11,14 @@ import type { Snapshot } from '../src/pos-domain.ts';
  * Solo se imprime: no registra ventas, dinero ni inventario y funciona sin conexión.
  * La propina sugerida empieza en 10 % y el cajero la puede cambiar o quitar antes de imprimir.
  */
-export function PreBillDialog({ order, snapshots, title, branchName, actorName, customerName, tip: initialTip, onTipChange, onClose }: {
-  order: OrderV2; snapshots: Snapshot[]; title: string; branchName: string; actorName: string; customerName: string;
+export function PreBillDialog({ order, snapshots, title, branchName, sellers, sellerId: initialSellerId, onSellerChange, customerName, tip: initialTip, onTipChange, onClose }: {
+  order: OrderV2; snapshots: Snapshot[]; title: string; branchName: string; customerName: string;
+  /** Vendedores activos de la sucursal: "Atendió" muestra el vendedor (Leo, 20-12), que luego se propone en el cobro. */
+  sellers: { id: string; name: string }[]; sellerId: string; onSellerChange: (id: string) => void;
   tip?: Adjustment; onTipChange: (tip: Adjustment) => void; onClose: () => void;
 }) {
+  const [sellerId, setSellerIdState] = useState(initialSellerId);
+  const seller = sellers.find(item => item.id === sellerId);
   const [tip, setTipState] = useState<Adjustment>(initialTip ?? SUGGESTED_TIP);
   type Mode = 'suggested' | 'percent' | 'amount' | 'none';
   const [mode, setMode] = useState<Mode>(() => tip.value === '0' ? 'none' : tip.kind === 'amount' ? 'amount' : tip.value === SUGGESTED_TIP.value ? 'suggested' : 'percent');
@@ -30,8 +34,11 @@ export function PreBillDialog({ order, snapshots, title, branchName, actorName, 
   let bill: ReturnType<typeof preBill> | null = null; let error = '';
   try { bill = preBill(order, snapshots, applied); } catch (e) { error = (e as Error).message; }
   const tipLabel = tip.kind === 'percent' ? `Propina sugerida (${applied.value} %)` : 'Propina sugerida';
-  return <Dialog className="receipt-dialog pre-bill-dialog" eyebrow="CAJA NATIVOS" title="Precuenta" onClose={onClose} focusSelector=".pre-bill-print">
+  return <Dialog className="receipt-dialog pre-bill-dialog" eyebrow="CAJA NATIVOS" title="Precuenta" onClose={onClose} focusSelector={sellerId ? '.pre-bill-print' : '[aria-label="Vendedor que atendió"]'}>
     <div className="pre-bill-tip receipt-screen-only">
+      {sellers.length > 0 && <label>Atendió (vendedor)<select aria-label="Vendedor que atendió" value={sellerId} onChange={e => { setSellerIdState(e.target.value); onSellerChange(e.target.value); }}>
+        <option value="">Selecciona un vendedor</option>{sellers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
       <div className="pre-bill-tip-options" role="group" aria-label="Propina de la precuenta">
         {([['suggested', 'Sugerida 10 %'], ['percent', 'Otro %'], ['amount', 'Valor'], ['none', 'Sin propina']] as const).map(([id, label]) =>
           <button type="button" key={id} aria-pressed={mode === id} onClick={() => choose(id)}>{label}</button>)}
@@ -47,7 +54,7 @@ export function PreBillDialog({ order, snapshots, title, branchName, actorName, 
     {bill && <div className="pos-receipt thermal-receipt pre-bill">
       <Logo />
       <h2>PRECUENTA</h2>
-      <p className="pre-bill-head">{branchName} · {title}<br />{when(printedAtMs)} · Atendió: {actorName}<br />Cliente: {customerName}</p>
+      <p className="pre-bill-head">{branchName} · {title}<br />{when(printedAtMs)}{seller ? ` · Atendió: ${seller.name}` : ''}<br />Cliente: {customerName}</p>
       {bill.lines.map((line, index) => <div className="receipt-line" key={index}>
         <p><strong>{line.quantity} × {line.name}</strong>
           {line.options.length > 0 && <><br /><small>{line.options.join(' · ')}</small></>}

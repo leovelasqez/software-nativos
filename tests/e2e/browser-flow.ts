@@ -32,13 +32,14 @@ export async function exerciseBrowser(password:string){
   // Precuenta (20-12): sin conexión, sin cobrar; propina sugerida 10 % editable que pasa al cobro.
   {await expect(page.locator('.pos-status-details>summary')).not.toContainText('pendiente');
   await page.getByRole('button',{name:'Precuenta'}).first().click();const bill=page.getByRole('dialog');await expect(bill.getByRole('heading',{name:'PRECUENTA',exact:true})).toBeVisible();
-  await expect(bill).toContainText('2 × Batido');await expect(bill).toContainText('Propina sugerida (10 %)');await expect(bill).toContainText('no es una factura');
+  await expect(bill).toContainText('2 × Batido');await expect(bill).toContainText('Propina sugerida (10 %)');
+  const sellerSelect=bill.getByLabel('Vendedor que atendió');const sellerName=(await sellerSelect.locator('option').nth(1).innerText()).trim();await sellerSelect.selectOption({index:1});await expect(bill.locator('.pre-bill-head')).toContainText(`Atendió: ${sellerName}`);await expect(bill.locator('.pre-bill-head')).not.toContainText('Equipo de prueba');await expect(bill).toContainText('no es una factura');
   await page.screenshot({path:'test-results/unified-web/precuenta-escritorio.png'});
   await bill.getByRole('button',{name:'Valor',exact:true}).click();await bill.getByLabel('Propina (COP)').fill('5.000');await expect(bill).toContainText(/Propina sugerida\s*\$\s*5\.000/);
   await bill.getByRole('button',{name:'Sugerida 10 %',exact:true}).click();
   await page.emulateMedia({media:'print'});await page.screenshot({path:'test-results/unified-web/precuenta-impresion.png',fullPage:true});await page.emulateMedia({media:'screen'});
   await page.keyboard.press('Escape');await expect(bill).not.toBeVisible();
-  await page.getByRole('button',{name:/^Cobrar/}).click();await expect(page.getByRole('dialog').locator('summary').filter({hasText:'propina 10%'})).toBeVisible();await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:/^Cobrar/}).first()).toContainText(`Vendedor: ${sellerName}`);await page.getByRole('button',{name:/^Cobrar/}).click();await expect(page.getByRole('dialog').locator('summary').filter({hasText:'propina 10%'})).toBeVisible();await expect(page.getByRole('dialog').getByLabel('Vendedor',{exact:true}).locator('option:checked')).toHaveText(sellerName);await page.keyboard.press('Escape');
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Precuenta'}).last().click();await expect(bill.getByRole('heading',{name:'PRECUENTA',exact:true})).toBeVisible();await page.screenshot({path:'test-results/unified-web/precuenta-celular.png'});
   await bill.getByRole('button',{name:'Sin propina',exact:true}).click();await expect(bill).not.toContainText('Propina sugerida');await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:1000});
   await expect(page.locator('.pos-status-details>summary')).not.toContainText('pendiente');}
