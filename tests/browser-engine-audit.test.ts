@@ -70,16 +70,19 @@ const commercial=engine=>JSON.stringify({sequence:engine.data.sequence,previous:
 const before= commercial(first);
 await assert.rejects(first.cashMovementCommand(randomUUID(),{...input,reason:'Corrección duplicada'}),/ya tiene una corrección/);
 assert.equal(commercial(first),before);
-// Decisión de Leo (15-12-2026): un cajero no registra ingresos, gastos ni retiros manuales; sí corrige movimientos existentes.
+// Decisión de Leo (21-12-2026): un cajero registra ingresos y retiros en efectivo; ni gastos ni otros medios.
 principalRole='cashier';
 const second=await createEngine('browser-2');await second.resumeShift();
 const beforeSecond=commercial(second);
-assert.equal((await second.state()).canManualCashMovement,false);
-for(const movementClass of ['income','expense','withdrawal'])await assert.rejects(second.cashMovementCommand(randomUUID(),{class:movementClass,method:'cash',amount:'5',reason:'Movimiento manual de cajero',reversesMovementId:null,...(movementClass==='expense'?{category:'aseo'}:{})}),/Compras y proveedores/);
+for(const [movementClass,method] of [['expense','cash'],['income','card'],['withdrawal','nequi']])await assert.rejects(second.cashMovementCommand(randomUUID(),{class:movementClass,method,amount:'5',reason:'Movimiento manual de cajero',reversesMovementId:null,...(movementClass==='expense'?{category:'aseo'}:{})}),/Compras y proveedores/);
 assert.equal(commercial(second),beforeSecond);
 await assert.rejects(second.cashMovementCommand(randomUUID(),input),/ya tiene una corrección/);
 assert.equal(commercial(second),beforeSecond);
 first.cookieActor='actor-b';await first.login('actor-b','synthetic-password',true);
+await second.cashMovementCommand(randomUUID(),{class:'income',method:'cash',amount:'30',reason:'Ingreso de cajero',reversesMovementId:null});await second.sync();
+assert.equal(second.shift().expected,'130');
+await second.cashMovementCommand(randomUUID(),{class:'withdrawal',method:'cash',amount:'30',reason:'Retiro de cajero',reversesMovementId:null});await second.sync();
+assert.equal(second.shift().expected,'100');
 await second.shiftCommand(randomUUID(),'shift.close','100');await second.sync();await first.sync();
 const state=await first.state(),retained=first.data.shifts.find(s=>s.id===originalShiftId),response=responseFor(first,'actor-b');
 assert.equal(state.user.id,'actor-b');assert.equal(state.shift,null);assert.equal(response.openShift,null);assert.equal(response.sharedShifts.length,0);

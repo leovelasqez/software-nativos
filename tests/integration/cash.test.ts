@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { startLocalPostgres } from '../../scripts/local-postgres.ts';
 import { migrate } from '../../src/server/db.ts';
 import { createApp } from '../../src/server/app.ts';
+import { defaultActions } from '../../src/permissions.ts';
 import { payloadHash, verifyAuthorization } from '../../src/pos-crypto.ts';
 import type { Authorization, PosEvent, Signed } from '../../src/pos-domain.ts';
 import { isDailyLowStockWindow, runDailyLowStock } from '../../src/server/notifications-api.ts';
@@ -38,7 +39,15 @@ test('Incremento 6 — movimientos manuales de caja conservan libro, corrección
     const first = await inject('/api/pos/sync', { operation: retryOperation, payload: retryPayload, signed }, { 'x-pos-token': token }); assert.equal(first.statusCode, 200, first.body); previous = incomeOp;
     // Exact retry returns the first receipt and does not add another movement.
     const retry = await inject('/api/pos/sync', { operation: retryOperation, payload: retryPayload, signed }, { 'x-pos-token': token }); assert.equal(retry.statusCode, 200, retry.body);
+    // UAT-2112-01: el servidor acepta el retiro en efectivo de un cajero y rechaza sus gastos y medios digitales.
+    const ownerActions = (await db.pool.query("SELECT actions FROM app_users WHERE login='owner-cash'")).rows[0].actions as string[];
+    await db.pool.query("UPDATE app_users SET role='cashier',actions=$1 WHERE login='owner-cash'", [defaultActions('cashier')]);
+    for (const denied of [{ class: 'expense', method: 'cash' }, { class: 'income', method: 'nequi' }] as const) {
+      const rejected = await sync({ kind: 'cash.movement', shiftId, movementId: randomUUID(), ...denied, amount: '1000', reason: 'Movimiento no permitido', reversesMovementId: null, occurredAtMs: openedAtMs + 2 });
+      assert.equal(rejected.statusCode, 422, rejected.body); assert.equal(rejected.json().code, 'manual_cash_movement_denied'); sequence--;
+    }
     assert.equal((await sync({ kind: 'cash.movement', shiftId, movementId: randomUUID(), class: 'withdrawal', method: 'cash', amount: '50000', reason: 'Retiro sintético', reversesMovementId: null, occurredAtMs: openedAtMs + 2 })).statusCode, 200);
+    await db.pool.query("UPDATE app_users SET role='owner',actions=$1 WHERE login='owner-cash'", [ownerActions]);
     const correction = await sync({ kind: 'cash.movement', shiftId, movementId: randomUUID(), class: 'correction', method: 'cash', amount: '50000', reason: 'Corrección de retiro', reversesMovementId: (await db.pool.query("SELECT id FROM pos_cash_movements WHERE class='withdrawal'")).rows[0].id, occurredAtMs: openedAtMs + 3 }); assert.equal(correction.statusCode, 200, correction.body);
     const duplicateCorrection = await sync({ kind: 'cash.movement', shiftId, movementId: randomUUID(), class: 'correction', method: 'cash', amount: '50000', reason: 'Corrección duplicada', reversesMovementId: (await db.pool.query("SELECT id FROM pos_cash_movements WHERE class='withdrawal'")).rows[0].id, occurredAtMs: openedAtMs + 4 });
     assert.equal(duplicateCorrection.statusCode, 409, duplicateCorrection.body);

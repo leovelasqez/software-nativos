@@ -49,8 +49,9 @@ test('AC-019-03: digital no altera efectivo; entradas y salidas conservan signo 
   assert.equal(cashMovementDelta('shift', [digital], { ...correction, method: 'card' }), 0n);
 });
 
-test('UAT-1512-02 (propiedad): solo un cajero queda sin movimientos manuales; todos pueden corregir', () => {
-  fc.assert(fc.property(fc.constantFrom('owner', 'manager', 'cashier'), fc.constantFrom('income', 'expense', 'withdrawal', 'correction'), (role, movementClass) => {
-    assert.equal(canRegisterManualCashMovement(role, movementClass), movementClass === 'correction' || role !== 'cashier');
-  }), propertyOptions(50));
+test('UAT-2112-01 (propiedad): el cajero registra ingresos y retiros solo en efectivo, nunca gastos; todos pueden corregir', () => {
+  fc.assert(fc.property(fc.constantFrom('owner', 'manager', 'cashier'), fc.constantFrom('income' as const, 'expense' as const, 'withdrawal' as const, 'correction' as const), fc.constantFrom('cash' as const, 'card' as const, 'nequi' as const), (role, movementClass, method) => {
+    assert.equal(canRegisterManualCashMovement(role, movementClass, method),
+      movementClass === 'correction' || role !== 'cashier' || (method === 'cash' && movementClass !== 'expense'));
+  }), propertyOptions(100));
 });

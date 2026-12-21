@@ -16,10 +16,11 @@ export function canCorrectCashMovement(movement: CashMovement, history: CashMove
   // La salida de una compra se corrige anulando la compra en Compras, no desde la Caja.
   return movement.purchaseId === undefined && movement.reversesMovementId === null && !history.some(entry => entry.reversesMovementId === movement.id);
 }
-// Decisión de Leo (15-12-2026): los cajeros no registran ingresos, gastos ni retiros manuales en el turno;
-// las compras y gastos se registran en Compras y proveedores. Solo pueden corregir movimientos existentes.
-export const MANUAL_CASH_MOVEMENT_DENIED = 'Los cajeros registran compras y gastos desde Compras y proveedores.';
-export const canRegisterManualCashMovement = (role: string, movementClass: string) => movementClass === 'correction' || role !== 'cashier';
+// Decisión de Leo (21-12-2026, reemplaza la del 15-12): todos registran entradas y salidas de efectivo en su turno.
+// Los cajeros solo ingreso o retiro en efectivo; las compras y gastos van por Compras y proveedores.
+export const MANUAL_CASH_MOVEMENT_DENIED = 'Desde el turno solo se registran ingresos y retiros de efectivo. Las compras y los gastos van en Compras y proveedores.';
+export const canRegisterManualCashMovement = (role: string, movementClass: CashMovementClass, method: PaymentMethod) =>
+  movementClass === 'correction' || role !== 'cashier' || (method === 'cash' && movementClass !== 'expense');
 export function cashMovementDelta(shiftId: string, history: CashMovement[], input: Pick<CashMovement, 'class' | 'method' | 'amount' | 'reason' | 'reversesMovementId'>) {
   const amount = decimal(input.amount);
   if (amount <= 0n || input.reason.trim().length < 3 || input.reason.length > 500) throw new CatalogError('Revisa el importe y el motivo.');
