@@ -46,7 +46,7 @@ export async function sharedShifts(c: PoolClient, deviceId: string, installation
   for (const row of shifts) {
     const rawSales = (await c.query('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY occurred_at,id',[row.id])).rows.map(r=>r.data);
     const snapshotIds = [...new Set(rawSales.filter(s=>!('products' in s)).flatMap(s=>(s.lines as {snapshotId:string}[]).map(l=>l.snapshotId)))];
-    const snapshots = snapshotIds.length ? (await c.query<{data:Snapshot}>('SELECT data FROM pos_snapshots WHERE device_id=$1 AND id=ANY($2::text[])',[deviceId,snapshotIds])).rows.map(r=>r.data) : [];
+    const snapshots = snapshotIds.length ? (await c.query<{data:Snapshot}>('SELECT data FROM pos_full_snapshots WHERE device_id=$1 AND id=ANY($2::text[])',[deviceId,snapshotIds])).rows.map(r=>r.data) : [];
     const sales = rawSales.map(s=>legacySale(s,snapshots));
     const refunds = (await c.query<{data:RefundV2}>('SELECT data FROM pos_refunds WHERE shift_id=$1 ORDER BY id',[row.id])).rows.map(r=>r.data);
     const cashMovements = await shiftCashMovements(c,row.id), paymentCorrections = await shiftPaymentCorrections(c,row.id);

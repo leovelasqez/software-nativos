@@ -47,7 +47,7 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
     if (payload.kind === 'sale.split' && payload.sellerSnapshotId) snapshotIds.add(payload.sellerSnapshotId);
   }
   const snapshots = snapshotIds.size
-    ? (await c.query<{ data: Snapshot }>('SELECT data FROM pos_snapshots WHERE id=ANY($1::text[]) AND device_id=$2',
+    ? (await c.query<{ data: Snapshot }>('SELECT data FROM pos_full_snapshots WHERE id=ANY($1::text[]) AND device_id=$2',
       [[...snapshotIds], o.deviceId])).rows.map(row => row.data)
       .filter(s => s.branchId === o.branchId && isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))
     : [];

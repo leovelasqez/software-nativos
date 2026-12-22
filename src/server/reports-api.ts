@@ -307,7 +307,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       requireAccess(actor, shift.branch_id, 'data.read');
       const rawSales = (await db.query<{ data: Record<string, unknown> }>('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY occurred_at DESC,id DESC', [shiftId])).rows.map(row => row.data);
       const snapshotIds = [...new Set(rawSales.filter(sale => !('products' in sale)).flatMap(sale => (sale.lines as { snapshotId: string }[]).map(line => line.snapshotId)))];
-      const snapshots = snapshotIds.length ? (await db.query<{ data: Snapshot }>('SELECT data FROM pos_snapshots WHERE device_id=$1 AND id=ANY($2::text[])', [shift.device_id, snapshotIds])).rows.map(row => row.data) : [];
+      const snapshots = snapshotIds.length ? (await db.query<{ data: Snapshot }>('SELECT data FROM pos_full_snapshots WHERE device_id=$1 AND id=ANY($2::text[])', [shift.device_id, snapshotIds])).rows.map(row => row.data) : [];
       const items = rawSales.map(sale => legacySale(sale, snapshots));
       await db.query('COMMIT');
       return { items };
