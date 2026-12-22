@@ -209,7 +209,7 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
         await c.query('INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [o.operationId, payload.orderId, payload.shiftId, o.deviceId, o.branchId, o.actorId, receiptNumber, JSON.stringify(data), sale.cashApplied, occurred, reviewRequired]);
         for (const [i, item] of sale.consumption.entries()) await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reason,sale_id,created_at) VALUES($1,$2,$3,'sale',-$4::numeric,'Consumo por cobro',$5,$6)`, [`${o.operationId}-stock-${i}`, item.itemId, snap.warehouseId, item.quantity, o.operationId, occurred]);
       } else if (payload.kind === 'cash.movement') {
-        if (!canRegisterManualCashMovement(user.role, payload.class)) throw new ApiError(422, 'manual_cash_movement_denied', MANUAL_CASH_MOVEMENT_DENIED);
+        if (!canRegisterManualCashMovement(user.role, payload.class, payload.method)) throw new ApiError(422, 'manual_cash_movement_denied', MANUAL_CASH_MOVEMENT_DENIED);
         if (!payload.reason.trim() || payload.reason.trim().length < 3 || payload.reason.length > 500 || decimal(payload.amount) <= 0n) throw new ApiError(422, 'invalid_payload', 'Revisa importe y motivo del movimiento.');
         if (payload.category !== undefined && payload.class !== 'expense') throw new ApiError(422, 'invalid_payload', 'Solo los gastos llevan categoría.');
         let cashDelta = payload.method === 'cash' ? (payload.class === 'income' ? decimal(payload.amount) : -decimal(payload.amount)) : 0n;

@@ -186,7 +186,7 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 1. En turno aislado: base $150.000, cobros netos en efectivo $386.000 y retiro de efectivo $50.000, sin otros movimientos que afecten efectivo.
 2. Registra ventas digitales aparte y comprueba que no aumentan el dinero esperado en el cajón.
 3. Cuenta $480.000 y cierra. El encargado revisa responsable y diferencia.
-4. En otro turno, registra un ingreso/gasto manual erróneo y corrígelo mediante contrapartida; intenta un movimiento manual sin conexión.
+4. En otro turno, registra un ingreso o retiro de efectivo erróneo y corrígelo mediante contrapartida; intenta un movimiento manual sin conexión.
 
 **Debe ocurrir:** esperado $486.000; diferencia −$6.000. Ventas, propinas, envíos, devoluciones y movimientos están separados sin sumarlos dos veces. La corrección conserva el registro original. El cierre persiste y sincroniza una vez. Los movimientos manuales requieren conexión en la implementación actual; el cierre sí funciona offline.
 
