@@ -75,6 +75,29 @@ engine = await make();
 await accept(engine,S2);
 engine.data.orders[NEW] = {actorId:'actor-a',order:{...upgradeOrder({id:NEW,revision:1,snapshotId:S1,lines:[]}),lines:[{...line(),snapshotId:S1}]}};
 assert.equal((await engine.state()).preview.total,null);
+
+// 4. UAT-2312-02 (Milán, 23-12): "Falta la versión de catálogo." al agregar un producto justo después de sincronizar.
+// Lo que se agrega toma el catálogo vigente, con su precio; lo que ya estaba en el pedido conserva el suyo.
+engine = await make();
+await save(engine,upgradeOrder({id:NEW,revision:0,snapshotId:S1,lines:[{...line(),snapshotId:S1}]}));
+engine.data.outbox = [];
+const kept = engine.data.orders[NEW].order.lines[0];
+const raised = {...snapshot(S2),products:[{...product,price:'6000'}]}, S3 = 'c'.repeat(64);
+await engine.accept('actor-a','verifier',{signed:signed(),snapshot:raised,customers:[],loyalty,sharedShifts:[]});
+await engine.accept('actor-a','verifier',{signed:signed(),snapshot:{...raised,id:S3},customers:[],loyalty,sharedShifts:[]});
+assert.deepEqual(engine.data.snapshots.map(s=>s.id),[S1,S3]);
+await save(engine,{...engine.data.orders[NEW].order,lines:[kept,line()]});
+assert.deepEqual(engine.data.orders[NEW].order.lines.map(l=>l.snapshotId),[S1,S3]);
+assert.deepEqual(JSON.parse(engine.data.outbox[0].payload).order.lines.map(l=>l.snapshotId),[S1,S3],'el servidor recibe los mismos catálogos');
+assert.equal((await engine.state()).preview.total,'11000');
+// El cobro abierto antes de sincronizar tampoco falla por la versión de vendedores.
+const {sale:charged} = await engine.command(crypto.randomUUID(),{kind:'sale.split',orderId:NEW,revision:2,selection:engine.data.orders[NEW].order.lines.map(l=>({lineId:l.id,quantity:'1'})),customerId:null,
+  tip:{kind:'amount',value:'0'},shipping:'0',payments:[{method:'cash',received:'11000'}],sellerId:'erika',sellerSnapshotId:S2});
+assert.deepEqual([charged.total,charged.sellerSnapshotId],['11000',S3]);
+// Un producto retirado del catálogo vigente no entra al pedido.
+await engine.accept('actor-a','verifier',{signed:signed(),snapshot:{...raised,id:'d'.repeat(64),products:[]},customers:[],loyalty,sharedShifts:[]}).catch(()=>{});
+engine.data.outbox = []; await engine.accept('actor-a','verifier',{signed:signed(),snapshot:{...raised,id:'d'.repeat(64),products:[]},customers:[],loyalty,sharedShifts:[]});
+await assert.rejects(save(engine,upgradeOrder({id:crypto.randomUUID(),revision:0,snapshotId:S2,lines:[line()]})));
 console.log('verified');
 `;
   const result = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module'], {

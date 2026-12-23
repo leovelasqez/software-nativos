@@ -19,6 +19,7 @@ export async function exerciseClassification(page: Page) {
 // Fase 2: el dueño ve el mes de la sucursal y escribe el número de empleados.
 export async function exerciseProjections(page: Page) {
   await page.goto('http://127.0.0.1:4320/');
+  await expect(page.getByRole('combobox', { name: 'Sucursal', exact: true })).toBeVisible();
   if (await page.getByRole('button', { name: 'Mostrar navegación' }).isVisible()) await page.getByRole('button', { name: 'Mostrar navegación' }).click();
   await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: 'Proyecciones del mes' }).click();
   await expect(page.getByRole('heading', { name: 'Proyecciones del mes' })).toBeVisible();

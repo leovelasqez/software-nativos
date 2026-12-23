@@ -167,6 +167,21 @@ test('AC-021-02/03 — formulario único, importación confirmada y recuperació
     expect(sales.rows[0].data.receiptNumber).toBe(sales.rows[0].receipt_number);
     expect(receiptText).not.toContain(sales.rows[0].receipt_number);
     expect(sales.rows[0].data.payments).toEqual([{ method: 'cash', received: sales.rows[0].data.total, applied: sales.rows[0].data.total }]);
+
+    // UAT-2312-01 (Milán): con un envío detenido en la red se sigue vendiendo; al responder, cada venta llega una vez.
+    const held = new Promise<void>(resolveHeld => { release = resolveHeld; });
+    await page.route('**/api/pos/sync', async route => { await held; await route.continue(); });
+    const bottle = page.getByRole('button').filter({ hasText: 'Botella sintética' }).first(); const order = page.getByRole('region', { name: 'Pedido' });
+    await bottle.click(); await expect(order).toContainText('1 × Botella sintética');
+    const sending = page.waitForRequest('**/api/pos/sync');
+    await page.getByRole('button', { name: 'Sincronizar', exact: true }).click(); await sending;
+    await bottle.click(); await expect(order).toContainText('2 × Botella sintética');
+    await charge.click(); await dialog.getByRole('button', { name: 'Efectivo', exact: true }).click();
+    await dialog.getByRole('button', { name: /^Exacto/ }).click(); await dialog.getByRole('button', { name: 'Confirmar cobro', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Comprobante interno' })).toBeVisible(); await page.keyboard.press('Escape');
+    expect((await db.pool.query('SELECT count(*) FROM pos_sales')).rows[0].count).toBe('1');
+    release(); await expect(page.locator('.pos-sync')).toContainText('0 pendientes', { timeout: 30_000 });
+    expect((await db.pool.query('SELECT count(*) FROM pos_sales')).rows[0].count).toBe('2');
     expect(errors).toEqual([]);
   } finally {
     release(); await app.close(); await db.stop();
