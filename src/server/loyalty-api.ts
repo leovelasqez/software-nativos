@@ -12,8 +12,9 @@ import { points, validateRule } from '../loyalty.ts';
 import type { LoyaltyCache, LoyaltyRule } from '../loyalty.ts';
 import type { SaleV2, RefundV2 } from '../orders-domain.ts';
 import schema from '../../contracts/loyalty-v1.schema.json' with {type:'json'};
+const currentRule=async(c:Pool|PoolClient):Promise<LoyaltyRule>=>(await c.query("SELECT data FROM loyalty_rules ORDER BY (data->>'createdAtMs')::bigint DESC,id DESC LIMIT 1")).rows[0].data;
 export async function loyaltyCache(c:Pool|PoolClient):Promise<LoyaltyCache>{
- const rule=(await c.query("SELECT data FROM loyalty_rules ORDER BY (data->>'createdAtMs')::bigint DESC,id DESC LIMIT 1")).rows[0].data;
+ const rule=await currentRule(c);
  const members=(await c.query('SELECT customer_id AS "customerId",enrolled_at_ms AS "enrolledAtMs",balance::text FROM loyalty_members ORDER BY customer_id')).rows.map(r=>({...r,enrolledAtMs:Number(r.enrolledAtMs)}));return {rule,members,asOfMs:Date.now()};
 }
 export async function loyaltyEntry(c:PoolClient,id:string,customerId:string,delta:bigint,data:object,saleId:string|null=null){
@@ -23,7 +24,7 @@ export async function loyaltyEntry(c:PoolClient,id:string,customerId:string,delt
 export async function settleLoyalty(c:PoolClient,id:string,sale:SaleV2|null,refund:RefundV2|null,actor:Actor,branchId:string,occurredAtMs:number){
  if(sale?.loyalty){const l=sale.loyalty;const member=(await c.query('SELECT * FROM loyalty_members WHERE customer_id=$1',[sale.customer?.id])).rows[0];const rule=(await c.query('SELECT data FROM loyalty_rules WHERE id=$1',[l.rule.id])).rows[0]?.data as LoyaltyRule|undefined;
   if(!member||!rule||Number(member.enrolled_at_ms)!==l.memberSince||!isWithinGrantClock(occurredAtMs,l.memberSince)||!isWithinGrantClock(occurredAtMs,rule.createdAtMs)||Object.keys(rule).some(k=>rule[k as keyof LoyaltyRule]!==l.rule[k as keyof LoyaltyRule]))throw new ApiError(422,'loyalty_version','La inscripción o regla no corresponde al cobro.');
-  if(points(l.redeemedPoints)>0n){if((await loyaltyCache(c)).rule.id!==rule.id)throw new ApiError(409,'rule_changed','Las reglas cambiaron. Revisa el cobro.');requireAccess(actor,branchId,'loyalty.redeem');if(BigInt(member.balance)<points(l.redeemedPoints))throw new ApiError(409,'insufficient_points','Saldo central insuficiente para este canje.');}
+  if(points(l.redeemedPoints)>0n){if((await currentRule(c)).id!==rule.id)throw new ApiError(409,'rule_changed','Las reglas cambiaron. Revisa el cobro.');requireAccess(actor,branchId,'loyalty.redeem');if(BigInt(member.balance)<points(l.redeemedPoints))throw new ApiError(409,'insufficient_points','Saldo central insuficiente para este canje.');}
   await loyaltyEntry(c,id,member.customer_id,points(l.earnedPoints)-points(l.redeemedPoints),{kind:'sale',branchId,actorName:actor.user.name,earned:l.earnedPoints,redeemed:l.redeemedPoints,ruleId:rule.id,reason:'Puntos del cobro'},sale.id);
  }
  if(refund?.loyalty){const l=refund.loyalty;const requested=points(l.redeemedRestored)-points(l.earnedReversed);

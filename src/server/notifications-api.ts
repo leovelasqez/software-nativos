@@ -31,9 +31,13 @@ export async function queueLowStock(c:PoolClient,_branchId:string,date=colombiaD
 }
 export async function runDailyLowStock(pool:Pool,now=new Date(),config=whatsappConfig()) {
   if(!isDailyLowStockWindow(now))return 0;
+  const date=colombiaDate(now);
+  const priorRun=async(db:Pool|PoolClient)=>(await db.query('SELECT low_stock_rows FROM notification_daily_runs WHERE report_date=$1',[date])).rows[0];
+  // Se evalúa cada minuto y solo la primera del día tiene trabajo: las demás no deben detener las ventas.
+  const done=await priorRun(pool);if(done)return Number(done.low_stock_rows);
   return transaction(pool,async c=>{
-    await c.query('SELECT pg_advisory_xact_lock(7301)');const date=colombiaDate(now);
-    const prior=(await c.query('SELECT low_stock_rows FROM notification_daily_runs WHERE report_date=$1',[date])).rows[0];if(prior)return Number(prior.low_stock_rows);
+    await c.query('SELECT pg_advisory_xact_lock(7301)');
+    const prior=await priorRun(c);if(prior)return Number(prior.low_stock_rows);
     const count=await queueLowStock(c,'',date,config);await c.query('INSERT INTO notification_daily_runs(report_date,low_stock_rows) VALUES($1,$2)',[date,count]);return count;
   });
 }

@@ -2,12 +2,13 @@ import { settleLoyalty } from './loyalty-api.ts';
 import { isOrderEvent, isOrderEventV3, isOrderEventV4 } from '../orders-contract.ts';
 import type { PoolClient } from 'pg';
 import type { Operation } from '../contracts.ts';
-import type { Authorization, Snapshot } from '../pos-domain.ts';
+import type { Authorization } from '../pos-domain.ts';
 import { eventAction, applyOrderEvent, legacySale } from '../orders-domain.ts';
 import type { OrderV2, Customer, RefundV2, SaleV2, PaymentCorrection } from '../orders-domain.ts';
 import type { Actor, UserRow } from './db.ts';
 import { ApiError, notFound } from './security.ts';
 import { audit } from './db.ts';
+import { loadSnapshots } from './pos-snapshots.ts';
 import { isWithinGrantClock } from '../authorization.ts';
 export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,a:Authorization,installationId:string){
   const validate=o.payloadVersion===4?isOrderEventV4:o.payloadVersion===3?isOrderEventV3:isOrderEvent;
@@ -47,8 +48,7 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
     if (payload.kind === 'sale.split' && payload.sellerSnapshotId) snapshotIds.add(payload.sellerSnapshotId);
   }
   const snapshots = snapshotIds.size
-    ? (await c.query<{ data: Snapshot }>('SELECT data FROM pos_full_snapshots WHERE id=ANY($1::text[]) AND device_id=$2',
-      [[...snapshotIds], o.deviceId])).rows.map(row => row.data)
+    ? (await loadSnapshots(c, o.deviceId, [...snapshotIds]))
       .filter(s => s.branchId === o.branchId && isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))
     : [];
   const refunds=payload.kind==='sale.refund'||payload.kind==='sale.payment_correction'?(await c.query('SELECT data FROM pos_refunds WHERE sale_id=$1',[payload.saleId])).rows.map(r=>r.data as RefundV2):[];
@@ -59,7 +59,9 @@ export async function handleOrdersSync(c:PoolClient,o:Operation,payload:unknown,
   if(result.sale)await c.query('INSERT INTO pos_sales(id,order_id,shift_id,device_id,branch_id,actor_id,receipt_number,data,cash_applied,occurred_at,review_required) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[o.operationId,result.sale.orderId,payload.shiftId,o.deviceId,o.branchId,o.actorId,result.sale.receiptNumber,JSON.stringify(result.sale),result.cashDelta,new Date(payload.occurredAtMs),reviewRequired]);
   if(result.refund)await c.query('INSERT INTO pos_refunds VALUES($1,$2,$3,$4,$5)',[o.operationId,result.refund.saleId,payload.shiftId,JSON.stringify(result.refund),result.cashDelta]);
   if(result.correction)await c.query('INSERT INTO pos_payment_corrections(id,sale_id,shift_id,device_id,branch_id,actor_id,reason,data,cash_applied,occurred_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[o.operationId,result.correction.saleId,payload.shiftId,o.deviceId,o.branchId,o.actorId,result.correction.reason,JSON.stringify(result.correction),result.cashDelta,new Date(payload.occurredAtMs)]);
-  for(const[i,m]of result.movements.entries())await c.query('INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reason,sale_id,event_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[`${o.operationId}-v2-${i}`,m.itemId,result.warehouseId,result.sale?'sale':result.refund?'refund':'waste',m.quantity,'reason'in payload?payload.reason:'Consumo por cobro',result.sale?.id??result.refund?.saleId??null,o.operationId,new Date(payload.occurredAtMs)]);
+  if(result.movements.length)await c.query(`INSERT INTO inventory_movements(id,item_id,warehouse_id,kind,quantity,reason,sale_id,event_id,created_at)
+    SELECT m.id,m.item_id,$3,$4,m.quantity,$6,$7,$8,$9 FROM unnest($1::text[],$2::text[],$5::numeric[]) WITH ORDINALITY AS m(id,item_id,quantity,position) ORDER BY m.position`,
+    [result.movements.map((_,i)=>`${o.operationId}-v2-${i}`),result.movements.map(m=>m.itemId),result.warehouseId,result.sale?'sale':result.refund?'refund':'waste',result.movements.map(m=>m.quantity),'reason'in payload?payload.reason:'Consumo por cobro',result.sale?.id??result.refund?.saleId??null,o.operationId,new Date(payload.occurredAtMs)]);
   await settleLoyalty(c,o.operationId,result.sale,result.refund,actor,o.branchId,payload.occurredAtMs);
   await audit(c,actor,payload.kind,'reason'in payload?payload.reason:'Operación de pedido',{operationId:o.operationId,orderId,reviewRequired,...(result.correction?{saleId:result.correction.saleId,previousPayments:result.correction.previousPayments,payments:result.correction.payments}:{})},o.branchId,[o.branchId]);
   return {kind:'accepted',receipt:o,reviewRequired};

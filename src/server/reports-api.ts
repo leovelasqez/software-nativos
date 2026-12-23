@@ -18,7 +18,7 @@ import { summarizeInventory, summarizeLoyalty, summarizePurchases, summarizeWast
 import { sellerSaleMovement, sellerRefundMovement, summarizeSellers } from '../seller-report.ts';
 import type { SellerReportMovement } from '../seller-report.ts';
 import type { SaleV2, RefundV2, PaymentCorrection } from '../orders-domain.ts';
-import type { Snapshot } from '../pos-domain.ts';
+import { loadSnapshots } from './pos-snapshots.ts';
 
 type Query = { branchId?: string; from?: string; to?: string; after?: string; limit?: string; productId?: string; customerId?: string; supplierId?: string; paymentMethod?: string; sellerId?: string; status?: string };
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -127,15 +127,18 @@ export function compareRecent(x: string, y: string) {
 // Informes ordenados por otra cosa que la fecha (inventario por atención, vendedores y gastos por importe):
 // el cursor es la posición dentro de la consulta ("p000020").
 const positionalKinds = new Set(['inventory', 'sellers', 'expenses', 'products']);
-function page<T extends { id: string; [key: string]: unknown }>(items: T[], q: Query, recent = false, positional = false) {
+/** Lo más reciente primero, calculando la clave de cada fila una sola vez. */
+export function sortRecent<T extends { id: string; [key: string]: unknown }>(items: T[]) {
+  return items.map(item => ({ item, key: recentKey(item) })).sort((a, b) => compareRecent(a.key, b.key));
+}
+function page<T extends { id: string; [key: string]: unknown }>(items: T[], q: Query, recent: ReturnType<typeof sortRecent<T>> | null, positional = false) {
   const limit = Number(q.limit ?? 20); const after = q.after ?? '';
   if (positional) {
     const start = /^p\d{1,9}$/.test(after) ? Number(after.slice(1)) : 0;
     return { items: items.slice(start, start + limit), nextCursor: items.length > start + limit ? `p${String(start + limit).padStart(6, '0')}` : null };
   }
   if (recent) {
-    const keyed = items.map(item => ({ item, key: recentKey(item) })).sort((a, b) => compareRecent(a.key, b.key));
-    const matching = after ? keyed.filter(entry => compareRecent(entry.key, after) > 0) : keyed;
+    const matching = after ? recent.filter(entry => compareRecent(entry.key, after) > 0) : recent;
     return { items: matching.slice(0, limit).map(entry => entry.item), nextCursor: matching.length > limit ? matching[limit - 1]!.key : null };
   }
   const matching = items.filter(item => item.id > after).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -265,8 +268,8 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       const params: unknown[] = [branches]; const rows = (await db.query(`SELECT l.id,l.customer_id,l.sale_id,l.data,c.data->>'name' AS customer_name,s.receipt_number FROM loyalty_ledger l LEFT JOIN customers c ON c.id=l.customer_id LEFT JOIN pos_sales s ON s.id=l.sale_id WHERE (l.data->>'branchId')=ANY($1::text[])${localRange("to_timestamp((l.data->>'occurredAtMs')::double precision / 1000)", q, params)}${q.customerId ? ` AND l.customer_id=$${params.push(q.customerId)}` : ''} ORDER BY l.id`, params)).rows; items = rows.map(row => ({ id: row.id, customerId: row.customer_id, customerName: row.customer_name ?? null, saleId: row.sale_id, receiptNumber: row.receipt_number ?? null, ...row.data }));
       summary = summarizeLoyalty(items as { customerId?: string }[]);
     }
-    const recent = chronologicalKinds.has(kind);
-    if (recent) items.sort((a, b) => compareRecent(recentKey(a), recentKey(b)));
+    const recent = chronologicalKinds.has(kind) ? sortRecent(items) : null;
+    if (recent) items = recent.map(entry => entry.item);
     if (kind === 'sales') summary = summarizeSales(items as unknown as SalesSummaryInput[]);
     return { context, ...page(items, q, recent, positionalKinds.has(kind)), totals: customTotals ?? totals(amount), ...(summary ? { summary } : {}), allItems: items, branchNames };
   }
@@ -307,7 +310,7 @@ export function registerReports(app: FastifyInstance, pool: Pool) {
       requireAccess(actor, shift.branch_id, 'data.read');
       const rawSales = (await db.query<{ data: Record<string, unknown> }>('SELECT data FROM pos_sales WHERE shift_id=$1 ORDER BY occurred_at DESC,id DESC', [shiftId])).rows.map(row => row.data);
       const snapshotIds = [...new Set(rawSales.filter(sale => !('products' in sale)).flatMap(sale => (sale.lines as { snapshotId: string }[]).map(line => line.snapshotId)))];
-      const snapshots = snapshotIds.length ? (await db.query<{ data: Snapshot }>('SELECT data FROM pos_full_snapshots WHERE device_id=$1 AND id=ANY($2::text[])', [shift.device_id, snapshotIds])).rows.map(row => row.data) : [];
+      const snapshots = snapshotIds.length ? await loadSnapshots(db, shift.device_id, snapshotIds) : [];
       const items = rawSales.map(sale => legacySale(sale, snapshots));
       await db.query('COMMIT');
       return { items };

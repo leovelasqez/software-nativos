@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
-import { audit, transaction } from './db.ts';
+import { audit, refundsBetween, transaction } from './db.ts';
 import type { Actor } from './db.ts';
 import { ApiError, authenticate, requireAccess } from './security.ts';
 import { categoryText, expenseCategoryFor } from '../classification.ts';
@@ -97,7 +97,7 @@ async function salesIn(db: Db, branches: string[], start: string, end: string) {
     FROM pos_sales WHERE branch_id=ANY($1::text[]) AND occurred_at>=$2::timestamptz AND occurred_at<$3::timestamptz`, range)).rows[0]!;
   const refunds = (await db.query<{ total: string; count: string }>(`SELECT coalesce(sum((r.data->>'total')::numeric-coalesce((r.data->>'tip')::numeric,0)),0)::text AS total,count(*)::text AS count
     FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id WHERE s.branch_id=ANY($1::text[])
-      AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)>=$2::timestamptz AND to_timestamp((r.data->>'occurredAtMs')::double precision/1000)<$3::timestamptz`, range)).rows[0]!;
+      AND ${refundsBetween('r.data', '$2::timestamptz', '$3::timestamptz')}`, range)).rows[0]!;
   return { sales: toPesos(sales.total) - toPesos(refunds.total), count: Number(sales.count), refunds: Number(refunds.count) };
 }
 

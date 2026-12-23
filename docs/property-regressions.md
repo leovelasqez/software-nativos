@@ -48,6 +48,9 @@ Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edg
 | F01, F02, F06 | Contrapartida única, tolerancia de cinco segundos y continuación sin duplicados. [Movimientos](../tests/cash-movement.test.ts), [auditoría](../tests/integration/code-audit.test.ts), [turnos compartidos](../tests/integration/caja-access.test.ts) |
 | F03, F04, F05, F07 | Equivalencia de medios de compra, movimientos de puntos por sucursal y fecha, medianoche de Bogotá y comprobantes históricos. [Auditoría](../tests/integration/code-audit.test.ts), [fechas](../tests/dashboard.test.ts) |
 | C01 (9-12-2026) | Un PC con la hora atrasada o adelantada respecto al servidor (hasta ±6 h) puede cobrar justo después de validar el acceso, sus operaciones quedan dentro del acceso firmado y revalidar no vuelve a bloquear. [Caja: reloj del equipo](../tests/browser-login-terminals.test.ts) |
+| E01 (22-12-2026) | La consulta periódica de Caja responde sin esperar a los cobros, detecta cualquier cambio de catálogo, existencias, clientes, puntos o turnos y solo recibe los cierres que le faltan. [Consulta periódica](../tests/integration/authorize-efficiency.test.ts) |
+| E02 (22-12-2026) | Retirar de la Caja la historia ya sincronizada no cambia nada de lo que muestra, no toca pendientes y su estado deja de crecer con cada turno. [Historia local](../tests/history-retention.test.ts) |
+| E03 (22-12-2026) | Las respuestas y los archivos comprimidos se recuperan idénticos, con la misma caché y tipo. [Compresión](../tests/compression.test.ts) |
 
 El alcance de impresión es la paginación digital en Edge. La aceptación de impresoras y cajones continúa en el [protocolo de hardware](operations/hardware-acceptance.md). Los avisos de dependencias externas se verifican mediante el lockfile y `npm audit`.
 

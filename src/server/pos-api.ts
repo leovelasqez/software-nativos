@@ -1,5 +1,5 @@
 import loyaltyContract from '../../contracts/loyalty-v1.schema.json' with {type:'json'};
-import { loyaltyCache } from './loyalty-api.ts';
+import { catalogReader, loadSnapshots } from './pos-snapshots.ts';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
@@ -11,7 +11,7 @@ import { isOperation, isId, WEEK_MS } from '../contracts.ts';
 import type { Operation } from '../contracts.ts';
 import { calculateSale, canRegisterManualCashMovement, MANUAL_CASH_MOVEMENT_DENIED } from '../pos-domain.ts';
 import { isPosEvent } from '../pos-contract.ts';
-import type { Authorization, Signed, Snapshot } from '../pos-domain.ts';
+import type { Authorization, Signed } from '../pos-domain.ts';
 import { payloadHash, signAuthorization, verifyAuthorization } from '../pos-crypto.ts';
 import { handleOrdersSync } from './orders-sync.ts';
 import { CatalogError, decimal, formatted } from '../catalog.ts';
@@ -19,7 +19,7 @@ import { queueShiftClosed } from './notifications-api.ts';
 import { whatsappConfig } from './whatsapp.ts';
 import { convertedCashOutflowSql } from './purchase-operations.ts';
 import { isWithinGrantClock } from '../authorization.ts';
-import { sharedShifts, closedShiftIds, purchaseCashMovements } from './shift-continuation.ts';
+import { sharedShifts, closedShiftIds, purchaseCashMovements, shiftsDigest } from './shift-continuation.ts';
 
 // Rechazos de negocio (409/422) que no ponen en duda la autenticidad ni el orden de la operación.
 const notQuarantinable = new Set(['operation_conflict', 'sequence_conflict', 'predecessor_required', 'redemption_cancelled', 'client_update_required']);
@@ -30,8 +30,9 @@ export function quarantinable(error: unknown, payload: string): { code: string; 
   return null;
 }
 
+const signingKey = async (c: PoolClient) => (await c.query('SELECT * FROM pos_signing_key')).rows[0] as { public_key: string; private_key: string } | undefined;
 async function key(c: PoolClient) {
-  let row = (await c.query('SELECT * FROM pos_signing_key')).rows[0] as { public_key: string; private_key: string } | undefined;
+  let row = await signingKey(c);
   if (!row) {
     const pair = generateKeyPairSync('ed25519');
     row = { public_key: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString(), private_key: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
@@ -48,8 +49,10 @@ async function terminal(c: PoolClient, req: FastifyRequest, deviceId: string) {
     requireAccess(actor, device.branch_id);
     const installationId = req.headers['x-pos-installation'];
     if (isId(installationId)) {
+      const current = async () => (await c.query('SELECT t.*,d.branch_id,d.active AS device_active FROM pos_terminals t JOIN devices d ON d.id=t.device_id WHERE t.device_id=$1 AND t.installation_id=$2', [deviceId, installationId])).rows[0];
+      const known = await current(); if (known) return known;
       await c.query('INSERT INTO pos_terminals(device_id,installation_id,token_hash) VALUES($1,$2,$3) ON CONFLICT(device_id,installation_id) DO NOTHING', [deviceId, installationId, tokenHash(randomBytes(32).toString('base64url'))]);
-      return (await c.query('SELECT t.*,d.branch_id,d.active AS device_active FROM pos_terminals t JOIN devices d ON d.id=t.device_id WHERE t.device_id=$1 AND t.installation_id=$2', [deviceId, installationId])).rows[0];
+      return current();
     }
     // Compatibility: a known token identifies an older client's cursor, not its permissions.
     if (typeof token === 'string') {
@@ -63,29 +66,11 @@ async function terminal(c: PoolClient, req: FastifyRequest, deviceId: string) {
   if (!t || !t.active || !t.device_active) throw new ApiError(403, 'device_revoked', 'Inicia sesión para sincronizar los datos de Caja.');
   return t;
 }
-async function snapshot(c: PoolClient, device: { device_id: string; branch_id: string; last_sequence: string; last_operation_id: string | null }, sellerSupport = false): Promise<Snapshot> {
-  const warehouse = (await c.query('SELECT id FROM warehouses WHERE branch_id=$1 AND is_default', [device.branch_id])).rows[0]; if (!warehouse) throw notFound();
-  const products = (await c.query(`SELECT v.data,p.active_recipe_version FROM catalog_products p JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version WHERE p.archived_at IS NULL ORDER BY p.id`)).rows.map(r => ({ ...r.data, activeRecipeVersion: r.active_recipe_version, sellable: r.data.type === 'finished' || r.active_recipe_version !== null }));
-  const recipes = (await c.query('SELECT r.data FROM recipe_versions r JOIN catalog_products p ON p.id=r.product_id AND p.active_recipe_version=r.version ORDER BY r.product_id')).rows.map(r => r.data);
-  const stock = (await c.query(`SELECT i.id AS "itemId",coalesce(b.quantity,0)::text AS quantity FROM inventory_items i LEFT JOIN inventory_balances b ON b.item_id=i.id AND b.warehouse_id=$1 ORDER BY i.id`, [warehouse.id])).rows;
-  const sellers = (await c.query(`SELECT v.data FROM sellers s JOIN seller_versions v ON v.seller_id=s.id AND v.version=s.current_version
-    WHERE s.active AND $1=ANY(s.branch_ids) ORDER BY s.id`, [device.branch_id])).rows.map(row => row.data);
-  const commissions = (await c.query(`SELECT v.data FROM product_commissions p JOIN product_commission_versions v
-    ON v.product_id=p.product_id AND v.version=p.current_version ORDER BY p.product_id`)).rows.map(row => row.data);
-  const attribution = sellerSupport ? { sellers, commissions } : {};
-  const snapshotId = payloadHash(JSON.stringify({ deviceId: device.device_id, warehouseId: warehouse.id, sequence: device.last_sequence, operationId: device.last_operation_id, products, recipes, stock, ...attribution }));
-  const existing = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=$1', [snapshotId])).rows[0]; if (existing) return existing.data as Snapshot;
-  const data: Snapshot = { id: snapshotId, createdAtMs: Date.now(), branchId: device.branch_id, deviceId: device.device_id, warehouseId: warehouse.id, serverSequence: Number(device.last_sequence), serverOperationId: device.last_operation_id, products, recipes, stock, ...attribution };
-  // Solo las existencias cambian con cada venta: lo demás se guarda una vez y se vuelve a unir en pos_full_snapshots.
-  const shared = JSON.stringify({ products, recipes, ...attribution }), catalogId = payloadHash(shared);
-  const { products: _products, recipes: _recipes, sellers: _sellers, commissions: _commissions, ...own } = data;
-  await c.query('INSERT INTO pos_snapshot_catalogs(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING', [catalogId, shared]);
-  await c.query('INSERT INTO pos_snapshots(id,device_id,data,catalog_id) VALUES($1,$2,$3,$4)', [data.id, device.device_id, JSON.stringify(own), catalogId]); return data;
-}
 export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig = whatsappConfig()) {
   // The cutover manifest contains only SHA-256 digests derived from verified receipts.
   const archived = new Set((process.env.NATIVOS_ARCHIVED_SYNC ?? '').trim().split(/\s+/)
     .filter(Boolean).map(value => Buffer.from(value, 'base64url').toString('hex')));
+  const catalogState = catalogReader();
   async function tx<T>(run: (c: PoolClient) => Promise<T>) {
     try { return await transaction(pool, async c => { await c.query('SELECT pg_advisory_xact_lock(7301)'); return run(c); }); }
     catch (e) { if (e instanceof CatalogError) throw new ApiError(422, 'invalid_payload', e.message); throw e; }
@@ -103,8 +88,11 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
       await audit(c, actor, 'pos.enrolled', 'Preparación del cursor de Caja para la sesión', { deviceId: device.id, installationId: b.installationId }, device.branch_id);
     return { deviceId: device.id, branchId: device.branch_id, installationId: b.installationId, token, publicKey: (await key(c)).public_key };
   }));
-  app.post('/api/pos/authorize', { schema: routeSchema('/api/pos/authorize', 'post') }, req => tx(async c => {
-    const b = req.body as { deviceId: string; previous: Signed | null; sellerSupport?: boolean; knownDigest?: string; knownShiftsDigest?: string }; const device = await terminal(c, req, b.deviceId); const keys = await key(c);
+  type AuthorizeInput = { deviceId: string; previous: Signed | null; sellerSupport?: boolean; knownDigest?: string; knownShiftsDigest?: string };
+  /** En modo de solo lectura responde únicamente si la Caja ya tiene todo; si no, devuelve null. */
+  async function authorizeTerminal(c: PoolClient, req: FastifyRequest, readOnly: boolean) {
+    const b = req.body as AuthorizeInput; const device = await terminal(c, req, b.deviceId);
+    const keys = readOnly ? await signingKey(c) : await key(c); if (!keys) return null;
     let actor: Actor;
     if (req.cookies.nativos_session) actor = await authenticate(c, req);
     else {
@@ -117,19 +105,26 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
       actor = { user, deviceId: device.device_id, tokenHash: '' };
     }
     requireAccess(actor, device.branch_id); const now = Date.now();
-    const authorization: Authorization = { principal: principal(actor.user), actorName: actor.user.name,
-      grant: { version: 1, grantId: randomUUID(), actorId: actor.user.id, branchId: device.branch_id, deviceId: device.device_id, validatedAtMs: now, expiresAtMs: now + WEEK_MS, actions: actor.user.actions.filter(a => ['data.read','order.write','sale.charge','shift.open','shift.close','sale.discount','sale.cancel','sale.refund','cash.movement'].includes(a)) } };
-    const openShift = (await c.query('SELECT s.id,s.actor_id AS "actorId",u.name AS "actorName" FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.device_id=$1 AND s.closed_at IS NULL', [device.device_id])).rows[0] ?? null;
-    const catalog = await snapshot(c, device, b.sellerSupport === true), customers = (await c.query('SELECT data FROM customers ORDER BY id')).rows.map(r=>r.data), loyalty = await loyaltyCache(c);
     // The Caja polls this route every 15 s; when its cached catalog, customers and loyalty already match (asOfMs aside), skip resending them.
-    const digest = payloadHash(JSON.stringify({ snapshotId: catalog.id, customers, loyalty: { rule: loyalty.rule, members: loyalty.members } }));
+    const catalog = await catalogState(c, device, b.sellerSupport === true, b.knownDigest, readOnly); if (!catalog) return null;
     // Turnos compartidos, cierres y salidas por compras crecen con cada día de uso (cientos de KB). Con datos móviles,
     // reenviarlos cada 15 s sin cambios consumía GB al día: la Caja manda el digest de lo que ya tiene y el servidor los omite.
-    const shifts = { sharedShifts:await sharedShifts(c,device.device_id,device.installation_id,actor.user.id), closedShiftIds:await closedShiftIds(c,device.device_id,device.installation_id), purchaseCashMovements:await purchaseCashMovements(c,device.device_id) };
-    const shiftsDigest = payloadHash(JSON.stringify(shifts));
-    const state = { signed: signAuthorization(authorization, keys.private_key), digest, openShift, shiftsDigest, ...(b.knownShiftsDigest === shiftsDigest ? { shiftsUnchanged: true as const } : shifts) };
-    return b.knownDigest === digest ? { ...state, unchanged: true } : { ...state, snapshot: catalog, customers, loyalty };
-  }));
+    const digest = await shiftsDigest(c, device.device_id, device.installation_id, actor.user.id), shiftsUnchanged = digest === b.knownShiftsDigest;
+    if (readOnly && !shiftsUnchanged) return null;
+    const shifts = shiftsUnchanged ? { shiftsUnchanged: true as const } : { sharedShifts: await sharedShifts(c, device.device_id, device.installation_id, actor.user.id, b.knownShiftsDigest),
+      closedShiftIds: await closedShiftIds(c, device.device_id, device.installation_id), purchaseCashMovements: await purchaseCashMovements(c, device.device_id) };
+    const openShift = (await c.query('SELECT s.id,s.actor_id AS "actorId",u.name AS "actorName" FROM pos_shifts s JOIN app_users u ON u.id=s.actor_id WHERE s.device_id=$1 AND s.closed_at IS NULL', [device.device_id])).rows[0] ?? null;
+    const authorization: Authorization = { principal: principal(actor.user), actorName: actor.user.name,
+      grant: { version: 1, grantId: randomUUID(), actorId: actor.user.id, branchId: device.branch_id, deviceId: device.device_id, validatedAtMs: now, expiresAtMs: now + WEEK_MS, actions: actor.user.actions.filter(a => ['data.read','order.write','sale.charge','shift.open','shift.close','sale.discount','sale.cancel','sale.refund','cash.movement'].includes(a)) } };
+    return { signed: signAuthorization(authorization, keys.private_key), digest: catalog.digest, openShift, shiftsDigest: digest, ...shifts, ...(catalog.content ?? { unchanged: true as const }) };
+  }
+  app.post('/api/pos/authorize', { schema: routeSchema('/api/pos/authorize', 'post') }, async req => {
+    const b = req.body as AuthorizeInput;
+    // Casi todas las consultas terminan aquí: una foto de solo lectura, sin esperar a las ventas ni hacerlas esperar.
+    const unchanged = b.knownDigest && b.knownShiftsDigest && !req.cookies.nativos_session
+      ? await transaction(pool, c => authorizeTerminal(c, req, true), 'ISOLATION LEVEL REPEATABLE READ, READ ONLY') : null;
+    return unchanged ?? tx(c => authorizeTerminal(c, req, false));
+  });
   app.post('/api/pos/shift/resume', {schema:routeSchema('/api/pos/shift/resume','post')}, req=>tx(async c=>{
     const actor=await authenticate(c,req),b=req.body as {deviceId:string;shiftId:string};
     const device=await terminal(c,req,b.deviceId);
@@ -201,9 +196,10 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
       if (!shift) throw new ApiError(409, 'shift_conflict', 'El turno no pertenece al usuario o ya está cerrado.');
       if (!isWithinGrantClock(occurred.getTime(), shift.opened_at.getTime())) throw new ApiError(422, 'invalid_time', 'La operación precede a la apertura.');
       if (payload.kind === 'sale.charge') {
-        const snap = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=$1 AND device_id=$2', [payload.snapshotId, o.deviceId])).rows[0]?.data as Snapshot | undefined;
+        const cited = await loadSnapshots(c, o.deviceId, [...new Set([payload.snapshotId, ...payload.lines.map(l => l.snapshotId)])]);
+        const snap = cited.find(s => s.id === payload.snapshotId);
         if (!snap || snap.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, snap.createdAtMs)) throw new ApiError(422, 'snapshot_missing', 'Versión de catálogo desconocida.');
-        const history = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=ANY($1::text[]) AND device_id=$2', [[...new Set(payload.lines.map(l => l.snapshotId))], o.deviceId])).rows.map(r => r.data as Snapshot);
+        const history = cited.filter(s => payload.lines.some(l => l.snapshotId === s.id));
         if (history.some(s => s.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))) throw new ApiError(422, 'snapshot_invalid', 'Versión de línea inválida.');
         // INV-21: a v2 order id is charged only through its own order lines.
         if ((await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1 UNION ALL SELECT 1 FROM pos_orders_v2 WHERE id=$1', [payload.orderId])).rowCount) throw new ApiError(409, 'order_already_charged', 'Este pedido ya tiene un cobro confirmado.');

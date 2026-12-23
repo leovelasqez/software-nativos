@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './projections.css';
 import { api } from './api.ts';
 import type { Me } from './api.ts';
@@ -129,9 +129,13 @@ export function Projections({ me }: { me: Me }) {
     const value = await api<Projection>(`/projections?branchId=${encodeURIComponent(branchId)}&month=${month}`);
     setData(value); setEmployees(branchId === 'all' ? '' : String(value.employeesByBranch[branchId] ?? ''));
   };
+  // «El mes» y «Proyectar» muestran la misma consulta: al pasar de una a otra no se repite ni se pierde lo escrito.
+  const shown = useRef('');
   useEffect(() => {
     setError(''); setNotice('');
-    if (tab === 'month' || tab === 'forecast') { setData(null); void load().catch(e => setError((e as Error).message)); }
+    const wanted = tab === 'month' || tab === 'forecast' ? `${branchId}|${month}` : '', reload = wanted !== shown.current;
+    shown.current = wanted;
+    if (wanted && reload) { setData(null); void load().catch(e => { shown.current = ''; setError((e as Error).message); }); }
     if (tab === 'compare') { setCompare(null); void api<Compare>(`/projections/compare?month=${month}`).then(setCompare).catch(e => setError((e as Error).message)); }
     if (tab === 'history') { setHistory(null); void api<{ items: Summary[] }>(`/projections/history?branchId=${encodeURIComponent(branchId)}`).then(r => setHistory(r.items)).catch(e => setError((e as Error).message)); }
     if (tab === 'products') { setMargins(null); if (branchId !== 'all') void api<Margins>(`/projections/product-margins?branchId=${encodeURIComponent(branchId)}`).then(setMargins).catch(e => setError((e as Error).message)); }
