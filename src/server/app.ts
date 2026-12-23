@@ -30,6 +30,7 @@ import { ApiError, authenticate, requireAccess, requireAdmin, notFound,
   hashPassword, verifyPassword, matchesSetupToken, newSession, SESSION_MS } from './security.ts';
 import { routeSchema } from './api-contract.ts';
 import { internalErrorLog } from './error-log.ts';
+import { registerCompression } from './compression.ts';
 
 interface UserInput { name: string; login: string; password: string; role: Role; branchIds: string[]; actions?: Action[]; active?: boolean; reason: string }
 interface ResourceInput { name: string; reason: string; active: boolean; isDefault: boolean; printerModel: string | null }
@@ -43,6 +44,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   const app = Fastify({ logger: false, bodyLimit: 32 * 1024, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
+  registerCompression(app);
   registerCatalog(app, pool);
   registerExcelImport(app, pool);
   registerReports(app, pool);
@@ -134,12 +136,19 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   });
   app.post('/api/login', { schema: routeSchema('/api/login', 'post'), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = req.body as { login: string; password: string }; const login = body.login.toLowerCase();
+    // Comprobar la contraseña tarda a propósito (scrypt). Se hace antes de tomar el bloqueo general para que un inicio
+    // de sesión no detenga los cobros; dentro solo se vuelve a comprobar si la contraseña cambió entre tanto.
+    const blocked = (await pool.query('SELECT 1 FROM login_attempts WHERE login=$1 AND blocked_until>now()', [login])).rowCount;
+    const checkedHash = blocked ? null
+      : (await pool.query<{ password_hash: string }>("SELECT password_hash FROM app_users WHERE login=$1 AND kind='human'", [login])).rows[0]?.password_hash ?? dummyHash;
+    const checked = checkedHash !== null && await verifyPassword(body.password, checkedHash);
     const session = await transaction(pool, async c => {
       await c.query('SELECT pg_advisory_xact_lock(7301)');
       const attempts = (await c.query<{ failures: number; blocked_until: Date | null }>('SELECT * FROM login_attempts WHERE login=$1', [login])).rows[0];
       if (attempts?.blocked_until && attempts.blocked_until.getTime() > Date.now()) return null;
       const user = (await c.query<UserRow>("SELECT * FROM app_users WHERE login=$1 AND kind='human'", [login])).rows[0];
-      const valid = await verifyPassword(body.password, user?.password_hash ?? dummyHash);
+      const currentHash = user?.password_hash ?? dummyHash;
+      const valid = currentHash === checkedHash ? checked : await verifyPassword(body.password, currentHash);
       if (!user || !user.active || !valid) {
         const count = attempts?.blocked_until ? 1 : (attempts?.failures ?? 0) + 1;
         await c.query(`INSERT INTO login_attempts(login,failures,blocked_until) VALUES($1,$2,$3)
@@ -301,7 +310,9 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
     return { items, nextCursor: result.rows.length > limit ? items.at(-1)?.id ?? null : null };
   });
   if (staticRoot) {
-    await app.register(serveStatic, { root: staticRoot, setHeaders: (response, path) => {
+    // scripts/build-offline.ts deja junto a cada archivo de assets su versión .br y .gz; los demás se sirven del original.
+    await app.register(serveStatic, { root: staticRoot, preCompressed: true, setHeaders: (response, sentPath) => {
+      const path = sentPath.replace(/\.(br|gz)$/, '');
       if (path.endsWith('.html') || path.endsWith('sw.js')) response.header('Cache-Control', 'no-store');
       // Vite fingerprints every file under assets/, so a cached copy can never go stale.
       else if (/[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?|svg|png)$/.test(path)) response.header('Cache-Control', 'public, max-age=31536000, immutable');

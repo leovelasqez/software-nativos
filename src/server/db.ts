@@ -17,9 +17,9 @@ export function principal(u: UserRow): Principal {
     active: u.active, branchIds: u.branch_ids, actions: u.actions };
 }
 export interface Actor { user: UserRow; deviceId: string; tokenHash: string }
-export async function transaction<T>(pool: Pool, run: (c: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(pool: Pool, run: (c: PoolClient) => Promise<T>, mode: '' | 'ISOLATION LEVEL REPEATABLE READ, READ ONLY' = ''): Promise<T> {
   const c = await pool.connect();
-  try { await c.query('BEGIN'); const result = await run(c); await c.query('COMMIT'); return result; }
+  try { await c.query(`BEGIN ${mode}`); const result = await run(c); await c.query('COMMIT'); return result; }
   catch (error) { await c.query('ROLLBACK'); throw error; }
   finally { c.release(); }
 }
@@ -46,4 +46,14 @@ export async function audit(c: PoolClient, actor: Actor, action: string, reason:
   await c.query(`INSERT INTO audit_events(actor_id,actor_kind,device_id,branch_id,scope_branch_ids,operation_id,action,reason,changes)
     VALUES($1,$9,$2,$3,$4,$5,$6,$7,$8)`,
   [actor.user.id, actor.deviceId, branchId, scope, randomUUID(), action, reason, JSON.stringify(changes), actor.user.kind]);
+}
+
+/**
+ * Devoluciones ocurridas entre dos instantes, por el índice de pos_refund_occurred_ms. Las fechas antiguas que esa
+ * función no reconoce se comparan como antes, sobre el documento.
+ */
+export function refundsBetween(data: string, from: string, to: string) {
+  const ms = `pos_refund_occurred_ms(${data})`, at = `to_timestamp((${data}->>'occurredAtMs')::double precision/1000)`;
+  const limit = (instant: string) => `ceil(extract(epoch FROM ${instant})*1000)::bigint`;
+  return `((${ms}>=${limit(from)} AND ${ms}<${limit(to)}) OR (${ms} IS NULL AND ${at}>=${from} AND ${at}<${to}))`;
 }

@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { mkdir, readFile, writeFile, access, unlink, realpath } from 'node:fs/promises';
 import { resolve, join, relative } from 'node:path';
 import { userInfo } from 'node:os';
@@ -39,8 +40,21 @@ async function dpapi(value: string, decrypt = false) {
     child.stdin.end(value);
   });
 }
+/** Base de una prueba: directamente en .local y con un UUID al final. .local/development y .local/pilot no coinciden. */
+export function isTemporaryCluster(directory: string) {
+  return /^[a-z0-9]+(-[a-z0-9]+)*-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(relative(resolve('.local'), resolve(directory)));
+}
+/** Cada base ocupa unos 45 MB: se borra al terminar bien el proceso y se conserva para revisarla si algo falló. */
+const stoppedClusters = new Set<string>();
+process.once('exit', code => {
+  if (code === 0) for (const base of stoppedClusters) {
+    // Windows puede tardar en soltar los archivos: si no se logra, la carpeta queda, pero la prueba no falla por eso.
+    try { rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* se puede borrar a mano */ }
+  }
+});
+
 export async function startLocalPostgres(directory: string, options: { port?: number; password?: string } = {}) {
-  const base = resolve(directory); await mkdir(base, { recursive: true, mode: 0o700 });
+  const base = resolve(directory); stoppedClusters.delete(base); await mkdir(base, { recursive: true, mode: 0o700 });
   if (process.platform === 'win32') {
     const account = `${process.env.USERDOMAIN ?? '.'}\\${userInfo().username}`;
     await exec('icacls.exe', [base, '/inheritance:r', '/grant:r', `${account}:(OI)(CI)F`], { windowsHide: true });
@@ -79,6 +93,7 @@ export async function startLocalPostgres(directory: string, options: { port?: nu
   return { pool, port, connection: { host: '127.0.0.1', port, user: 'nativos_local', password }, async stop() {
     if (stopped) return; stopped = true;
     await pool.end(); await control(bin.pg_ctl, ['-D', dir, '-m', 'fast', '-w', 'stop']);
+    if (isTemporaryCluster(base)) stoppedClusters.add(base);
   } };
 }
 

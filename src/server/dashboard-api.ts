@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { aggregateDashboard, dashboardDates } from '../dashboard.ts';
 import type { Dashboard, DashboardLine, DashboardSale } from '../dashboard.ts';
+import { refundsBetween } from './db.ts';
 import { ApiError, authenticate, requireAccess } from './security.ts';
 
 type StoredSale = { total: string; lines: DashboardLine[] };
@@ -32,8 +33,7 @@ export function registerDashboard(app: FastifyInstance, pool: Pool) {
           (to_timestamp((r.data->>'occurredAtMs')::numeric/1000) AT TIME ZONE 'America/Bogota')::date::text AS day
         FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id
         WHERE s.branch_id=ANY($1::text[])
-          AND to_timestamp((r.data->>'occurredAtMs')::numeric/1000) >= ($2::date::timestamp AT TIME ZONE 'America/Bogota')
-          AND to_timestamp((r.data->>'occurredAtMs')::numeric/1000) < (($3::date+1)::timestamp AT TIME ZONE 'America/Bogota')`, params);
+          AND ${refundsBetween('r.data', "($2::date::timestamp AT TIME ZONE 'America/Bogota')", "(($3::date+1)::timestamp AT TIME ZONE 'America/Bogota')")}`, params);
       const refunds = refundRows.rows.map(row => ({ day: row.day, total: row.data.total, tip: row.data.tip, shipping: row.data.shipping, lines: row.data.lines,
         sale: { id: row.sale_id, day: dashboardDates(row.occurred_at).today, occurredAt: row.occurred_at.toISOString(), total: row.sale_data.total, lines: row.sale_data.lines } }));
       const inventory = await client.query<Dashboard['inventoryAlerts'][number]>(`
