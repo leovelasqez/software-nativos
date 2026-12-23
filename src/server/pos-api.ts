@@ -74,9 +74,13 @@ async function snapshot(c: PoolClient, device: { device_id: string; branch_id: s
     ON v.product_id=p.product_id AND v.version=p.current_version ORDER BY p.product_id`)).rows.map(row => row.data);
   const attribution = sellerSupport ? { sellers, commissions } : {};
   const snapshotId = payloadHash(JSON.stringify({ deviceId: device.device_id, warehouseId: warehouse.id, sequence: device.last_sequence, operationId: device.last_operation_id, products, recipes, stock, ...attribution }));
-  const existing = (await c.query('SELECT data FROM pos_snapshots WHERE id=$1', [snapshotId])).rows[0]; if (existing) return existing.data as Snapshot;
+  const existing = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=$1', [snapshotId])).rows[0]; if (existing) return existing.data as Snapshot;
   const data: Snapshot = { id: snapshotId, createdAtMs: Date.now(), branchId: device.branch_id, deviceId: device.device_id, warehouseId: warehouse.id, serverSequence: Number(device.last_sequence), serverOperationId: device.last_operation_id, products, recipes, stock, ...attribution };
-  await c.query('INSERT INTO pos_snapshots(id,device_id,data) VALUES($1,$2,$3)', [data.id, device.device_id, JSON.stringify(data)]); return data;
+  // Solo las existencias cambian con cada venta: lo demás se guarda una vez y se vuelve a unir en pos_full_snapshots.
+  const shared = JSON.stringify({ products, recipes, ...attribution }), catalogId = payloadHash(shared);
+  const { products: _products, recipes: _recipes, sellers: _sellers, commissions: _commissions, ...own } = data;
+  await c.query('INSERT INTO pos_snapshot_catalogs(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING', [catalogId, shared]);
+  await c.query('INSERT INTO pos_snapshots(id,device_id,data,catalog_id) VALUES($1,$2,$3,$4)', [data.id, device.device_id, JSON.stringify(own), catalogId]); return data;
 }
 export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig = whatsappConfig()) {
   // The cutover manifest contains only SHA-256 digests derived from verified receipts.
@@ -197,9 +201,9 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
       if (!shift) throw new ApiError(409, 'shift_conflict', 'El turno no pertenece al usuario o ya está cerrado.');
       if (!isWithinGrantClock(occurred.getTime(), shift.opened_at.getTime())) throw new ApiError(422, 'invalid_time', 'La operación precede a la apertura.');
       if (payload.kind === 'sale.charge') {
-        const snap = (await c.query('SELECT data FROM pos_snapshots WHERE id=$1 AND device_id=$2', [payload.snapshotId, o.deviceId])).rows[0]?.data as Snapshot | undefined;
+        const snap = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=$1 AND device_id=$2', [payload.snapshotId, o.deviceId])).rows[0]?.data as Snapshot | undefined;
         if (!snap || snap.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, snap.createdAtMs)) throw new ApiError(422, 'snapshot_missing', 'Versión de catálogo desconocida.');
-        const history = (await c.query('SELECT data FROM pos_snapshots WHERE id=ANY($1::text[]) AND device_id=$2', [[...new Set(payload.lines.map(l => l.snapshotId))], o.deviceId])).rows.map(r => r.data as Snapshot);
+        const history = (await c.query('SELECT data FROM pos_full_snapshots WHERE id=ANY($1::text[]) AND device_id=$2', [[...new Set(payload.lines.map(l => l.snapshotId))], o.deviceId])).rows.map(r => r.data as Snapshot);
         if (history.some(s => s.branchId !== o.branchId || !isWithinGrantClock(payload.occurredAtMs, s.createdAtMs))) throw new ApiError(422, 'snapshot_invalid', 'Versión de línea inválida.');
         // INV-21: a v2 order id is charged only through its own order lines.
         if ((await c.query('SELECT 1 FROM pos_sales WHERE order_id=$1 UNION ALL SELECT 1 FROM pos_orders_v2 WHERE id=$1', [payload.orderId])).rowCount) throw new ApiError(409, 'order_already_charged', 'Este pedido ya tiene un cobro confirmado.');

@@ -77,7 +77,7 @@ test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el
     };
     let snapshot = await refreshSnapshot();
     const openShift = async () => (await q<{ id: string }>('SELECT id FROM pos_shifts WHERE device_id=$1 AND closed_at IS NULL', ['centro-caja']))[0]?.id ?? null;
-    const snapshots = async () => (await q<{ data: Snapshot }>('SELECT data FROM pos_snapshots WHERE device_id=$1', ['centro-caja'])).map(r => r.data);
+    const snapshots = async () => (await q<{ data: Snapshot }>('SELECT data FROM pos_full_snapshots WHERE device_id=$1', ['centro-caja'])).map(r => r.data);
     const openOrders = async () => (await q<{ data: OrderV2 }>('SELECT data FROM pos_orders_v2 ORDER BY id')).map(r => r.data).filter(o => !o.closed);
     const digest = async () => JSON.stringify(await q(`SELECT (SELECT count(*) FROM inventory_movements) m, (SELECT count(*) FROM pos_receipts) r,
       (SELECT count(*) FROM pos_sales) s, (SELECT count(*) FROM pos_refunds) f, (SELECT count(*) FROM pos_cash_movements) c, (SELECT count(*) FROM loyalty_ledger) l`));
