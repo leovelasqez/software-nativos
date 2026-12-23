@@ -786,7 +786,8 @@
         ]
       ],
       "guards": [
-        "Acuse repite envoltura completa; conservar payload/grant; no limpiar cola por respuesta incorrecta. Un acuse archivado exige huella idéntica. Un cursor vacío solo continúa desde el último predecesor archivado verificado de la misma instalación."
+        "Acuse repite envoltura completa; conservar payload/grant; no limpiar cola por respuesta incorrecta. Un acuse archivado exige huella idéntica. Un cursor vacío solo continúa desde el último predecesor archivado verificado de la misma instalación.",
+        "La petición viaja con la Caja libre; al volver se relee el estado y se descarta toda actualización anterior a otra autorización o a operaciones ya enviadas."
       ],
       "persistence": "Outbox cifrada y secuencia/operaciones centrales; acknowledged se retira del outbox.",
       "sources": [
@@ -796,6 +797,7 @@
       ],
       "tests": [
         "tests/sync.test.ts",
+        "tests/background-sync-engine.test.ts",
         "tests/integration/pos.test.ts",
         "tests/e2e/browser-flow.ts"
       ]

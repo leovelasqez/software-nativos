@@ -21,6 +21,12 @@ import * as shape from './generated/validators.js';
 type Result=ReturnType<typeof applyOrderEvent>&{cashMovement?:CashMovement};
 type Entry={operation:Operation;payload:string;signedId:string;state:Outbox['state'];error:string|null;errorCode?:string|null};
 type Staged={entry:Entry;result:Result;fingerprint:string;actorId:string};
+type Acknowledgement={kind:'accepted';receipt:Operation;quarantined?:{code:string;message:string}};
+type Authorized={signed:Signed;digest?:string;unchanged?:true;snapshot?:Snapshot;customers?:Customer[];loyalty?:LoyaltyCache;openShift?:{id:string;actorId:string;actorName:string}|null;sharedShifts?:SharedShift[];closedShiftIds?:string[];purchaseCashMovements?:CashMovement[];shiftsDigest?:string;shiftsUnchanged?:true};
+/** Una petición de la sincronización y lo necesario para saber, al volver, si su respuesta todavía aplica. */
+export type SyncStep={deviceId:string;path:string;body:unknown}&({kind:'send';operationId:string}|{kind:'refresh';login:string;signature:string;sequence:number});
+export type SyncReply={result?:unknown;error?:unknown};
+const needsCredential=(error:unknown)=>error instanceof RemoteError&&['device_auth','device_revoked'].includes(error.code);
 export type OrderPreview = {
  lines: { details: ReturnType<typeof describeLine> | null; error: string | null }[];
  total: string | null;
@@ -83,7 +89,7 @@ export class BrowserEngine{
   try {
    return await this.remote<T>(path,body,true);
   } catch (error) {
-   if (!(error instanceof RemoteError) || !['device_auth','device_revoked'].includes(error.code)) throw error;
+   if (!needsCredential(error)) throw error;
    // The session can restore this installation. The original grant still identifies the actor.
    try {
     await this.recoverTerminalCredential();
@@ -348,8 +354,7 @@ export class BrowserEngine{
   const redeem=input.kind==='sale.split'&&BigInt(input.points??'0')>0n;if(redeem){if(!a.principal.actions.includes('loyalty.redeem'))throw new Error('No tienes permiso para canjear.');await this.sync(false);if(this.data.outbox.length)throw new Error('Sincroniza los pendientes antes de canjear.');await this.refresh();a=await this.auth('sale.charge');}
   const body=structuredClone(input);if(body.kind==='sale.split'){const p=body.points??'0',quoted=body.ruleId;delete body.points;delete body.ruleId;const cache=this.data.loyalty,member=cache?.members.find(m=>m.customerId===body.customerId);if(quoted&&quoted!==cache?.rule.id)throw new Error('Las reglas cambiaron. Revisa el cobro.');if(redeem&&!member)throw new Error('Inscribe al cliente antes de canjear.');if(cache&&member)body.loyalty={rule:cache.rule,redeemedPoints:p,knownBalance:member.balance,memberSince:member.enrolledAtMs};}
   if('orderId'in body){const old=this.data.orders[body.orderId]?.order;if(old?.revision===0&&body.revision===0){await this.command(crypto.randomUUID(),{kind:'order.save',order:old});body.revision=1;}}
-  // La pantalla pudo quedar un catálogo atrás mientras sincronizaba: una venta nueva nace con el vigente.
-  if(body.kind==='order.save'&&!this.data.orders[body.order.id]&&this.data.snapshotId&&!this.data.snapshots.some(s=>s.id===body.order.snapshotId))body.order.snapshotId=this.data.snapshotId;
+  this.useCurrentCatalog(body);
   const event:OrderEvent={...body,occurredAtMs:this.now(),shiftId:this.shift()?.id??null};const orderId=event.kind==='order.save'?event.order.id:'orderId'in event?event.orderId:null;const owned=orderId?this.data.orders[orderId]:null;if(owned&&owned.actorId!==a.grant.actorId)throw new Error('El pedido pertenece a otro usuario.');const shift=this.shift();if(['sale.split','sale.refund','sale.payment_correction'].includes(event.kind)&&(!shift||shift.actorId!==a.grant.actorId))throw new Error('Abre un turno propio para cobrar o devolver.');if(event.kind==='sale.payment_correction'&&!this.ledgerFor(shift!).sales.some(s=>s.id===event.saleId))throw new Error('Solo puedes corregir ventas del turno abierto.');
   const cid=event.kind==='sale.split'?event.customerId:event.kind==='order.save'?event.order.customerId:null;const customer=this.data.customers.find(c=>c.id===cid)??null;if(cid&&!customer)throw new Error('Selecciona un cliente sincronizado.');const originalSale=event.kind==='sale.refund'||event.kind==='sale.payment_correction'?this.data.sales.find(s=>s.id===event.saleId)??null:null;
   const entry=await this.entry(id,event,a,event.kind==='sale.payment_correction'||event.kind==='sale.split'&&event.sellerId||originalSale?.sellerId?4:event.kind==='sale.split'&&event.loyalty||originalSale?.loyalty?3:2);const result=applyOrderEvent(event,{id,receiptNumber:`${a.grant.branchId}-${a.grant.deviceId}-${this.data.installationId}-${entry.operation.sequence}`,actorId:a.grant.actorId,actorName:a.actorName,branchId:a.grant.branchId,deviceId:a.grant.deviceId,order:owned?.order??null,snapshots:withOrderWarehouses(this.data),customer,originalSale,refunds:originalSale?this.data.refunds.filter(r=>r.saleId===originalSale.id):[],corrections:originalSale?this.paymentCorrections().filter(c=>c.saleId===originalSale.id):[]});
@@ -361,6 +366,16 @@ export class BrowserEngine{
    }
   }
   await this.archive(a);const staged={entry,result,fingerprint:replay.fingerprint,actorId:a.grant.actorId};if(redeem){this.data.staged=staged;await this.save();return this.recover();}this.apply(staged);await this.save();return result;
+ }
+ /** La pantalla pudo quedar un catálogo atrás mientras sincronizaba: lo que se agrega ahora toma el vigente. Lo ya guardado conserva el suyo. */
+ useCurrentCatalog(body:CommandEvent){
+  const current=this.data.snapshotId,missing=(id:string)=>!this.data.snapshots.some(s=>s.id===id);
+  if(!current)return;
+  if(body.kind==='sale.split'&&body.sellerSnapshotId&&missing(body.sellerSnapshotId))body.sellerSnapshotId=current;
+  if(body.kind!=='order.save')return;
+  const saved=this.data.orders[body.order.id]?.order;
+  if(!saved&&missing(body.order.snapshotId))body.order.snapshotId=current;
+  for(const line of body.order.lines)if(missing(line.snapshotId)&&!saved?.lines.some(l=>l.id===line.id&&l.snapshotId===line.snapshotId))line.snapshotId=current;
  }
  async shiftCommand(id:string,kind:'shift.open'|'shift.close',value:string){let a=await this.auth();const intent={kind,value};const replay=await this.replay(id,intent,a.grant.actorId);if(replay.response)return replay.response;this.ensureWritable();await this.auth(kind);decimal(value);if(this.data.staged)throw new Error('Resuelve el canje pendiente.');if(kind==='shift.close'&&this.data.sharedShifts?.[this.shift()?.id??'']){await this.sync(false);if(this.data.outbox.length)throw new Error('Sincroniza los pendientes antes de cerrar el turno compartido.');await this.refresh();a=await this.auth(kind);}const existing=this.shift();if(kind==='shift.open'?existing!==null:!existing||existing.actorId!==a.grant.actorId)throw new Error('La caja tiene otro turno o no te pertenece.');if(kind==='shift.open'){await this.checkShiftOpening();a=await this.auth(kind);}const now=kind==='shift.close'?Math.max(this.now(),this.data.high):this.now();const event:PosEvent=kind==='shift.open'?{kind,shiftId:crypto.randomUUID(),openingCash:value,occurredAtMs:now}:{kind,shiftId:existing!.id,counted:value,occurredAtMs:now};const entry=await this.entry(id,event,a,1);let shift:Shift;if(kind==='shift.open'){shift={id:event.shiftId,actorId:a.grant.actorId,actorName:a.actorName,openingCash:value,expected:value,openedAtMs:now,closedAtMs:null,counted:null,difference:null};this.data.shifts.push(shift);}else{shift=existing!;shift.closedAtMs=now;shift.counted=value;shift.difference=formatted(decimal(value)-signedDecimal(shift.expected));}const shiftReceipt=kind==='shift.close'?this.receiptFor(shift):undefined;if(shiftReceipt){this.data.shiftReceipts??={};this.data.shiftReceipts[shift.id]=shiftReceipt;}const response={shift:structuredClone(shift),...(shiftReceipt?{shiftReceipt}:{})};await this.archive(a);this.record(entry,replay.fingerprint,response);await this.save();return response;}
  async cashMovementCommand(id:string,input:{class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null;category?:string}){
@@ -390,13 +405,19 @@ export class BrowserEngine{
  async recover(cancel=false){const s=this.data.staged;if(!s)return null;const signed=this.data.grants[s.entry.signedId];if(!signed)throw new Error('Falta autorización histórica.');if(cancel){const result=await this.signedRequest<{committed:boolean}>('/pos/redemption/cancel',{operationId:s.entry.operation.operationId,deviceId:s.entry.operation.deviceId,signed});if(!result.committed){this.data.staged=null;await this.save();return null;}}
   const result=await this.signedRequest<{kind:'accepted';receipt:Operation}>('/pos/sync',{operation:s.entry.operation,payload:s.entry.payload,signed});if(result.kind!=='accepted'||transition('pending',s.entry.operation,result)!=='acknowledged')throw new Error('Acuse incorrecto. Conserva el intento.');this.apply(s);this.data.outbox=this.data.outbox.filter(o=>o.operation.operationId!==s.entry.operation.operationId);this.data.staged=null;await this.save();return s.result;
  }
- async refresh(){const login=this.loginName(),u=this.data.users[login];if(!u||!this.data.terminal)return;try{
+ async refresh(){const login=this.loginName(),u=this.data.users[login];if(!u||!this.data.terminal)return;try{await this.applyRefresh(login,await this.signedRequest<Authorized>('/pos/authorize',this.refreshRequest(u.signed)));}catch(e){await this.noteDenied(login,e);throw e;}}
+ async noteDenied(login:string,error:unknown){if(error instanceof RemoteError&&error.status===403){this.data.users[login]!.revoked=true;await this.save();}}
+ /** Catálogo y turnos ya guardados aquí que el servidor puede no reenviar. */
+ knownDownloads(){
   // Send the digest of the catalog/customers/loyalty already stored here so the server can skip resending them.
   const known=this.data.authDigest,cached=known&&known.snapshotId===this.data.snapshotId?this.data.snapshots.find(s=>s.id===known.snapshotId):undefined;
   // Lo mismo para turnos compartidos, cierres y salidas por compras, siempre que conserve aquí cada turno que describe.
   const knownShifts=this.data.shiftsDigest,shiftsCached=knownShifts&&knownShifts.sharedShiftIds.every(id=>this.data.sharedShifts?.[id])?knownShifts:undefined;
-  type Authorized={signed:Signed;digest?:string;unchanged?:true;snapshot?:Snapshot;customers?:Customer[];loyalty?:LoyaltyCache;openShift?:{id:string;actorId:string;actorName:string}|null;sharedShifts?:SharedShift[];closedShiftIds?:string[];purchaseCashMovements?:CashMovement[];shiftsDigest?:string;shiftsUnchanged?:true};
-  const r=await this.signedRequest<Authorized>('/pos/authorize',{sellerSupport:true,deviceId:this.data.terminal.deviceId,previous:u.signed,...(cached?{knownDigest:known!.digest}:{}),...(shiftsCached?{knownShiftsDigest:shiftsCached.digest}:{})});
+  return {known,cached,shiftsCached};
+ }
+ refreshRequest(previous:Signed){const {known,cached,shiftsCached}=this.knownDownloads();return {sellerSupport:true,deviceId:this.data.terminal!.deviceId,previous,...(cached?{knownDigest:known!.digest}:{}),...(shiftsCached?{knownShiftsDigest:shiftsCached.digest}:{})};}
+ async applyRefresh(login:string,r:Authorized){
+  const {known,cached,shiftsCached}=this.knownDownloads();
   const unchanged=r.unchanged===true&&cached!==undefined&&r.digest===known!.digest;
   if(!unchanged&&!r.snapshot)throw new Error('Catálogo incompleto. Conserva la descarga anterior.');
   const shiftsUnchanged=r.shiftsUnchanged===true&&shiftsCached!==undefined&&r.shiftsDigest===shiftsCached.digest;
@@ -405,11 +426,11 @@ export class BrowserEngine{
   // adopt() solo guarda los turnos compartidos cuando no hay operaciones pendientes.
   const shiftsApplied=!this.data.outbox.length&&!this.data.staged;
   const snapshot=unchanged?cached!:r.snapshot!;
-  await this.adopt(login,u.passwordHash,{...r,...shifts,snapshot,customers:unchanged?this.data.customers:r.customers??[],loyalty:unchanged?{...this.data.loyalty!,asOfMs:(JSON.parse(r.signed.document) as Authorization).grant.validatedAtMs}:r.loyalty!});
+  await this.adopt(login,this.data.users[login]!.passwordHash,{...r,...shifts,snapshot,customers:unchanged?this.data.customers:r.customers??[],loyalty:unchanged?{...this.data.loyalty!,asOfMs:(JSON.parse(r.signed.document) as Authorization).grant.validatedAtMs}:r.loyalty!});
   // Only remember the digest when this browser actually adopted the catalog it describes.
   if(r.digest&&this.data.snapshotId===snapshot.id)this.data.authDigest={digest:r.digest,snapshotId:snapshot.id};else delete this.data.authDigest;
   if(r.shiftsDigest&&shiftsApplied&&Array.isArray(shifts.sharedShifts)&&Array.isArray(shifts.closedShiftIds))this.data.shiftsDigest={digest:r.shiftsDigest,sharedShiftIds:(shiftsUnchanged?shiftsCached!.sharedShiftIds:shifts.sharedShifts.map(x=>x.shift.id)).filter(id=>this.data.sharedShifts?.[id]),closedShiftIds:shifts.closedShiftIds,purchaseCashMovements:shifts.purchaseCashMovements??[]};else delete this.data.shiftsDigest;await this.save();
- }catch(e){if(e instanceof RemoteError&&e.status===403){u.revoked=true;await this.save();}throw e;}}
+ }
  async reauthorize(){const login=this.loginName(),u=this.data.users[login],terminal=this.data.terminal;if(!u||!terminal)throw new Error('Inicia sesión en esta caja.');const result=await this.remote<{signed:Signed;snapshot:Snapshot;customers:Customer[];loyalty:LoyaltyCache}>('/pos/authorize',{sellerSupport:true,deviceId:terminal.deviceId,previous:null});await this.accept(login,u.passwordHash,result);message='';return this.state();}
  async reconcileSequence(){const conflict=this.data.outbox.find(isSequenceConflict);if(!conflict)throw new Error('No hay un conflicto de secuencia recuperable.');if(this.data.staged)throw new Error('Resuelve primero el canje pendiente.');const login=this.loginName(),u=this.data.users[login]!,result=await this.signedRequest<{signed:Signed;snapshot:Snapshot;customers:Customer[];loyalty:LoyaltyCache}>('/pos/authorize',{sellerSupport:true,deviceId:this.data.terminal!.deviceId,previous:u.signed});await this.accept(login,u.passwordHash,result);const cursor={sequence:result.snapshot.serverSequence,operationId:result.snapshot.serverOperationId??null};if(cursor.sequence>0&&!cursor.operationId)throw new Error('El servidor no entregó un cursor de Caja completo.');if(cursor.sequence<conflict.operation.sequence)throw new Error('El cursor central no confirma la colisión. Sincroniza nuevamente.');const old=this.data.outbox.map(o=>o.operation),rebased=rebaseOperations(old,cursor),sequences=new Map(old.map((o,i)=>[o.sequence,rebased[i]!.sequence]));this.data.stock=this.data.stock.map(row=>sequences.has(row.sequence)?{...row,sequence:sequences.get(row.sequence)!}:row);for(let i=0;i<this.data.outbox.length;i++){const entry=this.data.outbox[i]!,operation=rebased[i]!,receiptNumber=`${operation.branchId}-${operation.deviceId}-${this.data.installationId}-${operation.sequence}`;entry.operation=operation;entry.state='pending';entry.error=null;entry.errorCode=null;const sale=this.data.sales.find(s=>s.id===operation.operationId);if(sale)sale.receiptNumber=receiptNumber;const event=this.data.events.find(e=>e.id===operation.operationId);if(event?.result.sale)event.result.sale.receiptNumber=receiptNumber;const response=this.data.commands[operation.operationId]?.response as Result|undefined;if(response?.sale)response.sale.receiptNumber=receiptNumber;}const last=rebased.at(-1)!;this.data.sequence=last.sequence;this.data.previous=last.operationId;message='';await this.save();await this.sync(false);if(!this.data.outbox.length)await this.refresh();return this.state();}
  async retryInventoryRejection(){const rejection=this.data.outbox.find(isRetryableInventoryRejection);if(!rejection)throw new Error('No hay un rechazo de inventario recuperable.');if(this.data.staged)throw new Error('Resuelve primero el canje pendiente.');rejection.state='retry';rejection.error=null;rejection.errorCode=null;message='';await this.save();await this.sync(false);if(!this.data.outbox.length)await this.refresh();return this.state();}
@@ -421,18 +442,69 @@ export class BrowserEngine{
  }
  async retryBusinessRejection(){const rejection=this.data.outbox.find(isRetryableBusinessRejection);if(!rejection)throw new Error('No hay un rechazo que se pueda apartar para revisión.');if(this.data.staged)throw new Error('Resuelve primero el canje pendiente.');rejection.state='retry';rejection.error=null;rejection.errorCode=null;this.data.quarantineUntilEmpty=true;message='';await this.save();await this.sync(false);if(!this.data.outbox.length)await this.refresh();return this.state();}
  async retryAuthorizationRejection(){const rejection=this.data.outbox.find(isRetryableClockAuthorizationRejection);if(!rejection)throw new Error('No hay un rechazo de autorización recuperable.');if(this.data.staged)throw new Error('Resuelve primero el canje pendiente.');rejection.state='retry';rejection.error=null;rejection.errorCode=null;message='';await this.save();await this.sync(false);if(!this.data.outbox.length)await this.refresh();return this.state();}
- async sync(refresh=true){if(!this.data.terminal)return;message='';for(const o of [...this.data.outbox]){if(o.state==='reconciliation_required'){const issue=o.error??'Pendiente de conciliación.';try{await this.remote('/me');}catch(e){if(e instanceof RemoteError&&e.status===0){message=e.message;return;}}message=issue;return;}try{const signed=this.data.grants[o.signedId];if(!signed)throw new Error('Falta autorización histórica.');const r=await this.signedRequest<{kind:'accepted';receipt:Operation;quarantined?:{code:string;message:string}}>('/pos/sync',{operation:o.operation,payload:o.payload,signed,...(this.data.quarantineUntilEmpty?{quarantine:true}:{})});if(r.kind!=='accepted'||transition(o.state,o.operation,r)!=='acknowledged')throw new Error('Acuse incorrecto.');this.noteQuarantine(o,r.quarantined);this.data.outbox=this.data.outbox.filter(p=>p.operation.operationId!==o.operation.operationId);await this.save();}catch(e){message=(e as Error).message;o.state=e instanceof RemoteError&&(e.status===0||e.status>=500||e.status===429||e.code==='predecessor_required')?'retry':'reconciliation_required';o.error=message;o.errorCode=e instanceof RemoteError?e.code:null;if(e instanceof RemoteError&&e.code==='device_revoked')for(const u of Object.values(this.data.users))u.revoked=true;await this.save();return;}}
+ outgoing(o:Entry){const signed=this.data.grants[o.signedId];if(!signed)throw new Error('Falta autorización histórica.');return {operation:o.operation,payload:o.payload,signed,...(this.data.quarantineUntilEmpty?{quarantine:true}:{})};}
+ async acknowledge(o:Entry,r:Acknowledgement){if(r.kind!=='accepted'||transition(o.state,o.operation,r)!=='acknowledged')throw new Error('Acuse incorrecto.');this.noteQuarantine(o,r.quarantined);this.data.outbox=this.data.outbox.filter(p=>p.operation.operationId!==o.operation.operationId);await this.save();}
+ async noteUnsent(o:Entry,e:unknown){message=(e as Error).message;o.state=e instanceof RemoteError&&(e.status===0||e.status>=500||e.status===429||e.code==='predecessor_required')?'retry':'reconciliation_required';o.error=message;o.errorCode=e instanceof RemoteError?e.code:null;if(e instanceof RemoteError&&e.code==='device_revoked')for(const u of Object.values(this.data.users))u.revoked=true;await this.save();}
+ /** Sincroniza sin soltar la Caja: para acciones que necesitan el resultado antes de seguir. El envío habitual es syncInBackground. */
+ async sync(refresh=true){if(!this.data.terminal)return;message='';for(const o of [...this.data.outbox]){if(o.state==='reconciliation_required'){const issue=o.error??'Pendiente de conciliación.';try{await this.remote('/me');}catch(e){if(e instanceof RemoteError&&e.status===0){message=e.message;return;}}message=issue;return;}try{await this.acknowledge(o,await this.signedRequest<Acknowledgement>('/pos/sync',this.outgoing(o)));}catch(e){await this.noteUnsent(o,e);return;}}
   if(!this.data.outbox.length&&this.data.quarantineUntilEmpty){delete this.data.quarantineUntilEmpty;await this.save();}
   if(this.data.staged){try{await this.recover();}catch(e){message=(e as Error).message;return;}}if(refresh){try{await this.refresh();}catch(e){message=(e as Error).message;}}
  }
+ /** Siguiente petición de la sincronización, para enviarla con la Caja libre. null: no queda nada por pedir. */
+ async nextStep():Promise<SyncStep|null>{
+  await this.auth();
+  const login=this.loginName(),u=this.data.users[login]!,deviceId=this.data.terminal!.deviceId,o=this.data.outbox[0];
+  // Un canje a medias, una revisión pendiente o el cierre de un apartado son raros y ya bloquean el cobro: siguen el camino completo.
+  if(this.data.staged||o?.state==='reconciliation_required'||!o&&this.data.quarantineUntilEmpty){await this.sync();return null;}
+  if(!o)return {kind:'refresh',deviceId,login,signature:u.signed.signature,sequence:this.data.sequence,path:'/pos/authorize',body:this.refreshRequest(u.signed)};
+  try{return {kind:'send',deviceId,operationId:o.operation.operationId,path:'/pos/sync',body:this.outgoing(o)};}catch(e){await this.noteUnsent(o,e);return null;}
+ }
+ /** Guarda el resultado de una petición. Mientras viajaba pudo haber cobros, otro usuario u otra sucursal: se relee todo. */
+ async finishStep(step:SyncStep,reply:SyncReply):Promise<SyncStep|null>{
+  if(this.data.terminal?.deviceId!==step.deviceId)return null;
+  if(needsCredential(reply.error)){await this.auth();await this.sync();return null;}
+  if(step.kind==='send'){
+   const o=this.data.outbox.find(p=>p.operation.operationId===step.operationId);
+   // Si otra acción ya la confirmó, el servidor devolvió el mismo acuse y no hay nada que cambiar.
+   if(o)try{if(reply.error)throw reply.error;await this.acknowledge(o,reply.result as Acknowledgement);}catch(e){await this.noteUnsent(o,e);return null;}
+   return this.nextStep();
+  }
+  // Una autorización más reciente u operaciones ya enviadas dejan vieja esta respuesta.
+  const replaced=this.data.session?.login!==step.login||this.data.users[step.login]?.signed.signature!==step.signature;
+  if(replaced||!reply.error&&!this.data.outbox.length&&!this.data.staged&&this.data.sequence!==step.sequence){if(!reply.error)message='';return null;}
+  try{if(reply.error)throw reply.error;await this.applyRefresh(step.login,reply.result as Authorized);message='';}catch(e){message=(e as Error).message;await this.noteDenied(step.login,e);}
+  return null;
+ }
 }
 export async function useEngine<T>(fn:(e:BrowserEngine)=>Promise<T>){return locked(async db=>{const data=await readState<BrowserData>(db)??blankData();if(data.version!==1)throw new Error('Versión de Caja incompatible. Conserva los datos.');const e=new BrowserEngine(db,data);return fn(e);});}
-export async function browserCall<T>(path:string,body:Record<string,unknown>={}):Promise<T>{return useEngine(async e=>{
+type State=Awaited<ReturnType<BrowserEngine['state']>>;
+let queued:Promise<State>|null=null;
+/** Envía los pendientes y actualiza dejando vender: la red se espera con la Caja libre y solo guardar el resultado la ocupa.
+ * Un segundo bloqueo evita dos envíos a la vez entre pestañas; quien pide sincronizar mientras otro espera comparte ese turno. */
+export function syncInBackground():Promise<State>{
+ if(queued)return queued;
+ const run:Promise<State>=Promise.resolve().then(async()=>await navigator.locks.request('nativos-caja-sync',async()=>{
+  queued=null;
+  let current:{engine:BrowserEngine;step:SyncStep|null}=await useEngine(async engine=>({engine,step:await engine.nextStep()}));
+  while(current.step){
+   const {engine,step}=current;
+   const reply:SyncReply=await engine.remote(step.path,step.body,true).then(result=>({result}),error=>({error}));
+   current=await useEngine(async next=>({engine:next,step:await next.finishStep(step,reply)}));
+  }
+  return useEngine(e=>e.state());
+ }));
+ queued=run;run.catch(()=>{if(queued===run)queued=null;});
+ return run;
+}
+export async function browserCall<T>(path:string,body:Record<string,unknown>={}):Promise<T>{
+ if(path==='/sync')return await syncInBackground() as T;
+ // Solo consulta la red: no ocupa la Caja mientras espera.
+ if(path==='/terminals')return await (await useEngine(async e=>e)).terminals() as T;
+ return useEngine(async e=>{
  let result:unknown;
  if(path==='/login')result=await e.login(String(body.login),String(body.password));
  else if(path==='/session')result=await e.session();
  else if(path==='/prepare-offline-password'){await e.auth();await e.preparePassword(String(body.password??''));result=await e.state();}
- else if(path==='/terminals')result=await e.terminals();
  else if(path==='/terminal/switch')result=await e.switchTerminal(String(body.deviceId));
  else if(path==='/logout'){localStorage.setItem('nativos-session-ended',String(Date.now()));e.data.session=null;await e.save();try{await e.remote('/logout',{});}catch{}result={ok:true};}
  else if(path==='/v2/dismiss-draft'){const a=await e.auth();e.ensureWritable();if(e.data.staged||Object.values(e.data.orders).some(o=>o.actorId===a.grant.actorId&&!o.order.closed))throw new Error('El pedido cambió. Recarga la caja.');e.data.selected[a.grant.actorId]='';await e.save();result=await e.state();}
@@ -442,7 +514,6 @@ export async function browserCall<T>(path:string,body:Record<string,unknown>={})
  else if(path==='/shift/resume')result=await e.resumeShift();
  else if(path==='/shift/open'||path==='/shift/close')result=await e.shiftCommand(String(body.operationId),path==='/shift/open'?'shift.open':'shift.close',String(body.openingCash??body.counted));
  else if(path==='/cash/movement')result=await e.cashMovementCommand(String(body.operationId),body as {class:CashMovementClass;method:PaymentMethod;amount:string;reason:string;reversesMovementId:string|null;category?:string});
- else if(path==='/sync'){await e.auth();await e.sync();result=await e.state();}
  else if(path==='/sync/reconcile'){await e.auth();result=await e.reconcileSequence();}
  else if(path==='/sync/retry-inventory'){await e.auth();result=await e.retryInventoryRejection();}
  else if(path==='/sync/retry-business'){await e.auth();result=await e.retryBusinessRejection();}

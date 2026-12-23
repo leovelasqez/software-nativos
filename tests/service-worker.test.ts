@@ -7,7 +7,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import fc from 'fast-check';
-import { serviceWorkerSource } from '../src/service-worker.ts';
+import { NAVIGATION_WAIT_MS, serviceWorkerSource } from '../src/service-worker.ts';
 import { propertyOptions } from './property-options.ts';
 
 test('AC-021-06/AC-022-03: precarga reproducible de Caja y del inicio de Administración', async () => {
@@ -101,4 +101,33 @@ test('AC-019-06: activación retira solo caches anteriores de la interfaz y excl
     events.get('fetch')!({ request: { url, method: 'GET' }, respondWith: () => { intercepted = true; } });
     assert.equal(intercepted, false);
   }
+});
+
+test('UAT-2312-03 — abrir Caja usa la copia guardada si la red falla, tarda o el servidor no responde bien', { timeout: 10_000 }, async () => {
+  const open = async (network: () => Promise<Response>, saved: Response | undefined, path = '/caja') => {
+    const events = new Map<string, (event: unknown) => void>(); let expire = () => {};
+    runInNewContext(serviceWorkerSource('current', ['/', '/caja']), {
+      URL, Promise, setTimeout: (fn: () => void, ms: number) => { assert.equal(ms, NAVIGATION_WAIT_MS); expire = fn; },
+      self: { location: { origin: 'https://nativos.example' }, addEventListener: (kind: string, fn: (event: unknown) => void) => events.set(kind, fn) },
+      fetch: network, caches: { open: async () => ({ match: async (key: string) => key === path ? saved : undefined }) },
+    });
+    let answer: Promise<Response> | undefined;
+    events.get('fetch')!({ request: { url: 'https://nativos.example' + path, method: 'GET', mode: 'navigate' }, respondWith: (value: Promise<Response>) => { answer = value; } });
+    return { answer: answer!, expire };
+  };
+  const saved = new Response('guardada'), published = new Response('publicada');
+  const text = async (value: Promise<Response>) => (await value).clone().text();
+  for (const path of ['/caja', '/']) {
+    assert.equal(await text((await open(async () => published, saved, path)).answer), 'publicada');
+    assert.equal(await text((await open(async () => { throw new TypeError('Failed to fetch'); }, saved, path)).answer), 'guardada');
+    assert.equal(await text((await open(async () => new Response('caído', { status: 502 }), saved, path)).answer), 'guardada');
+    const stalled = await open(() => new Promise(() => {}), saved, path); stalled.expire();
+    assert.equal(await text(stalled.answer), 'guardada');
+  }
+  // Sin copia guardada todavía, se espera a la red y se informa su resultado.
+  let arrive: (value: Response) => void = () => {};
+  const slow = await open(() => new Promise(resolve => { arrive = resolve; }), undefined); slow.expire(); arrive(published);
+  assert.equal(await text(slow.answer), 'publicada');
+  assert.equal((await (await open(async () => new Response('caído', { status: 502 }), undefined)).answer).status, 502);
+  await assert.rejects((await open(async () => { throw new TypeError('Failed to fetch'); }, undefined)).answer, /Failed to fetch/);
 });
