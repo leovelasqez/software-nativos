@@ -5,6 +5,8 @@ import type { BrowserData } from './engine.ts';
 // El servidor conserva todo; aquí queda lo que la Caja muestra (50 ventas y 50 eventos), lo que necesita el turno
 // abierto o el último cierre, y un margen amplio.
 export const KEPT = { sales: 200, events: 50, commands: 200, grants: 20, closedShifts: 5 };
+/** Días que cada Caja muestra sus cierres y devoluciones (decisión del dueño, 23-12-2026). El servidor los conserva todos. */
+export const VISIBLE_HISTORY_DAYS = 90;
 const last = <T>(rows: Record<string, T>, count: number): Record<string, T> => Object.fromEntries(Object.entries(rows).slice(-count));
 
 /** Retira historia ya sincronizada que nada consulta. Con operaciones pendientes no toca nada. */
@@ -17,6 +19,14 @@ export function pruneHistory(data: BrowserData) {
   data.grants = last(data.grants, KEPT.grants);
   data.commands = last(data.commands, KEPT.commands);
 
+  // La antigüedad se mide con la última hora confirmada por el servidor: un reloj local adelantado no retira nada.
+  const oldest = data.high - VISIBLE_HISTORY_DAYS * 86_400_000, lastClosed = data.shifts.filter(s => s.closedAtMs !== null).at(-1);
+  const expired = new Set(data.shifts.filter(s => s.closedAtMs !== null && s.closedAtMs < oldest && s !== lastClosed).map(s => s.id));
+  if (expired.size) {
+    data.shifts = data.shifts.filter(s => !expired.has(s.id));
+    if (data.shiftReceipts) data.shiftReceipts = Object.fromEntries(Object.entries(data.shiftReceipts).filter(([id]) => !expired.has(id)));
+  }
+
   const closed = data.shifts.filter(s => s.closedAtMs !== null);
   // Turnos cuyo detalle todavía se consulta: abiertos, último cierre y cierres sin comprobante guardado.
   const active = new Set(data.shifts.filter(s => s.closedAtMs === null || s === closed.at(-1) || !data.shiftReceipts?.[s.id]).map(s => s.id));
@@ -28,7 +38,10 @@ export function pruneHistory(data: BrowserData) {
   const recentSales = data.sales.length - KEPT.sales;
   data.sales = data.sales.filter((sale, index) => index >= recentSales || needed.has(sale.id));
 
-  const kept = new Set(data.sales.map(s => s.id)), perActor = new Map<string, number>(), events: BrowserData['events'] = [];
+  const kept = new Set(data.sales.map(s => s.id));
+  // Una devolución limita lo que aún se puede devolver de su venta: se queda mientras la venta siga aquí.
+  data.refunds = data.refunds.filter(r => r.occurredAtMs >= oldest || kept.has(r.saleId));
+  const perActor = new Map<string, number>(), events: BrowserData['events'] = [];
   for (const entry of [...data.events].reverse()) {
     const position = (perActor.get(entry.actorId) ?? 0) + 1; perActor.set(entry.actorId, position);
     // Las correcciones de medio de pago cambian cómo se muestra su venta.

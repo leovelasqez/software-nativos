@@ -85,7 +85,25 @@ const [short, long] = [await weigh(15), await weigh(30)];
 assert.equal(long.receipts, 30);
 assert.ok(long.full > short.full*1.8, 'sin retirar crece con cada turno');
 assert.ok(long.kept < short.kept*1.1, 'retirado se mantiene: '+short.kept+' -> '+long.kept);
-console.log(JSON.stringify({short,long}));
+
+// Pasados 90 días, cierres y devoluciones salen de la Caja; quedan el último cierre y las devoluciones de ventas que siguen aquí.
+const day = 86400000, aged = await build(Array.from({length:4},()=>({sales:['refund','sale'],close:true})));
+assert.equal(aged.data.refunds.length, 4);
+const ages = [200,91,89,0];
+aged.data.shifts.forEach((s,i)=>{s.closedAtMs = clock-ages[i]*day;}); aged.data.refunds.forEach((r,i)=>{r.occurredAtMs = clock-ages[i]*day;});
+const ids = aged.data.shifts.map(s=>s.id), refundIds = aged.data.refunds.map(r=>r.id), refundedSales = aged.data.refunds.map(r=>r.saleId);
+delete aged.data.shiftReceipts[ids[0]];
+aged.data.high = clock; aged.now = () => clock+1000;
+const keepAll = structuredClone(aged.data); pruneHistory(keepAll);
+assert.deepEqual(keepAll.shifts.map(s=>s.id), ids.slice(2)); assert.deepEqual(Object.keys(keepAll.shiftReceipts).sort(), ids.slice(2).sort());
+assert.deepEqual(keepAll.refunds.map(r=>r.id), refundIds, 'su venta sigue en la Caja');
+aged.data.sales = aged.data.sales.filter(s=>s.id!==refundedSales[0]&&s.id!==refundedSales[2]); pruneHistory(aged.data);
+assert.deepEqual(aged.data.refunds.map(r=>r.id), refundIds.slice(1));
+assert.deepEqual((await aged.state()).shiftReceipts.map(r=>r.shiftId), [ids[3],ids[2]], 'la pantalla no recalcula los retirados');
+const idle = await build([{sales:['sale'],close:true}]); idle.data.high = clock+400*day; pruneHistory(idle.data);
+assert.equal(idle.data.shifts.length, 1); assert.equal(Object.keys(idle.data.shiftReceipts).length, 1);
+const weight = (await build([{sales:Array(20).fill('sale'),close:true}])).data;
+console.log(JSON.stringify({short,long,receiptBytes:size(weight.shiftReceipts)}));
 `;
   const result = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module'], {
     cwd: fileURLToPath(new URL('../', import.meta.url)), input: script, encoding: 'utf8', timeout: 60_000,
