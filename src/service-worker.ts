@@ -1,6 +1,6 @@
 // Public interface cache only. Business data belongs to IndexedDB.
 /** Espera máxima por la red al abrir la Caja o Administración antes de usar la copia guardada. */
-export const NAVIGATION_WAIT_MS = 3000;
+export const NAVIGATION_WAIT_MS = 1500;
 export function serviceWorkerSource(version: string, paths: string[]) {
   return `const CACHE=${JSON.stringify('nativos-shell-' + version)};const PATHS=${JSON.stringify(paths)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(PATHS))));
