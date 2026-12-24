@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "scope": "software-nativos, revisión estática del 2026-11-09; familias de máquinas, no conteo de cada instancia ni prueba de ausencia matemática",
+  "scope": "software-nativos, revisión estática del 2026-11-09, actualizada el 2026-12-24; familias de máquinas, no conteo de cada instancia ni prueba de ausencia matemática",
   "baseCommit": "131a5b6",
   "transitionFormat": [
     "from",
@@ -783,11 +783,17 @@
           "reconciliation_required",
           "reencadenar secuencia con cursor central",
           "pending"
+        ],
+        [
+          "reconciliation_required",
+          "apartar para revisión un rechazo de negocio",
+          "acknowledged"
         ]
       ],
       "guards": [
         "Acuse repite envoltura completa; conservar payload/grant; no limpiar cola por respuesta incorrecta. Un acuse archivado exige huella idéntica. Un cursor vacío solo continúa desde el último predecesor archivado verificado de la misma instalación.",
-        "La petición viaja con la Caja libre; al volver se relee el estado y se descarta toda actualización anterior a otra autorización o a operaciones ya enviadas."
+        "La petición viaja con la Caja libre; al volver se relee el estado y se descarta toda actualización anterior a otra autorización o a operaciones ya enviadas.",
+        "Los canjes de puntos no se apartan."
       ],
       "persistence": "Outbox cifrada y secuencia/operaciones centrales; acknowledged se retira del outbox.",
       "sources": [
@@ -800,6 +806,36 @@
         "tests/background-sync-engine.test.ts",
         "tests/integration/pos.test.ts",
         "tests/e2e/browser-flow.ts"
+      ]
+    },
+    {
+      "id": "pos-quarantine",
+      "title": "Operación de Caja apartada para revisión",
+      "kind": "implicit",
+      "states": [
+        "quarantined",
+        "reviewed"
+      ],
+      "transitions": [
+        [
+          "quarantined",
+          "dueño escribe qué hizo con la operación",
+          "reviewed"
+        ]
+      ],
+      "guards": [
+        "Sólo un rechazo de negocio, tras validar firma, caja y secuencia. No aplica ventas, inventario ni puntos; el acuse conserva la cadena. Sólo un administrador revisa, una vez y con nota."
+      ],
+      "persistence": "pos_quarantine y su acuse en pos_receipts.",
+      "sources": [
+        "src/server/pos-api.ts",
+        "src/sync.ts",
+        "web/QuarantinePanel.tsx",
+        "web/offline/engine.ts"
+      ],
+      "tests": [
+        "tests/integration/pos-quarantine.test.ts",
+        "tests/quarantine-engine.test.ts"
       ]
     },
     {
@@ -992,24 +1028,34 @@
       "transitions": [
         [
           "unknown",
-          "entrada con costo fiable para operación futura",
+          "compra o inventario inicial con costo",
           "known"
         ],
         [
           "unknown",
-          "dueño concilia causalmente",
+          "dueño concilia el costo",
           "reconciled"
         ],
         [
           "known",
-          "nueva entrada ponderada",
+          "compra más reciente fija el último precio",
+          "known"
+        ],
+        [
+          "known",
+          "dueño concilia con fecha más reciente",
+          "reconciled"
+        ],
+        [
+          "reconciled",
+          "compra más reciente fija el último precio",
           "known"
         ]
       ],
       "guards": [
-        "Sólo dueño; cero es conocido; entrada tardía no reescribe historia. Estados describen conocimiento de costo, no un enum comercial."
+        "Sólo dueño; cero es conocido. Vale lo más reciente entre la conciliación y el último precio de compra (fecha y luego registro); el inicial sólo es respaldo. Una compra anulada no fija costo. No es promedio ponderado. Estados describen conocimiento de costo, no un enum comercial."
       ],
-      "persistence": "Movimientos e inventory_cost_reconciliations.",
+      "persistence": "Líneas de compra, inventario inicial e inventory_cost_reconciliations.",
       "sources": [
         "src/server/catalog-api.ts",
         "src/server/reports-api.ts",
@@ -1018,6 +1064,44 @@
       "tests": [
         "tests/integration/catalog.test.ts",
         "tests/report-format.test.ts"
+      ]
+    },
+    {
+      "id": "projection-month",
+      "title": "Mes de proyecciones por sucursal",
+      "kind": "implicit",
+      "states": [
+        "live",
+        "closed",
+        "reopened"
+      ],
+      "transitions": [
+        [
+          "live",
+          "dueño cierra un mes terminado",
+          "closed"
+        ],
+        [
+          "closed",
+          "dueño reabre con motivo",
+          "reopened"
+        ],
+        [
+          "reopened",
+          "dueño cierra de nuevo",
+          "closed"
+        ]
+      ],
+      "guards": [
+        "Sólo dueño. El mes en curso no se cierra; un mes cerrado muestra su copia fija y no admite cambiar empleados. Reabrir conserva la copia anterior."
+      ],
+      "persistence": "projection_month_closes y projection_month_inputs.",
+      "sources": [
+        "src/server/projections-api.ts",
+        "web/Projections.tsx"
+      ],
+      "tests": [
+        "tests/integration/projections-close.test.ts"
       ]
     },
     {
@@ -1119,6 +1203,36 @@
       ]
     },
     {
+      "id": "purchase-lifecycle",
+      "title": "Compra vigente y anulada",
+      "kind": "implicit",
+      "states": [
+        "current",
+        "voided"
+      ],
+      "transitions": [
+        [
+          "current",
+          "Gerente o Dueño anula con motivo",
+          "voided"
+        ]
+      ],
+      "guards": [
+        "Una compra se anula una vez; cada entrada recibe un movimiento opuesto. La salida de caja se devuelve sólo si el turno sigue abierto. Corregir es anular y registrar otra. Una salida ligada a una compra no se corrige desde Caja."
+      ],
+      "persistence": "purchases, purchase_voids y cash_movement_purchases, de sólo inserción.",
+      "sources": [
+        "src/server/purchase-operations.ts",
+        "src/server/catalog-api.ts",
+        "web/Purchases.tsx"
+      ],
+      "tests": [
+        "tests/integration/catalog.test.ts",
+        "tests/integration/purchase-cash.test.ts",
+        "tests/purchase-cash-engine.test.ts"
+      ]
+    },
+    {
       "id": "loyalty-membership",
       "title": "Inscripción, saldo de puntos y reglas versionadas",
       "kind": "implicit",
@@ -1135,8 +1249,8 @@
         ],
         [
           "enrolled_nonnegative",
-          "ajuste/reversión deja saldo negativo",
-          "enrolled_negative"
+          "acumulación, canje, ajuste o reversión limitada al saldo",
+          "enrolled_nonnegative"
         ],
         [
           "enrolled_negative",
@@ -1145,7 +1259,7 @@
         ]
       ],
       "guards": [
-        "Saldo central autoriza canje; puntos de compra offline quedan pendientes hasta acuse; saldo negativo bloquea canjes, no compras. Reglas nuevas no recalculan historia."
+        "Saldo central autoriza canje; puntos de compra offline quedan pendientes hasta acuse. Ningún saldo baja de cero (INV-22): el ajuste se rechaza y la devolución registra lo no cobrado. enrolled_negative sólo describe saldos anteriores al 8-12-2026: bloquea canjes, no compras. Reglas nuevas no recalculan historia."
       ],
       "persistence": "loyalty_members, versiones y libro inmutable; caché local identifica pendientes.",
       "sources": [

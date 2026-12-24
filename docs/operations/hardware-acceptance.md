@@ -1,6 +1,6 @@
 # Protocolo de aceptación física — Impresión y cajón
 
-Estado: preparado; no ejecutado. Aplica a AC-011-07 y debe completarse presencialmente antes del lanzamiento. No acreditar compatibilidad por una prueba visual, un modelo de etiqueta o una prueba histórica de Electron.
+Estado al 24-12-2026: sin ejecución registrada. Aplica a AC-011-07 y se completa presencialmente. La operación real empezó el 9-12-2026 sin este registro, así que sigue pendiente. No acreditar compatibilidad por una prueba visual, un modelo de etiqueta o una prueba histórica de Electron.
 
 ## Equipos confirmados
 

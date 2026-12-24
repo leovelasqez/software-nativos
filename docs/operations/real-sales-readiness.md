@@ -1,12 +1,12 @@
 # Puerta de habilitación de ventas reales
 
-Estado: bloqueada por validaciones externas. Este documento organiza el cierre operativo; no crea credenciales, no contrata servicios, no modifica Alegra y no autoriza publicar ni cobrar.
+Estado al 24-12-2026: **Nativos registra ventas reales en producción desde el 9-12-2026**. Este documento conserva las puertas que se definieron antes del lanzamiento y lo que sigue sin evidencia: el ensayo de restauración (GO-04) y la aceptación de impresoras y cajones (GO-05). No autoriza publicar ni cambiar la operación.
 
 ## Alcance habilitable
 
-Cuando todas las puertas estén aprobadas y el dueño autorice expresamente la puesta en marcha, se podrá programar el cambio conjunto de Milán y Centro. Hasta entonces, el piloto aislado solo admite datos y ensayos autorizados.
+El plan original era un cambio conjunto de Milán y Centro después de aprobar todas las puertas. La operación empezó antes de cerrar GO-04 y GO-05, que siguen siendo trabajo pendiente. El piloto aislado solo admite datos y ensayos autorizados.
 
-La migración histórica de Alegra y la activación de WhatsApp real están **diferidas**. No son puertas para este lanzamiento y no deben iniciarse, simularse como completadas ni bloquear el cierre de las puertas listadas abajo.
+El [historial de ventas de Alegra](historial-alegra.md) se cargó el 9-12-2026, solo para consulta. La activación de WhatsApp real sigue **diferida** y no es una puerta.
 
 ## Puertas obligatorias
 
@@ -17,7 +17,7 @@ La migración histórica de Alegra y la activación de WhatsApp real están **di
 | GO-03 | Fiscalidad externa | No aplica a esta versión | — | Descartada por el dueño el 18-09-2026; no es puerta operativa |
 | GO-04 | Railway y respaldo PITR operativo | Railway desplegado; presupuesto, responsable, RPO, RTO y retención aprobados; PITR habilitado y restauración aislada ensayada dentro del RTO | Dueño / responsable operativo | En curso: despliegue saludable y PITR habilitado el 18-09-2026; faltan parámetros y restauración |
 | GO-05 | Hardware aceptado en ambos locales | Protocolo `hardware-acceptance.md` ejecutado con T80A en Milán, T82E en Centro y los dos cajones; anomalías resueltas o aceptadas explícitamente | Responsable presencial por local | Pendiente |
-| GO-06 | Autorización de puesta en marcha | Mensaje expreso del dueño posterior a GO-01…GO-05, con fecha/ventana de cambio conjunta | Dueño | Pendiente |
+| GO-06 | Autorización de puesta en marcha | Mensaje expreso del dueño posterior a GO-01…GO-05, con fecha/ventana de cambio conjunta | Dueño | En operación desde el 9-12-2026; falta anexar aquí la autorización |
 
 ## Criterios de cierre por puerta
 
@@ -54,4 +54,4 @@ Después de comprobar GO-01, GO-02, GO-04 y GO-05, el dueño debe autorizar expr
 | GO-03 | 18-09-2026 | Instrucción expresa del dueño | Dueño | Descartada; no es puerta operativa ni de lanzamiento. |
 | GO-04 | 18-09-2026 | [railway-deployment-2026-09-18.md](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/railway-deployment-2026-09-18.md) | Verificación técnica | Parcial: web/PostgreSQL saludables y PITR habilitado; restauración, parámetros y responsable pendientes. |
 | GO-05 |  |  |  |  |
-| GO-06 |  |  |  |  |
+| GO-06 | 09-12-2026 | Primeras ventas reales en producción |  | En operación. Falta anexar la autorización escrita. |
