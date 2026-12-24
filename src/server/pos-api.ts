@@ -18,7 +18,7 @@ import { CatalogError, decimal, formatted } from '../catalog.ts';
 import { queueShiftClosed } from './notifications-api.ts';
 import { whatsappConfig } from './whatsapp.ts';
 import { convertedCashOutflowSql } from './purchase-operations.ts';
-import { isWithinGrantClock } from '../authorization.ts';
+import { isWithinGrantClock, receivedTime } from '../authorization.ts';
 import { sharedShifts, closedShiftIds, purchaseCashMovements, shiftsDigest } from './shift-continuation.ts';
 
 // Rechazos de negocio (409/422) que no ponen en duda la autenticidad ni el orden de la operación.
@@ -176,15 +176,16 @@ export function registerPos(app: FastifyInstance, pool: Pool, notificationConfig
     if (grant.actorId !== o.actorId || grant.deviceId !== o.deviceId || grant.branchId !== o.branchId || device.branch_id !== o.branchId) throw new ApiError(403, 'scope_denied', 'Usuario, caja o sucursal no coinciden.');
     await c.query('SAVEPOINT pos_business');
     try { return await (async () => {
-    let payload: unknown; try { payload = JSON.parse(b.payload); } catch { throw new ApiError(422, 'invalid_payload', 'Contenido inválido.'); }
+    let input: unknown; try { input = JSON.parse(b.payload); } catch { throw new ApiError(422, 'invalid_payload', 'Contenido inválido.'); }
     if (o.payloadVersion === 2 || o.payloadVersion === 3 || o.payloadVersion === 4) {
-      if(o.payloadVersion>=3&&(payload as {loyalty?:{redeemedPoints:string}}).loyalty?.redeemedPoints!=='0'&&(payload as {loyalty?:unknown}).loyalty){if(Date.now()>=grant.expiresAtMs)throw new ApiError(403,'grant_expired','Revalida el acceso para canjear.');}
-      const response = await handleOrdersSync(c,o,payload,authorization,device.installation_id);
+      if(o.payloadVersion>=3&&(input as {loyalty?:{redeemedPoints:string}}).loyalty?.redeemedPoints!=='0'&&(input as {loyalty?:unknown}).loyalty){if(Date.now()>=grant.expiresAtMs)throw new ApiError(403,'grant_expired','Revalida el acceso para canjear.');}
+      const response = await handleOrdersSync(c,o,input,authorization,device.installation_id);
       await c.query('INSERT INTO pos_receipts(operation_id,device_id,sequence,fingerprint,response,installation_id) VALUES($1,$2,$3,$4,$5,$6)',[o.operationId,o.deviceId,o.sequence,fingerprint,JSON.stringify(response),device.installation_id]);
       await c.query('UPDATE pos_terminals SET last_sequence=$2,last_operation_id=$3,last_sync_at=now() WHERE device_id=$1 AND installation_id=$4',[o.deviceId,o.sequence,o.operationId,device.installation_id]); return response;
     }
-    if (!isPosEvent(payload)) throw new ApiError(422, 'invalid_payload', 'Formato de operación inválido.');
-    if (!grant.actions.includes(payload.kind) || !isWithinGrantClock(payload.occurredAtMs, grant.validatedAtMs) || payload.occurredAtMs > Date.now() + 300_000 || payload.kind !== 'shift.close' && payload.occurredAtMs >= grant.expiresAtMs) throw new ApiError(403, 'grant_denied', 'La operación está fuera de la autorización registrada.');
+    if (!isPosEvent(input)) throw new ApiError(422, 'invalid_payload', 'Formato de operación inválido.');
+    const payload = { ...input, occurredAtMs: receivedTime(input.occurredAtMs, Date.now()) };
+    if (!grant.actions.includes(payload.kind) || !isWithinGrantClock(payload.occurredAtMs, grant.validatedAtMs) || payload.kind !== 'shift.close' && input.occurredAtMs >= grant.expiresAtMs) throw new ApiError(403, 'grant_denied', 'La operación está fuera de la autorización registrada.');
     const user = (await c.query<UserRow>('SELECT * FROM app_users WHERE id=$1', [o.actorId])).rows[0]; if (!user) throw notFound();
     const reviewRequired = !user.active || !user.branch_ids.includes(o.branchId) || !user.actions.includes(payload.kind);
     const actor: Actor = { user, deviceId: o.deviceId, tokenHash: '' }; const occurred = new Date(payload.occurredAtMs);

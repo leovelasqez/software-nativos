@@ -1,7 +1,7 @@
 import { isAction, isGrant, isId, isPrincipal } from './contracts.ts';
 import type { Action } from './contracts.ts';
 import { MAX_CLOCK_SKEW_MS } from './authorization-clock.ts';
-export { MAX_CLOCK_SKEW_MS, isWithinGrantClock } from './authorization-clock.ts';
+export { MAX_CLOCK_SKEW_MS, isWithinGrantClock, receivedTime } from './authorization-clock.ts';
 export { defaultActions } from './permissions.ts';
 const offline = new Set<Action>(['data.read', 'order.write', 'sale.discount', 'sale.cancel',
   'sale.charge', 'sale.refund', 'shift.open', 'shift.close']);
