@@ -1,5 +1,4 @@
 /* Keep operational names independent of values and action-label lengths. */
-.inventory-stock-row,
 .operation-value-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12rem;
@@ -27,30 +26,6 @@
 .operation-value strong {
   display: block;
   line-height: 1.4;
-}
-
-.inventory-stock-row {
-  grid-template-columns: minmax(0, 1fr) 14rem;
-}
-
-.inventory-stock-row .operation-value strong {
-  font-size: 18px;
-}
-
-.inventory-stock-row p:last-child {
-  margin-bottom: 0;
-}
-
-.inventory-stock-actions {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  gap: 8px;
-}
-
-.inventory-stock-actions .secondary {
-  width: auto;
-  min-height: 44px;
-  max-width: 100%;
 }
 
 .operation-panel .panel-toolbar > label {
@@ -90,18 +65,12 @@
     gap: 12px;
   }
 
-  .inventory-stock-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-
   .operation-dialog .fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 480px) {
-  .inventory-stock-row,
   .operation-value-row {
     grid-template-columns: minmax(0, 1fr);
   }

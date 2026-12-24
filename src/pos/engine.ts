@@ -26,7 +26,7 @@ export class RemoteError extends Error {
 export type Requester = (url: string, init: RequestInit) => Promise<Response>;
 export class PosEngine {
   readonly orders: OrdersStore; readonly loyalty:LoyaltyStore; readonly store: PosStore; readonly vault: Vault; readonly central: string; private readonly request: Requester;
-  online = false; message = ''; private cookies = new Map<string,string>(); private queue: Promise<unknown> = Promise.resolve();
+  online = false; message = ''; private cookies = new Map<string,string>();
   private pendingLogin: { login: string; passwordHash: string; cookie: string; devices: { id: string; name: string; branchName: string }[] } | null = null;
   private startWall: number; private startMono = performance.now(); private readonly clock: () => number;
   private constructor(directory: string, central: string, vault: Vault, request: Requester, clock: () => number) {
@@ -37,7 +37,6 @@ export class PosEngine {
     const vault = await Vault.open(directory, options.protector);
     return new PosEngine(directory, central.replace(/\/$/, ''), vault, options.request ?? fetch, options.clock ?? Date.now);
   }
-  run<T>(task: () => Promise<T>): Promise<T> { const next = this.queue.then(task, task); this.queue = next.catch(() => {}); return next; }
   close() { this.store.close(); }
   private async remote<T>(path: string, body: object | undefined, cookie = ''): Promise<{ data: T; cookie: string }> {
     let response: Response;
@@ -47,7 +46,6 @@ export class PosEngine {
     if (!response.ok) throw new RemoteError(response.status, data.code ?? 'remote_error', data.message ?? 'El servidor rechazó la solicitud.');
     return { data, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' };
   }
-  status() { return { enrolled: Boolean(this.vault.data.terminal), online: this.online, message: this.message }; }
   private auth(login: string): Authorization {
     if(this.store.meta('browserTransferTarget'))throw new Error('Esta caja fue trasladada al sitio web. Conserva sus archivos como historial.');
     const cached = this.vault.data.users[login]; const terminal = this.vault.data.terminal;
@@ -120,7 +118,6 @@ export class PosEngine {
     return { ...base, loyalty:this.loyalty.cache(),loyaltyPending:this.loyalty.changes(), redemptionPending:this.loyalty.pending()?{id:this.loyalty.pending()!.id,actorId:this.loyalty.pending()!.auth.grant.actorId,total:this.loyalty.pending()!.result.sale?.total}:null, canCharge:base.canCharge&&!this.loyalty.pending(), shiftSummary:this.orders.shiftSummary(base.shift?.id??base.lastClosedShift?.id??null), order, orders:this.orders.list(actorId), snapshots:this.orders.snapshots(), customers:this.orders.customers(), sales:this.orders.history(), refunds:this.orders.refunds(), events:this.orders.events(actorId), canRefund, orderSnapshots:this.orders.snapshots(), preview:order.lines.length?{lines:order.lines.map(l=>describeLine(l,this.orders.snapshots())),total:formatted(order.lines.reduce((n,l)=>n+decimal(describeLine(l,this.orders.snapshots()).amount),0n))}:null };
   }
   async createCustomer(login:string, body:object) { this.access(login,'data.read'); const cookie=this.cookies.get(login); if(!cookie)throw new Error('Inicia sesión online para crear clientes.'); const result=await this.remote<Customer>('/customers',body,cookie); this.orders.cache([result.data]); return result.data; }
-  selectOrder(login:string,id:string){this.orders.select(this.access(login,'data.read').grant.actorId,id);return this.stateV2(login);}
   async executeV2(login:string,operationId:string,input:CommandEvent){
     if(!isCommandEventV3(input)&&!isCommandEventV4(input))throw new Error('Revisa los campos del pedido.');
     const intent={kind:'orders.v2',event:input}; const auth=this.access(login,'data.read'); const replay=this.store.replay(operationId,intent,auth.grant.actorId);if(replay)return replay;
@@ -136,7 +133,6 @@ export class PosEngine {
     return this.orders.command(operationId,intent,auth,event,this.vault.data.installationId);
   }
   async refreshLoyalty(login:string){const a=this.access(login,'data.read');const cookie=this.cookies.get(login);if(!cookie){const cached=this.vault.data.users[login]!;const r=await this.remote<{signed:Signed;snapshot:Snapshot;customers?:Customer[];loyalty?:LoyaltyCache}>('/pos/authorize',{deviceId:a.grant.deviceId,previous:cached.signed});await this.accept(login,cached.passwordHash,r.data);return this.loyalty.cache()!;}const r=await this.remote<LoyaltyCache>('/loyalty?branchId='+a.grant.branchId,undefined,cookie);this.loyalty.accept(r.data);return r.data;}
-  async enrollLoyalty(login:string,body:object){this.access(login,'data.read');const cookie=this.cookies.get(login);if(!cookie)throw new Error('Inicia sesión online para inscribir.');const result=await this.remote('/loyalty/enroll',body,cookie);await this.refreshLoyalty(login);return result.data;}
   async recoverRedemption(cancel=false){const staged=this.loyalty.pending();if(!staged)return null;const signed=this.vault.data.grants[staged.auth.grant.grantId];if(!signed)throw new Error('Falta la autorización histórica del canje.');
     if(cancel){const r=await this.remote<{committed:boolean;response?:{kind:string;receipt:Operation}}>('/pos/redemption/cancel',{operationId:staged.id,deviceId:staged.operation.deviceId,signed});if(!r.data.committed){this.loyalty.clear();return null;}}
     const response=(await this.remote<{kind:string;receipt:Operation}>('/pos/sync',{operation:staged.operation,payload:staged.payload,signed})).data;

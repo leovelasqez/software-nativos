@@ -93,8 +93,7 @@
         }
       },
       "Page": { "type": "object", "additionalProperties": false, "properties": { "items": { "type": "array", "items": { "type": "object" } }, "nextCursor": { "type": ["string", "null"] } }, "required": ["items", "nextCursor"] },
-      "RowError": { "type": "object", "additionalProperties": false, "properties": { "row": { "type": "integer", "minimum": 0 }, "field": { "type": "string" }, "code": { "type": "string" }, "message": { "type": "string" } }, "required": ["row", "field", "code", "message"] },
-      "McpRequest": { "type": "object", "additionalProperties": false, "properties": { "jsonrpc": { "const": "2.0" }, "id": { "type": ["string", "number", "null"] }, "method": { "enum": ["initialize", "tools/list", "tools/call"] }, "params": { "type": "object" } }, "required": ["jsonrpc", "method"] }
+      "RowError": { "type": "object", "additionalProperties": false, "properties": { "row": { "type": "integer", "minimum": 0 }, "field": { "type": "string" }, "code": { "type": "string" }, "message": { "type": "string" } }, "required": ["row", "field", "code", "message"] }
     },
     "responses": { "Unauthorized": { "description": "Token ausente, inválido o revocado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }, "Forbidden": { "description": "Acción o sucursal no autorizada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }, "Conflict": { "description": "Operación o vista previa incompatible", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }, "Invalid": { "description": "Entrada o filas inválidas", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } } }
   },

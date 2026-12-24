@@ -71,7 +71,6 @@
   }
   .checkout-dialog .checkout-summary b { font-size: 14px; }
   .checkout-dialog .checkout-summary strong { font-size: 18px; }
-  .checkout-dialog .checkout-summary .checkout-seller-feedback { margin: 0; }
   .pos-shell .pos-sync { flex-wrap: wrap; }
   .pos-shell .pos-status-details { min-width: 0; }
 }
@@ -92,8 +91,6 @@
   .pos-shell .pos-mobile-summary > .text-button { justify-self: start; }
   .pos-shell .pos-mobile-summary > .primary { grid-column: 2; }
 }
-.checkout-dialog .checkout-seller-feedback { grid-column: 1 / -1; margin: 0 0 4px; font-size: 13px; overflow-wrap: anywhere; }
-.checkout-dialog .checkout-seller-feedback b { font-size: 13px; }
 
 .pos-charge-actions {
   display: flex;
