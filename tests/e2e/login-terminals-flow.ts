@@ -15,8 +15,8 @@ async function honorLoginLimit(page: Page, submit: () => Promise<void>) {
   expect((await retry).status()).toBe(200);
 }
 
-export async function exerciseLoginTerminals(parent: Page, password: string) {
-  const context = await parent.context().browser()!.newContext({ baseURL: 'http://127.0.0.1:4320' });
+export async function exerciseLoginTerminals(parent: Page, password: string, origin: string) {
+  const context = await parent.context().browser()!.newContext({ baseURL: origin });
   try {
     const page = await context.newPage();
     let offline=false;
@@ -82,7 +82,7 @@ export async function exerciseLoginTerminals(parent: Page, password: string) {
     await expect(page.getByLabel('Sucursal', { exact: true }).locator('option')).toHaveCount(1);
     await expect(page.locator('.sidebar-account strong')).toHaveText('Cajero verificado');
     // A separate private context enters with the same credentials and no owner's session.
-    const other = await parent.context().browser()!.newContext({ baseURL: 'http://127.0.0.1:4320' });
+    const other = await parent.context().browser()!.newContext({ baseURL: origin });
     try {
       const otherPage = await other.newPage();
       // Admin login succeeds even when its first attempt to prepare this browser fails.

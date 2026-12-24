@@ -26,6 +26,8 @@ La [trazabilidad de pruebas de propiedades](docs/property-regressions.md) vincul
 
 El [registro de casos de aceptación](contracts/acceptance-cases.json) y el [inventario de estados](docs/state-machines.json) forman parte de `check`.
 
+La CI ([verify.yml](.github/workflows/verify.yml)) reparte esas mismas pruebas entre varias máquinas y las resume en `verify`. Al fusionar un PR que estaba al día con `main`, no las repite: el código es idéntico al que ya aprobó. «Run workflow» las corre todas de nuevo.
+
 ## Producción
 
 Railway ejecuta `npm start` ([scripts/production.ts](scripts/production.ts)): aplica las migraciones pendientes, abre el sitio y revisa las [invariantes](docs/invariants.md) en modo de solo lectura. Una migración ya aplicada no se edita, porque cambia su checksum y el servidor no arranca.

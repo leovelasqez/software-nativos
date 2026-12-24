@@ -4,14 +4,86 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Corre todo aunque el PR ya lo haya probado.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Un cambio nuevo en un PR cancela la revisión del anterior. En main no se cancela ninguna.
+concurrency:
+  group: verify-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  # Al fusionar un PR que estaba al día, main queda idéntico a lo que el PR ya probó: no se repite.
+  # Ante cualquier duda o error, las pruebas corren.
+  previous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.compare.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(git rev-parse --verify --quiet 'HEAD^2') || { echo 'No es la fusión de un PR.'; exit 0; }
+          git merge-base --is-ancestor 'HEAD^1' "$head" || { echo 'El PR no estaba al día con main.'; exit 0; }
+          git diff --quiet "$head" HEAD || { echo 'La fusión cambió archivos.'; exit 0; }
+          url=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?head_sha=$head&event=pull_request&status=success" \
+            --jq '.workflow_runs[0].html_url // empty')
+          [ -n "$url" ] || { echo 'El PR no tiene una revisión aprobada.'; exit 0; }
+          echo "Mismo código ya aprobado en $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'verified=true' >> "$GITHUB_OUTPUT"
+
+  secrets:
+    needs: previous
+    if: needs.previous.outputs.verified != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.11
+          cache: false
+      - name: Scan the checkout for secrets
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          "$(go env GOPATH)/bin/gitleaks" dir --redact --no-banner .
+
+  # Cada grupo corre en su propia máquina, con las mismas pruebas de `npm run check` y `npm run test:e2e`.
+  tests:
+    needs: previous
+    if: needs.previous.outputs.verified != 'true'
+    name: ${{ matrix.name }}
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: static, run: npm run check:static }
+          # npm agregaría --test-shard después de los archivos y Node lo ignoraría: va en NODE_OPTIONS.
+          - { name: integration 1/4, run: npm run test:integration, node-options: --test-shard=1/4 }
+          - { name: integration 2/4, run: npm run test:integration, node-options: --test-shard=2/4 }
+          - { name: integration 3/4, run: npm run test:integration, node-options: --test-shard=3/4 }
+          - { name: integration 4/4, run: npm run test:integration, node-options: --test-shard=4/4 }
+          - { name: e2e recorrido, run: npm run test:e2e -- --project=recorrido, browser: recorrido }
+          - { name: e2e pantallas, run: npm run test:e2e -- --project=pantallas, browser: pantallas }
     defaults:
       run:
         shell: pwsh
@@ -23,22 +95,31 @@ jobs:
         with:
           node-version: 24.24.0
           cache: npm
-      - uses: actions/setup-go@v5
-        with:
-          go-version: 1.24.11
-          cache: false
-      - name: Scan the checkout for secrets
-        run: |
-          go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$(go env GOPATH)/bin/gitleaks.exe" dir --redact --no-banner .
       - run: npm ci
-      - run: npm run check
-      - run: npm run test:e2e
+      - run: npm run build
+        if: matrix.browser
+      - name: ${{ matrix.run }}
+        run: ${{ matrix.run }}
+        env:
+          NODE_OPTIONS: ${{ matrix.node-options }}
       - name: Upload Playwright results on failure
-        if: failure()
+        if: failure() && matrix.browser
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.browser }}
           path: test-results/
           retention-days: 7
+
+  # Resultado único: aprueba solo si todo pasó o si el PR ya lo había probado.
+  verify:
+    needs: [previous, secrets, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          VERIFIED: ${{ needs.previous.outputs.verified }}
+          RESULTS: ${{ needs.previous.result }} ${{ needs.secrets.result }} ${{ needs.tests.result }}
+        run: |
+          echo "previous, secrets, tests: $RESULTS"
+          [ "$RESULTS" = 'success success success' ] || { [ "$VERIFIED" = 'true' ] && [ "$RESULTS" = 'success skipped skipped' ]; }
