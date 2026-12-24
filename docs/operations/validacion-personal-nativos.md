@@ -1,6 +1,6 @@
 # Validación operativa con el personal de Nativos
 
-Fecha de preparación: 25-09-2026. Estado: **plan con ejecución posterior en navegador; hay fallos y cobertura parcial**. Consultar [resultados reales y evidencias del 25-09-2026](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/validacion-navegador-2026-09-25.md). Los criterios de este documento son el alcance previsto; no todos quedaron aprobados.
+Fecha de preparación: 25-09-2026. Los flujos se revisaron contra el código el 24-12-2026; Nativos opera con ventas reales desde el 9-12-2026. Estado: **plan con ejecución posterior en navegador; hay fallos y cobertura parcial**. Consultar [resultados reales y evidencias del 25-09-2026](https://github.com/leovelasqez/software-nativos/blob/cd495a0/docs/evidence/validacion-navegador-2026-09-25.md). Los criterios de este documento son el alcance previsto; no todos quedaron aprobados.
 
 Objetivo: comprobar que el personal puede completar su jornada y que cada operación concilia entre Caja, inventario, clientes y Administración. Una pantalla que abre o un botón que responde no bastan para aprobar un flujo.
 
@@ -92,7 +92,7 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 ### F05. Crear cliente, producto y receta sin abandonar la venta
 
-**Ejecuta:** cajero online. **Módulos:** Caja (cliente y producto terminado desde la venta); las recetas las crea el dueño en Administración. Desde el 8-12-2026 el cajero no entra a Administración.
+**Ejecuta:** cajero online. **Módulos:** Caja (cliente y producto terminado desde la venta); las recetas las crea el dueño en Administración. Desde el 13-12-2026 el cajero solo entra a Administración si el dueño le da «Registrar compras» o «Administrar inventario», y ve Compras, Inventario, Traslados, Conteos e Informes según esos permisos.
 
 1. Con dos líneas guardadas, crea un cliente ficticio con nombre, documento y celular; selecciónalo.
 2. Intenta repetir su documento y omitir un campo obligatorio; corrige sin perder el pedido.
@@ -185,8 +185,9 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 1. En turno aislado: base $150.000, cobros netos en efectivo $386.000 y retiro de efectivo $50.000, sin otros movimientos que afecten efectivo.
 2. Registra ventas digitales aparte y comprueba que no aumentan el dinero esperado en el cajón.
-3. Cuenta $480.000 y cierra. El encargado revisa responsable y diferencia.
-4. En otro turno, registra un ingreso o retiro de efectivo erróneo y corrígelo mediante contrapartida; intenta un movimiento manual sin conexión.
+3. Con la cuenta del cajero, comprueba que el formulario ofrece solo ingreso y retiro en efectivo, en su propio turno. Las compras y los gastos van en Compras y proveedores.
+4. Cuenta $480.000 y cierra. El encargado revisa responsable y diferencia.
+5. En otro turno, registra un ingreso o retiro de efectivo erróneo y corrígelo mediante contrapartida; intenta un movimiento manual sin conexión.
 
 **Debe ocurrir:** esperado $486.000; diferencia −$6.000. Ventas, propinas, envíos, devoluciones y movimientos están separados sin sumarlos dos veces. La corrección conserva el registro original. El cierre persiste y sincroniza una vez. Los movimientos manuales requieren conexión en la implementación actual; el cierre sí funciona offline.
 
@@ -204,7 +205,7 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 **Debe ocurrir:** entrada única de 1.000 g, saldo 2.000 g en la bodega elegida. El encargado ve los importes de su compra, sin obtener costos de recetas ni márgenes. Cajero sin permiso y encargado fuera de su alcance no acceden. No se crean cuentas por pagar.
 
-**Evidencia:** compra, proveedor, movimiento y permisos. Si el dinero salió del cajón, conciliar el retiro correspondiente con el pago y comprobar que no se contabiliza dos veces; no presumir que registrar una compra genera automáticamente ese retiro. **Trazabilidad:** AC-003-05/09; REQ-003-02.
+**Evidencia:** compra, proveedor, movimiento y permisos. Repetir con el medio **Efectivo de la caja (turno abierto)**: la compra crea sola la salida del turno, así que no se registra además un retiro. **Efectivo guardado (no sale de la caja)** no toca el turno. Anular la compra devuelve la salida solo si el turno sigue abierto; anular requiere Gerente o Dueño. **Trazabilidad:** AC-003-05/09; REQ-003-02.
 
 ### F14. Despachar de una bodega y recibir parcialmente
 
@@ -287,14 +288,14 @@ Son cifras sintéticas, no precios, recetas, costos ni existencias reales de Nat
 
 **Ejecuta:** dueño; encargado/cajero verifican restricciones. **Módulos:** Inventario, Recetas y conciliación de costos.
 
-1. Consulta una receta cuyo insumo no tiene costo fiable: debe indicar pendiente/desconocido.
+1. Consulta una receta cuyo insumo no tiene compras, conciliación ni costo inicial: debe indicar pendiente/desconocido. Registra una compra y comprueba que el costo pasa a ser su último precio de compra.
 2. Registra una conciliación de ensayo de $2 por unidad base con fecha efectiva y motivo.
 3. Consulta el costo actual y luego la venta, movimientos y exportaciones anteriores.
 4. Repite la consulta con encargado y cajero; el apoyo técnico verifica también la respuesta del servidor.
 
 **Debe ocurrir:** el dueño puede usar el costo conciliado en la consulta actual; se conserva el registro causal y no se modifica historia. Otros roles no reciben costos de recetas ni márgenes, aunque el encargado pueda consultar importes de compras de su sede.
 
-**Límite explícito:** la especificación 014 conserva pendiente el margen histórico hasta tener valoración causal de las salidas. Si el dueño necesita rentabilidad histórica o promedio ponderado completo desde el primer día, registrar esa necesidad como brecha de alcance; este ensayo no acredita esas capacidades.
+**Límite explícito:** la especificación 014 conserva pendiente el margen histórico hasta tener valoración causal de las salidas. El costo es el último precio de compra, no un promedio ponderado (decisión del dueño, 13-12-2026). El margen por producto y el mes por sucursal están en Proyecciones, con el costo vigente al consultar o al cerrar el mes.
 
 **Evidencia:** costo pendiente/conciliado, permisos e historia conservada. **Trazabilidad:** AC-003-04; AC-014-01/02/03; REQ-008-02.
 
@@ -348,9 +349,9 @@ Ejecutar [el protocolo físico existente](hardware-acceptance.md): comprobante, 
 
 **Evidencia:** ejecución de restauración aislada, diferencias, tiempos y cobertura. **Trazabilidad:** REQ-011-04; GO-04; [puertas de ventas reales](real-sales-readiness.md).
 
-## Caso adicional si la importación Excel entra en la versión de lanzamiento
+## Caso adicional: importación Excel
 
-**X01 — Carga de catálogo, no de existencias.** Dueño o usuario con permisos adecuados descarga la plantilla de Productos → Importar Excel; carga un terminado, un preparado y su receta, revisa vista previa y confirma. Antes, prueba una referencia de ingrediente inválida y una conversión ausente: el error debe señalarse sin alta parcial. Repite la confirmación de la misma vista previa y comprueba una sola creación. Verifica que no altera costos, compras ni existencias iniciales. Una vista previa de otro usuario no debe poder confirmarse. Referencia: [contrato funcional de importación Excel](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/docs/excel-import.md). Esta capacidad tiene cambios locales en la copia revisada; incluirla solo si está en la compilación candidata, sin darla por desplegada.
+**X01 — Carga de catálogo, no de existencias.** Dueño o usuario con permisos adecuados descarga la plantilla de Productos → Importar Excel; carga un terminado, un preparado y su receta, revisa vista previa y confirma. Antes, prueba una referencia de ingrediente inválida y una conversión ausente: el error debe señalarse sin alta parcial. Repite la confirmación de la misma vista previa y comprueba una sola creación. Verifica que no altera costos, compras ni existencias iniciales. Una vista previa de otro usuario no debe poder confirmarse. Referencia: [contrato funcional de importación Excel](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/docs/excel-import.md). La importación está en la versión publicada.
 
 ## Cómo ejecutar la validación con el personal
 
@@ -359,7 +360,7 @@ Se propone esta secuencia; los tiempos se miden durante el ensayo, no se present
 | Jornada | Recorrido | Participantes |
 | --- | --- | --- |
 | 1. Servicio completo | F01 → F02 → F03 → F04 → F05 → F06 → F07 → F08 → F09 → F12 → F18 | Los cinco roles, cada uno en su tarea |
-| 2. Abastecimiento y control | F13 → F14 → F15 → F16 → F17 → F19 → F20 → F21; X01 si aplica | Inventario, encargado y dueño |
+| 2. Abastecimiento y control | F13 → F14 → F15 → F16 → F17 → F19 → F20 → F21; X01 | Inventario, encargado y dueño |
 | 3. Contingencias | F10 → F11 → F22 → F23 → F24 | Caja, preparación, encargado, dueño y apoyo técnico |
 
 Para evitar que la ayuda oculte problemas de usabilidad, dar primero al operador el objetivo del caso y dejar que lo complete. El observador usa los pasos de esta guía para comparar el resultado; si interviene, registra la ayuda. Tras corregir, repetir el caso sin orientación.
@@ -390,11 +391,11 @@ Clasificación propuesta para priorizar hallazgos:
 
 Recomendar la aceptación funcional solo cuando los flujos de dinero, inventario, puntos, permisos, persistencia y conciliación aplicables a la versión pasen en ambas sedes, no haya incidentes críticos abiertos y cada uno de los cinco roles confirme que puede completar sus tareas. Registrar expresamente toda brecha o excepción; no inferir aceptación por silencio.
 
-La aceptación con el personal complementa las puertas existentes; no reemplaza la autorización de operación. Según [el registro operativo vigente](real-sales-readiness.md), GO-01 y GO-02 están completadas para el piloto; GO-04 sigue pendiente de parámetros y restauración, GO-05 de hardware y GO-06 de autorización de arranque conjunto. Son estados documentados, no verificaciones nuevas realizadas en esta revisión.
+La aceptación con el personal complementa las puertas existentes; no reemplaza la autorización de operación. Según [el registro operativo vigente](real-sales-readiness.md), GO-01 y GO-02 están completadas; GO-04 sigue pendiente de parámetros y restauración y GO-05 de hardware. La operación real empezó el 9-12-2026.
 
-La carga restante de inventario puede continuar progresivamente con datos revisados; no convertirla en una nueva condición distinta de GO-02. Historial de Alegra y WhatsApp real están diferidos. Fiscalidad externa no es puerta de esta versión. No añadir tienda online, integración bancaria ni pantalla de cocina como supuestos de aceptación.
+La carga restante de inventario puede continuar progresivamente con datos revisados; no convertirla en una nueva condición distinta de GO-02. El historial de Alegra ya está cargado para consulta y WhatsApp real sigue diferido. Fiscalidad externa no es puerta de esta versión. No añadir tienda online, integración bancaria ni pantalla de cocina como supuestos de aceptación.
 
-Hay textos históricos que aún dicen que no existe despliegue o que ciertos incrementos están pendientes, mientras el README y evidencias posteriores documentan avances. Para ejecutar este plan, fijar la compilación candidata y comprobar en ella las capacidades; no usar esos encabezados antiguos como prueba de ausencia ni las evidencias anteriores como garantía del estado actual.
+Para ejecutar este plan, fijar la compilación candidata y comprobar en ella las capacidades; las evidencias anteriores no garantizan el estado actual.
 
 ## Fuentes locales utilizadas
 

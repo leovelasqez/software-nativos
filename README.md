@@ -1,6 +1,6 @@
 # Nativos
 
-Administración y Caja para Centro y Milán. El sitio local abre Administración en `/` y Caja en `/caja`.
+Administración y Caja para Centro y Milán. El sitio está en producción en Railway. El sitio local abre Administración en `/` y Caja en `/caja`.
 
 ## Desarrollo local
 
@@ -26,14 +26,29 @@ La [trazabilidad de pruebas de propiedades](docs/property-regressions.md) vincul
 
 El [registro de casos de aceptación](contracts/acceptance-cases.json) y el [inventario de estados](docs/state-machines.json) forman parte de `check`.
 
+## Producción
+
+Railway ejecuta `npm start` ([scripts/production.ts](scripts/production.ts)): aplica las migraciones pendientes, abre el sitio y revisa las [invariantes](docs/invariants.md) en modo de solo lectura. Una migración ya aplicada no se edita, porque cambia su checksum y el servidor no arranca.
+
+| Variable | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexión a PostgreSQL. Obligatoria. |
+| `NATIVOS_ORIGIN` | Dirección pública `https`. Si falta, se usa `RAILWAY_PUBLIC_DOMAIN`. |
+| `PORT` | Puerto del servidor. 3000 si falta. |
+| `NATIVOS_DB_POOL_MAX` | Conexiones a la base, de 1 a 20. 8 si falta. |
+| `NATIVOS_SETUP_TOKEN` | Solo para registrar al primer dueño. |
+| `NATIVOS_WHATSAPP_*` | [Reportes de WhatsApp](docs/operations/whatsapp.md). |
+
 ## Operación y evidencia
 
 - [Preparar un piloto local](docs/operations/pilot-local.md).
 - [Validar ventas reales y recuperación](docs/operations/real-sales-readiness.md).
+- [Validar los flujos con el personal](docs/operations/validacion-personal-nativos.md).
+- [Extraer y cargar el historial de ventas de Alegra](docs/operations/historial-alegra.md).
 - [Verificar impresoras y cajones](docs/operations/hardware-acceptance.md).
 - [Conectar y administrar agentes de IA](docs/operations/agent-connections.md) y [previsualizar reportes de WhatsApp](docs/operations/whatsapp.md).
 - [Consultar la evidencia histórica de verificación y publicación](https://github.com/leovelasqez/software-nativos/tree/cd495a0/docs/evidence) (retirada del repositorio el 8-12-2026; se conserva en el historial Git).
 
-Los archivos del negocio están en `../datos/` y los resultados en `../entregables/`. [Índice de la carpeta de trabajo](../README.md).
+Los archivos del negocio están en `../datos/` y los resultados en `../entregables/`, fuera del repositorio.
 
 Los contratos consumibles por clientes están en [contracts/](contracts/). El historial Git conserva el [plan funcional](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/software-nativos.md), las [especificaciones](https://github.com/leovelasqez/software-nativos/tree/713ce5c1d1778cc403ee44933bf5b3423d86a86c/specs) y las [decisiones](https://github.com/leovelasqez/software-nativos/blob/713ce5c1d1778cc403ee44933bf5b3423d86a86c/docs/decisions.md) de la versión previa a la auditoría.

@@ -57,5 +57,4 @@ const byText = new Map<string, ExpenseCategory>([
 export function expenseCategoryFor(value: string): ExpenseCategory | null {
   return byText.get(categoryText(value)) ?? null;
 }
-export function expenseCategoryByKey(key: string) { return EXPENSE_CATEGORIES.find(c => c.key === key) ?? null; }
 export function costCategoryByKey(key: string) { return COST_CATEGORIES.find(c => c.key === key) ?? null; }

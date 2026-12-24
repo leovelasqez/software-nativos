@@ -85,7 +85,7 @@ dialog{border-radius:17px;padding:27px;box-shadow:0 24px 100px #00000035;border-
 .ranking-position{width:18px;font-size:11px;color:var(--muted);flex-shrink:0}.product-symbol{display:grid;place-items:center;background:var(--soft);color:var(--accent);width:31px;height:31px;flex-shrink:0;border-radius:8px}.product-symbol .ui-icon{width:17px;height:17px}
 .dashboard-context{margin-top:21px;color:var(--muted);font-size:12px;line-height:1.7}.dashboard-context summary{font-size:12px;color:var(--muted)}.dashboard-context p{margin-top:10px}.dashboard-context ul{padding-left:18px}
 .dashboard-sync-note{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px;margin-top:12px}.dashboard-sync-note .ui-icon{width:13px;height:13px}
-.report-filters .fields{grid-template-columns:repeat(3,minmax(0,1fr))}.report-filters .row-actions{grid-column:1/-1;justify-content:flex-end}.report-results{margin-top:22px}.report-results .stat-card>strong{font-size:25px}.report-results td{vertical-align:top}.report-record{min-width:85px}.report-record[open]{min-width:250px;max-width:400px}.report-details{margin:12px 0 0;max-height:340px;overflow:auto}.report-details>div{display:grid;grid-template-columns:minmax(80px,1fr) minmax(0,1.7fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.report-details dt{font-size:11px;color:var(--muted)}.report-details dd{font-size:12px;margin:0;overflow-wrap:anywhere}.report-details .report-details>div{display:block}.report-details .report-details dd{margin-top:4px}.branch-symbol .ui-icon{width:30px;height:30px}
+.report-filters .fields{grid-template-columns:repeat(3,minmax(0,1fr))}.report-filters .row-actions{grid-column:1/-1;justify-content:flex-end}.report-results{margin-top:22px}.report-results .stat-card>strong{font-size:25px}.report-results td{vertical-align:top}.branch-symbol .ui-icon{width:30px;height:30px}
 @media(max-width:600px){.report-filters .fields{grid-template-columns:1fr}.report-filters .row-actions{flex-direction:row;justify-content:stretch}.report-filters .row-actions>button{flex:1}.report-results .stat-card>strong{font-size:22px}}
 /* Caja retains its own height/scroll mechanics and every operational action. */
 .pos-shell{grid-template-columns:198px minmax(0,1fr)}.pos-shell .sidebar{padding:25px 13px 18px}.pos-shell .sidebar nav{margin-top:27px}.pos-shell .sidebar-account{margin-top:auto}
@@ -129,7 +129,6 @@ dialog{border-radius:17px;padding:27px;box-shadow:0 24px 100px #00000035;border-
 /* UX-1312: acciones secundarias de fila sin competir con la principal; estados de receta legibles. */
 .text-button.quiet-action{color:var(--muted);padding:10px 8px;font-weight:500}.text-button.quiet-action:hover:not(:disabled){color:var(--warning)}.quiet-action .ui-icon{width:15px;height:15px}
 .product-catalog-price .badge{display:inline-block;max-width:220px;line-height:1.4;text-align:right}.recipe-state{color:var(--accent);font-weight:500}
-.recipe-product-heading .badge{white-space:nowrap}
 .topbar-scope{font-size:13px;color:var(--muted);padding:0 4px}
 .sidebar nav>.nav-group-label{margin:12px 0 4px;flex-shrink:0}.sidebar nav>button,.sidebar nav>.nav-link{min-height:36px;padding-top:8px;padding-bottom:8px}
 /* Si el menú no cabe, el borde inferior se desvanece para indicar que hay más opciones al bajar. */

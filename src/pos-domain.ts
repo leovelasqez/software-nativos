@@ -69,4 +69,3 @@ export function calculateSale(snapshot: Snapshot, input: OrderLine[], payment?: 
     change: formatted(change), cashApplied: payment?.method === 'cash' ? formatted(total) : '0',
     consumption: [...stock].map(([itemId, quantity]) => ({ itemId, quantity: formatted(quantity) })) };
 }
-export type SaleCalculation = ReturnType<typeof calculateSale>;

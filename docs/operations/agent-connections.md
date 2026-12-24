@@ -51,7 +51,7 @@ Combinar esta entrada en `.mcp.json` del proyecto. No contiene el token real:
 }
 ```
 
-Iniciar Claude Code desde el entorno con la variable y verificar con `/mcp`. Esta guía es para Claude Code. No se ha implementado OAuth ni se acredita compatibilidad con los conectores de Claude web o la configuración de Claude Desktop. Cada cliente debe comprobarse por separado.
+Iniciar Claude Code desde el entorno con la variable y verificar con `/mcp`. Esta guía es para Claude Code. No se ha implementado OAuth ni se acredita compatibilidad con los conectores de Claude web. Claude Desktop en Windows se conectó el 13-12-2026 mediante `npx mcp-remote <dirección> --transport http-only --header Authorization:${NATIVOS_AUTH}`, con `NATIVOS_AUTH` (`Bearer` y la credencial) en el `env` privado de su configuración. Cada cliente debe comprobarse por separado.
 
 Fuente: [documentación oficial de Claude Code sobre MCP](https://code.claude.com/docs/en/mcp), consultada el 15-10-2026; admite HTTP, cabecera Authorization y expansión de variables en `headers`.
 
@@ -110,13 +110,13 @@ Las cuatro herramientas de este flujo están disponibles en `/api/agent/v1/mcp`.
 5. Comprueba que `valid` sea `true` y revisa `lines` y `totals`. Si hay errores, `errors[].line` identifica la línea desde 1 y el valor 0 corresponde a la factura. Corrige los datos y solicita otra vista previa.
 6. En `nativos_purchase_confirm`, vuelve a enviar ese mismo objeto con el campo adicional `previewFingerprint` obtenido en el paso anterior. La respuesta incluye el `id` de la compra y sus importes. Para reintentar, reenvía la misma confirmación, incluido el UUID y el fingerprint. Nativos devuelve el resultado guardado y registra una sola entrada por línea.
 
-Envía la fecha local de la factura en formato `YYYY-MM-DD` (America/Bogota). Los medios son `efectivo`, `transferencia`, `tarjeta` y `otro`. Usa `paid` para una factura pagada y `pending` para una factura por pagar. El estado de pago se aplica a toda la factura. Una factura pendiente conserva su total y registra un importe pagado de cero.
+Envía la fecha local de la factura en formato `YYYY-MM-DD` (America/Bogota). Los medios son `efectivo`, `transferencia`, `tarjeta` y `otro`. Un agente no puede pagar con el efectivo de la caja: esa compra se registra en la web, porque crea la salida del turno. En los agentes, `efectivo` es plata guardada que no sale de la caja. Usa `paid` para una factura pagada y `pending` para una factura por pagar. El estado de pago se aplica a toda la factura. Una factura pendiente conserva su total y registra un importe pagado de cero.
 
 Envía de 1 a 100 líneas en total. En `lines`, incluye cada artículo una sola vez y usa cadenas decimales positivas con punto para cantidades, costos unitarios y totales. Nativos calcula el costo de la línea de artículo a partir de la cantidad por el costo unitario, con hasta seis decimales. Admite hasta 0,01 COP de diferencia por línea y entre el total declarado y las sumas de los importes calculados y declarados. La factura conserva ambos importes y usa el total declarado como importe pagado cuando corresponde.
 
-El código `duplicate_invoice` indica que ya existe ese número para el mismo `supplierId`. Nativos compara el número sin espacios en los extremos y sin distinguir mayúsculas de minúsculas. Las compras históricas sin número de factura quedan fuera de esa comparación. `preview_mismatch` indica que los argumentos de confirmación difieren de la vista previa. `operation_conflict` indica que el UUID ya se usó para otros datos u otra operación.
+El código `duplicate_invoice` indica que ya existe ese número para el mismo `supplierId`. Nativos compara el número sin espacios en los extremos y sin distinguir mayúsculas de minúsculas. Las compras históricas sin número de factura quedan fuera de esa comparación. `preview_mismatch` indica que los argumentos de confirmación difieren de la vista previa. Una factura anulada en la web puede registrarse de nuevo con el mismo número. `operation_conflict` indica que el UUID ya se usó para otros datos u otra operación.
 
-El alta del proveedor y la confirmación quedan en **Auditoría** con el nombre de la conexión. Cada artículo genera una entrada y conserva su costo unitario. La valoración de inventario se gestiona mediante conciliación de costos.
+El alta del proveedor y la confirmación quedan en **Auditoría** con el nombre de la conexión. Cada artículo genera una entrada y conserva su costo unitario. El costo vigente de un artículo es el más reciente entre su último precio de compra y la conciliación del dueño. El costo del inventario inicial solo se usa si no hay ninguno de los dos.
 
 #### Gastos y facturas mixtas
 
