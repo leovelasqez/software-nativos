@@ -116,7 +116,9 @@ test('Proyecciones del mes con datos reales de la sucursal', { timeout: 240_000 
       assert.equal(result.profitAndLoss.inventarioInicial, 0); assert.equal(result.profitAndLoss.compras, 31000);
       assert.equal(result.profitAndLoss.costoVendido, 12000);
       // Regresión (CI de Windows, 15-12): el reloj del proceso puede ir unos milisegundos detrás de la base; lo ya registrado igual cuenta.
-      const behind = await monthProjection(db.pool, ['centro'], month, new Date(Date.now() - 60_000));
+      // En el primer minuto del mes, un minuto atrás todavía es el mes anterior: el reloj no pasa del inicio de este.
+      const monthStart = Date.parse(`${month}-01T00:00:00-05:00`);
+      const behind = await monthProjection(db.pool, ['centro'], month, new Date(Math.max(monthStart, Date.now() - 60_000)));
       assert.equal(behind.calculator.fields.inventario, 19000);
       // El mes siguiente arranca con el inventario con que cerró este, al último precio de compra.
       const [y, m] = month.split('-').map(Number) as [number, number];

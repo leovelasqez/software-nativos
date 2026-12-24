@@ -31,6 +31,7 @@ import { ApiError, authenticate, requireAccess, requireAdmin, notFound,
 import { routeSchema } from './api-contract.ts';
 import { internalErrorLog } from './error-log.ts';
 import { registerCompression } from './compression.ts';
+import { registerPromptClose } from './connections.ts';
 
 interface UserInput { name: string; login: string; password: string; role: Role; branchIds: string[]; actions?: Action[]; active?: boolean; reason: string }
 interface ResourceInput { name: string; reason: string; active: boolean; isDefault: boolean; printerModel: string | null }
@@ -45,6 +46,7 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   registerCompression(app);
+  registerPromptClose(app);
   registerCatalog(app, pool);
   registerExcelImport(app, pool);
   registerReports(app, pool);
