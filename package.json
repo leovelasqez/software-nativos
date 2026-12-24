@@ -17,6 +17,7 @@
     "audit:states": "node scripts/audit-state-machines.ts",
     "build": "node scripts/browser-contracts.ts && vite build && node scripts/build-offline.ts",
     "dev": "npm run build && node scripts/dev.ts",
+    "pretest:integration": "node scripts/browser-contracts.ts",
     "test:integration": "node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/integration/exit-reporter.ts --test-reporter-destination=stderr tests/integration/*.test.ts",
     "test:e2e": "playwright test",
     "start:local": "npm run build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
