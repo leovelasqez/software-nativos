@@ -81,3 +81,6 @@
   .pos-shell .pos-line-controls .text-button{min-height:36px}
   .pos-quantity-stepper>button{min-width:34px;min-height:34px}
 }
+/* El navegador solo calcula y pinta las tarjetas visibles: con 300 productos, cada toque recalculaba el catálogo entero.
+   Las demás conservan su lugar, y se pueden buscar y recorrer con el teclado. */
+.pos-shell .pos-product{content-visibility:auto;contain-intrinsic-size:auto 154px}

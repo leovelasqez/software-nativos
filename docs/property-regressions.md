@@ -53,6 +53,7 @@ Las propiedades usan datos sintéticos. Las pruebas de dominio, PostgreSQL y Edg
 | E01 (22-12-2026) | La consulta periódica de Caja responde sin esperar a los cobros, detecta cualquier cambio de catálogo, existencias, clientes, puntos o turnos y solo recibe los cierres que le faltan. [Consulta periódica](../tests/integration/authorize-efficiency.test.ts) |
 | E02 (22-12-2026) | Retirar de la Caja la historia ya sincronizada no cambia nada de lo que muestra, no toca pendientes y su estado deja de crecer con cada turno. [Historia local](../tests/history-retention.test.ts) |
 | E03 (22-12-2026) | Las respuestas y los archivos comprimidos se recuperan idénticos, con la misma caché y tipo. [Compresión](../tests/compression.test.ts) |
+| E04 (24-12-2026) | La Caja reutiliza los formateadores de precios y horas sin cambiar lo que muestra, y el ingreso consulta todas las sucursales a la vez. [Carga de Caja](../tests/caja-load.test.ts) |
 
 El alcance de impresión es la paginación digital en Edge. La aceptación de impresoras y cajones continúa en el [protocolo de hardware](operations/hardware-acceptance.md). Los avisos de dependencias externas se verifican mediante el lockfile y `npm audit`.
 

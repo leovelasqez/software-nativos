@@ -197,8 +197,9 @@ export class BrowserEngine{
   }catch(e){if(!(e instanceof RemoteError)||e.status!==0)throw e;await this.offlineLogin(login,password,expectedActorId);return {needsEnrollment:false};}
  }
  async devicesFor(branches:{id:string;name:string}[]){
-  const devices:{id:string;name:string;branchName:string}[]=[];
-  for(const branch of branches){const detail=await this.remote<{devices:{id:string;name:string;active:boolean}[]}>('/branches/'+branch.id);devices.push(...detail.devices.filter(d=>d.active).map(d=>({id:d.id,name:d.name,branchName:branch.name})));}
+  // Todas a la vez: con internet lento, preguntar una por una sumaba una espera por sucursal al ingreso.
+  const details=await Promise.all(branches.map(branch=>this.remote<{devices:{id:string;name:string;active:boolean}[]}>('/branches/'+branch.id)));
+  const devices=details.flatMap((detail,i)=>detail.devices.filter(d=>d.active).map(d=>({id:d.id,name:d.name,branchName:branches[i]!.name})));
   return devices.sort((a,b)=>a.id.localeCompare(b.id));
  }
  loadProfile(deviceId:string,terminal?:BrowserData['terminal']){
