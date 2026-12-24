@@ -13,7 +13,10 @@ type Detail = Sale & { warehouseName: string | null; clientIdentification: strin
 type Product = { name: string; quantity: string; total: string; documents: number };
 const statusNames: Record<string, string> = { closed: 'Pagada', open: 'Por cobrar', void: 'Anulada', draft: 'Borrador' };
 const forms: Record<string, string> = { CASH: 'Efectivo', DEBIT_TRANSFER: 'Transferencia', CREDIT: 'Crédito', CREDIT_CARD: 'Tarjeta crédito', DEBIT_CARD: 'Tarjeta débito' };
+const payMethods: Record<string, string> = { cash: 'Efectivo', transfer: 'Transferencia', deposit: 'Consignación', check: 'Cheque', 'credit-card': 'Tarjeta crédito', 'debit-card': 'Tarjeta débito' };
+const number = (value: string) => Number(value).toLocaleString('es-CO');
 const monthName = (value: string) => new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(value + '-01T12:00:00Z'));
+const dayOf = (value: string) => new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Bogota' }).format(new Date(value));
 const BATCH = 200;
 
 function Import({ onDone }: { onDone: () => void }) {
@@ -69,7 +72,7 @@ export function AlegraHistory({ branchId, admin }: { branchId: string; admin: bo
   useEffect(() => { void load(); return () => { generation.current++; }; }, [scope]);
   const scopes = admin ? [{ id: 'all', name: 'Todas las sedes' }, { id: 'milan', name: 'Milán' }, { id: 'centro', name: 'Centro' }, { id: 'unassigned', name: 'Sin sede identificada' }] : [{ id: branchId, name: 'Sucursal actual' }];
   return <><Heading eyebrow="SOLO CONSULTA" title="Historial Alegra">Ventas registradas en Alegra antes de usar Nativos. No afectan inventario, caja, turnos, puntos ni comisiones.</Heading>
-    <section className="panel report-filters"><div className="fields">
+    <section className="panel report-filters alegra-filters"><div className="fields">
       <label>Sede<select value={scope} onChange={e => setScope(e.target.value)}>{scopes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Desde<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Hasta<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
@@ -80,10 +83,10 @@ export function AlegraHistory({ branchId, admin }: { branchId: string; admin: bo
       <div className="row-actions"><button className="secondary" disabled={loading} onClick={() => void load()}>Aplicar filtros</button></div>
     </div></section>
     {error && <Notice error>{error}</Notice>}{loading && <p className="empty" role="status">Consultando historial…</p>}
-    {summary && <section className="panel"><header className="section-heading"><div><h2>Resumen por mes</h2><p className="small">{summary.coverage.documents ? `${summary.coverage.documents.toLocaleString('es-CO')} facturas del ${date(summary.coverage.first!)} al ${date(summary.coverage.last!)} · Total sin anuladas ${money(summary.coverage.total, 0)}` : 'Aún no hay historial cargado para estos filtros.'}</p></div></header>
+    {summary && <section className="panel"><header className="section-heading"><div><h2>Resumen por mes</h2><p className="small">{summary.coverage.documents ? `${summary.coverage.documents.toLocaleString('es-CO')} facturas del ${dayOf(summary.coverage.first!)} al ${dayOf(summary.coverage.last!)} · Total sin anuladas ${money(summary.coverage.total, 0)}` : 'Aún no hay historial cargado para estos filtros.'}</p></div></header>
       {summary.months.length > 0 && <div className="table-wrap" role="region" aria-label="Resumen mensual" tabIndex={0}><table><thead><tr><th>Mes</th><th className="numeric">Facturas</th><th className="numeric">Anuladas</th><th className="numeric">Por cobrar</th><th className="numeric">Descuentos</th><th className="numeric">Total vendido</th></tr></thead>
         <tbody>{summary.months.map(m => <tr key={m.month}><td>{monthName(m.month)}</td><td className="numeric">{m.documents.toLocaleString('es-CO')}</td><td className="numeric">{m.voided}</td><td className="numeric">{m.open ? `${m.open} · ${money(m.balance, 0)}` : '0'}</td><td className="numeric">{money(m.discount, 0)}</td><td className="numeric">{money(m.total, 0)}</td></tr>)}</tbody></table></div>}
-      {admin && summary.batches.length > 0 && <details><summary>Cargas realizadas</summary><ul>{summary.batches.map(b => <li key={b.id}>{date(b.createdAt)} · {b.fileName} · corte {b.cutoff} · {b.inserted} nuevas, {b.duplicates} repetidas, {b.conflicts} con diferencias</li>)}</ul></details>}
+      {admin && summary.batches.length > 0 && <details className="panel-details"><summary>Cargas realizadas</summary><ul>{summary.batches.map(b => <li key={b.id}>{date(b.createdAt)} · {b.fileName} · corte {b.cutoff} · {b.inserted} nuevas, {b.duplicates} repetidas, {b.conflicts} con diferencias</li>)}</ul></details>}
     </section>}
     {/* UX-1312-12: la carga del archivo es ocasional; va al final y plegada cuando ya hay historial. */}
     {admin && <details className="panel alegra-import" open={summary ? !summary.coverage.documents || undefined : undefined}><summary>Cargar historial desde un archivo de Alegra</summary><Import onDone={() => void load()} /></details>}
@@ -92,15 +95,14 @@ export function AlegraHistory({ branchId, admin }: { branchId: string; admin: bo
         <tbody>{products.slice(0, 30).map(p => <tr key={p.name}><td>{p.name}</td><td className="numeric">{Number(p.quantity).toLocaleString('es-CO')}</td><td className="numeric">{p.documents.toLocaleString('es-CO')}</td><td className="numeric">{money(p.total, 0)}</td></tr>)}</tbody></table></div></section>}
     {sales.length > 0 && <section className="panel report-results"><header className="section-heading"><div><h2>Facturas</h2></div><span className="badge">{sales.length}{next ? '+' : ''} registros</span></header>
       <div className="table-wrap" role="region" aria-label="Facturas de Alegra" tabIndex={0}><table><thead><tr><th>Fecha</th><th>Factura</th><th>Sede</th><th>Vendedor</th><th>Cliente</th><th>Estado</th><th className="numeric">Total</th><th>Detalle</th></tr></thead>
-        <tbody>{sales.map(s => <tr key={s.sourceId}><td>{date(s.issuedAt)}</td><td>{s.number}</td><td>{s.stationName ?? s.branchId ?? 'Sin sede'}</td><td>{s.sellerName ?? '—'}</td><td>{s.clientName ?? '—'}</td><td>{statusNames[s.status] ?? s.status}</td><td className="numeric">{money(s.total, 0)}</td><td><button className="text-button" onClick={() => void open(s)}>Ver</button></td></tr>)}</tbody></table></div>
+        <tbody>{sales.map(s => <tr key={s.sourceId}><td>{date(s.issuedAt)}</td><td>{s.number}</td><td>{s.stationName ?? s.branchId ?? 'Sin sede'}</td><td>{s.sellerName ?? '—'}</td><td>{s.clientName ?? '—'}</td><td>{statusNames[s.status] ?? s.status}</td><td className="numeric">{money(s.total, 0)}</td><td><button className="secondary alegra-open" aria-label={`Ver factura ${s.number}`} onClick={() => void open(s)}>Ver</button></td></tr>)}</tbody></table></div>
       {next && <div className="row-actions"><button className="secondary" onClick={() => void more()}>Cargar más</button></div>}</section>}
     {detail && <Dialog eyebrow="HISTORIAL ALEGRA" title={`Factura ${detail.number}`} onClose={() => setDetail(null)}>
-      <p>{date(detail.issuedAt)} · {detail.stationName ?? detail.warehouseName ?? 'Sin sede'} · {statusNames[detail.status] ?? detail.status}{detail.sellerName ? ` · Vendedor: ${detail.sellerName}` : ''}</p>
-      <p>Cliente: {detail.clientName ?? '—'}{detail.clientIdentification ? ` (${detail.clientIdentification})` : ''} · Forma de pago: {forms[detail.paymentForm ?? ''] ?? detail.paymentForm ?? '—'}</p>
-      <div className="table-wrap"><table><thead><tr><th>Producto</th><th className="numeric">Cant.</th><th className="numeric">Precio</th><th className="numeric">Desc. %</th><th className="numeric">Total</th></tr></thead>
-        <tbody>{detail.lines.map(l => <tr key={l.position}><td>{l.name}</td><td className="numeric">{l.quantity}</td><td className="numeric">{money(l.price, 0)}</td><td className="numeric">{l.discountPercent}</td><td className="numeric">{money(l.total, 0)}</td></tr>)}</tbody></table></div>
-      <p>Subtotal {money(detail.subtotal, 0)} · Descuento {money(detail.discount, 0)} · Total {money(detail.total, 0)} · Pagado {money(detail.totalPaid, 0)} · Saldo {money(detail.balance, 0)}</p>
-      {detail.payments.length > 0 && <ul>{detail.payments.map(p => <li key={p.position}>{p.date ?? ''} · {p.method ?? 'Pago'} · {money(p.amount, 0)}</li>)}</ul>}
+      <p className="alegra-facts">{date(detail.issuedAt)} · {detail.stationName ?? detail.warehouseName ?? 'Sin sede'} · {statusNames[detail.status] ?? detail.status}<br />
+        {detail.sellerName && <>Vendedor: {detail.sellerName}<br /></>}Cliente: {detail.clientName ?? '—'}{detail.clientIdentification ? ` (${detail.clientIdentification})` : ''}<br />Forma de pago: {forms[detail.paymentForm ?? ''] ?? detail.paymentForm ?? '—'}</p>
+      <ul className="alegra-lines" aria-label="Productos de la factura">{detail.lines.map(l => <li key={l.position}><div><strong>{l.name}</strong><small>{number(l.quantity)} × {money(l.price, 0)}{Number(l.discountPercent) ? ` · Descuento ${number(l.discountPercent)} %` : ''}</small></div><span>{money(l.total, 0)}</span></li>)}</ul>
+      <dl className="alegra-totals">{([['Subtotal', detail.subtotal], ['Descuento', detail.discount], ['Total', detail.total], ['Pagado', detail.totalPaid], ['Saldo', detail.balance]] as const).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{money(value, 0)}</dd></div>)}</dl>
+      {detail.payments.length > 0 && <><h3>Pagos</h3><ul className="alegra-lines">{detail.payments.map(p => <li key={p.position}><div>{payMethods[p.method ?? ''] ?? p.method ?? 'Pago'}{p.date && <small>{dayOf(`${p.date}T12:00:00-05:00`)}</small>}</div><span>{money(p.amount, 0)}</span></li>)}</ul></>}
     </Dialog>}
   </>;
 }

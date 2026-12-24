@@ -14,3 +14,15 @@ export const unitLabel = (unit: string | undefined) => unit === 'unit' ? 'und.' 
  * inventario (decisión de Leo, 13-12-2026; antes, 8-12-2026, el cajero solo usaba Caja). */
 export const cashierOperations = (actions: readonly string[] = []) => actions.includes('purchase.write') || actions.includes('inventory.manage');
 export const adminAvailable = (user: { role: string; actions?: readonly string[] }) => user.role !== 'cashier' || cashierOperations(user.actions);
+const percentFormat = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const goalFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
+/** Porcentaje como se escribe en Colombia: "8,3 %". */
+export const percent = (value: number) => `${percentFormat.format(value)} %`;
+export const goalText = (metric: { comparison: string; target: number }) => `Meta: ${metric.comparison === 'lt' ? 'menor a' : 'mayor a'} ${goalFormat.format(metric.target)} %`;
+/** Marcas redondas para el eje (0, 1, 2, 3 millones) en vez de partir el máximo en tercios. */
+export function niceTicks(low: number, high: number, count = 4) {
+  const raw = (high - low) / count; const base = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(n => n * base).find(n => n >= raw)!;
+  const first = Math.floor(low / step), last = Math.ceil(high / step);
+  return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+}

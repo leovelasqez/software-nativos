@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import './projections.css';
 import { api } from './api.ts';
 import type { Me } from './api.ts';
-import { Heading, Notice } from './components.tsx';
+import { Heading, Notice, Warning } from './components.tsx';
 import type { Metric } from '../src/projections.ts';
 import { ProjectionForecast } from './ProjectionForecast.tsx';
 import type { ForecastBase } from './ProjectionForecast.tsx';
+import { goalText, percent } from './format.ts';
+import { matchesSearch } from './pos-ui.ts';
 
 type Field = { key: string; label: string; value: number };
 type PnL = Record<'ventas' | 'promedioVentaDia' | 'inventarioInicial' | 'compras' | 'inventarioFinal' | 'costoVendido' | 'utilidadBruta' | 'gastosOp' | 'gastosNoOp' | 'totalGastos' | 'utilidadOperacional' | 'utilidadNeta' | 'inventarioSugerido', number> & { metrics: Metric[]; costShare: Metric[] };
@@ -28,7 +30,8 @@ type Tab = 'month' | 'forecast' | 'compare' | 'history' | 'products';
 
 const FIRST_MONTH = '2026-12';
 const pesos = (value: number) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Math.round(value));
-const percent = (value: number) => `${value.toFixed(1)} %`;
+
+const someNames = (names: string[]) => names.length > 8 ? `${names.slice(0, 8).join(', ')} y ${names.length - 8} más` : names.join(', ');
 const monthName = (month: string) => new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 const shortMonth = (month: string) => new Intl.DateTimeFormat('es-CO', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 const dateTime = (iso: string) => new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' }).format(new Date(iso));
@@ -62,7 +65,7 @@ function StatementRow({ label, value, kind = 'line' }: { label: string; value: s
 function MetricRows({ items }: { items: Metric[] }) {
   const scale = Math.max(100, ...items.map(m => m.value), ...items.map(m => m.target * 1.5));
   return <ul className="proj-metrics">
-    {items.map(m => <li key={m.key}><span className="proj-label">{m.label}<small>Meta: {m.comparison === 'lt' ? 'menor a' : 'mayor a'} {m.target} %</small></span>
+    {items.map(m => <li key={m.key}><span className="proj-label">{m.label}<small>{goalText(m)}</small></span>
       <span className="proj-meter" aria-hidden="true"><span className={`fill ${m.ok ? 'ok' : 'bad'}`} style={{ width: `${Math.max(0, Math.min(100, m.value / scale * 100))}%` }} /><span className="goal" style={{ left: `${m.target / scale * 100}%` }} /></span>
       <strong className="proj-value">{percent(m.value)}</strong><span className={`proj-pill ${m.ok ? 'ok' : 'bad'}`}>{m.ok ? 'Cumple' : 'No cumple'}</span></li>)}
   </ul>;
@@ -116,7 +119,7 @@ async function download(path: string, name: string) {
 }
 
 /** Calculadora de proyecciones (fases 2 y 3): el mes real de cada sucursal, comparaciones y margen por producto (solo dueños). */
-export function Projections({ me }: { me: Me }) {
+export function Projections({ me, goClassification, goCounts }: { me: Me; goClassification: () => void; goCounts: (branchId?: string) => void }) {
   const months = monthsUntilNow();
   const [tab, setTab] = useState<Tab>('month');
   const [branchId, setBranchId] = useState(me.branches[0]?.id ?? 'all'); const [month, setMonth] = useState(months[0]!);
@@ -154,7 +157,7 @@ export function Projections({ me }: { me: Me }) {
   const close = branchId === 'all' ? null : data?.closes[branchId] ?? null;
   const tabs: [Tab, string][] = [['month', 'El mes'], ['forecast', 'Proyectar'], ['compare', 'Comparar sucursales'], ['history', 'Mes a mes'], ['products', 'Margen por producto']];
   const showBranch = tab !== 'compare'; const showMonth = tab === 'month' || tab === 'forecast' || tab === 'compare';
-  const marginRows = (margins?.items ?? []).filter(i => (!onlyBelow || i.ok === false) && (!search.trim() || `${i.name} ${i.category}`.toLowerCase().includes(search.trim().toLowerCase())));
+  const marginRows = (margins?.items ?? []).filter(i => (!onlyBelow || i.ok === false) && matchesSearch(`${i.name} ${i.category}`, search));
   return <div className="projections"><Heading eyebrow="PROYECCIONES" title="Proyecciones del mes">
     Ventas, gastos, compras e inventario reales de cada sucursal, listos para copiar a la calculadora de la franquicia.
   </Heading>
@@ -181,12 +184,12 @@ export function Projections({ me }: { me: Me }) {
         {branchId === 'all' && data.closed && <Notice>Las dos sucursales tienen este mes cerrado: las cifras son las copias fijas.</Notice>}
         {data.partial && <Notice>Mes en curso: cifras hasta hoy. El inventario final es el de este momento.</Notice>}
         {!data.partial && !data.closed && data.canClose && branchId !== 'all' && <Notice>Este mes ya terminó pero sigue abierto: las cifras cambian si se corrige algo. Ciérralo cuando lo hayas revisado.</Notice>}
-        {(data.warnings.unclassifiedExpenses > 0 || data.warnings.unclassifiedPurchases > 0) && <Notice error>Hay {pesos(data.warnings.unclassifiedExpenses)} en gastos y {pesos(data.warnings.unclassifiedPurchases)} en compras sin clasificar. Mientras tanto suman en "Otros gastos" y "Otros costos". Clasifícalos en Clasificar gastos y costos.</Notice>}
-        {data.warnings.negativeItems.length > 0 && <Notice error>{data.warnings.negativeItems.length} artículos tienen existencias negativas y no suman al inventario: {data.warnings.negativeItems.slice(0, 8).join(', ')}{data.warnings.negativeItems.length > 8 ? '…' : ''}. Corrígelos con un conteo.</Notice>}
-        {data.warnings.itemsWithoutCost.length > 0 && <Notice error>{data.warnings.itemsWithoutCost.length} artículos con existencias no tienen costo y no suman al inventario: {data.warnings.itemsWithoutCost.slice(0, 8).join(', ')}{data.warnings.itemsWithoutCost.length > 8 ? '…' : ''}.</Notice>}
+        {(data.warnings.unclassifiedExpenses > 0 || data.warnings.unclassifiedPurchases > 0) && <Warning>Hay {pesos(data.warnings.unclassifiedExpenses)} en gastos y {pesos(data.warnings.unclassifiedPurchases)} en compras sin clasificar. Mientras tanto suman en "Otros gastos" y "Otros costos". <button type="button" className="text-button" onClick={goClassification}>Clasificar gastos y costos</button></Warning>}
+        {data.warnings.negativeItems.length > 0 && <Warning>{data.warnings.negativeItems.length === 1 ? '1 artículo tiene existencias negativas y no suma' : `${data.warnings.negativeItems.length} artículos tienen existencias negativas y no suman`} al inventario: {someNames(data.warnings.negativeItems)}. Corrígelos con un conteo. <button type="button" className="text-button" onClick={() => goCounts(branchId === 'all' ? undefined : branchId)}>Ir a Conteos y ajustes</button></Warning>}
+        {data.warnings.itemsWithoutCost.length > 0 && <Warning>{data.warnings.itemsWithoutCost.length === 1 ? '1 artículo con existencias no tiene costo y no suma' : `${data.warnings.itemsWithoutCost.length} artículos con existencias no tienen costo y no suman`} al inventario: {someNames(data.warnings.itemsWithoutCost)}. El costo sale de la primera compra que registres.</Warning>}
 
         <div className="proj-kpis" aria-label="Resumen del mes">
-          <section className="proj-kpi"><span className="eyebrow">VENTAS</span><strong>{pesos(p.ventas)}</strong><small>{pesos(p.promedioVentaDia)} por día · {data.counts.sales} ventas</small></section>
+          <section className="proj-kpi"><span className="eyebrow">VENTAS</span><strong>{pesos(p.ventas)}</strong><small>{data.counts.sales} ventas · {pesos(p.promedioVentaDia)} por día{data.partial ? `, repartido en los ${data.days} días del mes` : ''}</small></section>
           <section className="proj-kpi"><span className="eyebrow">COSTO DE LO VENDIDO</span><strong>{pesos(p.costoVendido)}</strong><small>{percent(p.metrics.find(m => m.key === 'costoProduccion')?.value ?? 0)} de las ventas</small></section>
           <section className="proj-kpi"><span className="eyebrow">GASTOS</span><strong>{pesos(p.totalGastos)}</strong><small>{percent(p.ventas > 0 ? p.totalGastos / p.ventas * 100 : 0)} de las ventas</small></section>
           <section className="proj-kpi"><span className="eyebrow">UTILIDAD NETA</span><strong className={p.utilidadNeta < 0 ? 'negative' : ''}>{pesos(p.utilidadNeta)}</strong><small>Margen {percent(p.metrics.find(m => m.key === 'margenNeto')?.value ?? 0)}</small></section>

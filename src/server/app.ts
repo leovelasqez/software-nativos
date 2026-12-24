@@ -303,10 +303,11 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
     const q = req.query as { branchId?: string; before?: string; limit?: string; group?: keyof typeof auditGroups };
     if (q.branchId) requireAccess(actor, q.branchId, 'settings.manage');
     const limit = Number(q.limit ?? '30');
-    const result = await pool.query(`SELECT id::text,actor_id AS "actorId",actor_kind AS "actorKind",device_id AS "deviceId",
-      branch_id AS "branchId",operation_id AS "operationId",action,occurred_at AS "occurredAt",received_at AS "receivedAt",reason,changes
-      FROM audit_events WHERE scope_branch_ids <@ $1::text[] AND ($2::text IS NULL OR branch_id=$2)
-      AND ($3::bigint IS NULL OR id<$3::bigint) AND ($5::text[] IS NULL OR action LIKE ANY($5::text[])) ORDER BY id DESC LIMIT $4`,
+    // El orden usa a.id (número): "ORDER BY id" tomaría la columna id::text y dejaría #999 por encima de #1000.
+    const result = await pool.query(`SELECT a.id::text,a.actor_id AS "actorId",u.name AS "actorName",a.actor_kind AS "actorKind",a.device_id AS "deviceId",
+      a.branch_id AS "branchId",a.operation_id AS "operationId",a.action,a.occurred_at AS "occurredAt",a.received_at AS "receivedAt",a.reason,a.changes
+      FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id WHERE a.scope_branch_ids <@ $1::text[] AND ($2::text IS NULL OR a.branch_id=$2)
+      AND ($3::bigint IS NULL OR a.id<$3::bigint) AND ($5::text[] IS NULL OR a.action LIKE ANY($5::text[])) ORDER BY a.id DESC LIMIT $4`,
       [actor.user.branch_ids, q.branchId ?? null, q.before ?? null, limit + 1, q.group ? auditGroups[q.group] : null]);
     const items = result.rows.slice(0, limit).map(row => ({ ...row, occurredAt: row.occurredAt.toISOString(), receivedAt: row.receivedAt.toISOString() }));
     return { items, nextCursor: result.rows.length > limit ? items.at(-1)?.id ?? null : null };

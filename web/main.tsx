@@ -1,6 +1,6 @@
 import './offline/register.ts';
 import './theme.css';
-import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, roles } from './api.ts';
@@ -61,6 +61,24 @@ const cashierPages: Partial<Record<Page, Action[]>> = { inventory: ['inventory.m
 const pageAllowed = (me: Me, page: Page) => me.user.role !== 'cashier' || (cashierPages[page] ?? []).some(a => me.user.actions.includes(a));
 const firstPage = (me: Me): Page => pageAllowed(me, 'summary') ? 'summary' : (Object.keys(cashierPages) as Page[]).find(p => pageAllowed(me, p)) ?? 'summary';
 const branchScoped = new Set<Page>(['summary', 'branches', 'inventory', 'purchases', 'transfers', 'counts', 'customers', 'reports']);
+// Cada sección tiene su dirección (/?seccion=inventario): recargar deja en el mismo sitio y Atrás vuelve a la sección anterior.
+// Estas secciones eligen la sucursal en sus propios filtros: arriba no se anuncia otra cosa.
+const ownScope = new Set<Page>(['projections', 'alegra', 'audit']);
+const slugs: Record<Page, string> = { summary: '', reports: 'informes', inventory: 'inventario', purchases: 'compras', transfers: 'traslados', counts: 'conteos', products: 'productos', recipes: 'recetas',
+  customers: 'clientes', loyalty: 'fidelizacion', branches: 'sucursales', sellers: 'vendedores', users: 'usuarios', alegra: 'historial-alegra', notifications: 'whatsapp', agents: 'agentes',
+  projections: 'proyecciones', classification: 'clasificar', audit: 'auditoria', backups: 'respaldo' };
+// Al recargar se conserva la sucursal elegida en esta pestaña: volver sola a la primera hacía registrar en el local equivocado.
+const branchKey = 'nativos-branch';
+function pickBranch(me: Me, current = '') {
+  let saved = ''; try { saved = sessionStorage.getItem(branchKey) ?? ''; } catch { /* sin almacenamiento */ }
+  return [current, saved].find(id => me.branches.some(b => b.id === id)) ?? me.branches[0]?.id ?? '';
+}
+const pageUrl = (page: Page) => slugs[page] ? `/?seccion=${slugs[page]}` : '/';
+function pageFromUrl(): Page {
+  if (linkedNotification()) return 'notifications';
+  const slug = new URLSearchParams(location.search).get('seccion');
+  return (slug && (Object.keys(slugs) as Page[]).find(p => slugs[p] === slug)) || 'summary';
+}
 const linkedNotification = () => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(new URLSearchParams(location.search).get('notification')??'');
 const pageIcons: Record<Page, IconName> = { summary: 'dashboard', branches: 'branches', products: 'package', recipes: 'recipes', inventory: 'boxes', purchases: 'purchases', transfers: 'transfers', counts: 'counts', customers: 'customers', loyalty: 'loyalty', reports: 'reports', alegra: 'receipt', sellers: 'sellers', users: 'userAdmin', audit: 'audit', notifications: 'notifications', backups: 'backup', agents: 'agents', classification: 'filters', projections: 'reports' };
 class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -82,13 +100,26 @@ function App() {
   const [me, setMe] = useState<Me | null>(null); const [setup, setSetup] = useState(false);
   const [setupTokenRequired, setSetupTokenRequired] = useState(false);
   const [ready, setReady] = useState(false); const [error, setError] = useState('');
-  const [pageState, setPage] = useState<Page>(()=>linkedNotification()?'notifications':'summary');
-  const page = me && !pageAllowed(me, pageState) ? firstPage(me) : pageState; const [branchId, setBranchId] = useState(''); const [menuOpen, setMenuOpen] = useState(false);
+  const [pageState, setPage] = useState<Page>(pageFromUrl);
+  const isAdmin = me?.user.role === 'owner' && me.user.actions.includes('settings.manage');
+  // Una dirección guardada puede apuntar a una sección que este usuario no ve; WhatsApp explica por sí misma que es del dueño.
+  const hidden = (p: Page) => !isAdmin && p !== 'notifications' && Boolean(pages.find(x => x.id === p)?.admin);
+  const page = me && (!pageAllowed(me, pageState) || hidden(pageState)) ? firstPage(me) : pageState; const [branchId, setBranchId] = useState(''); const [menuOpen, setMenuOpen] = useState(false);
   const [overviewBranch, setOverviewBranch] = useState('all'); const [inventoryWarehouse, setInventoryWarehouse] = useState('');
-  const main = usePageStart(page);
-  function navigate(next: Page, targetBranch?: string, warehouse = '') { if(next!=='notifications'&&new URLSearchParams(location.search).has('notification'))history.replaceState(null,'','/'); setInventoryWarehouse(next === 'inventory' ? warehouse : ''); if (targetBranch) { setBranchId(targetBranch); setOverviewBranch(targetBranch); } setPage(next); setMenuOpen(false); }
+  const main = usePageStart(page); const nav = useRef<HTMLElement>(null);
+  const pageName = pages.find(p => p.id === page)?.name;
+  useEffect(() => { document.title = me && pageName ? `${pageName} · Nativos` : 'Nativos · Administración'; }, [me, pageName]);
+  // La sección abierta siempre queda a la vista en el menú, aunque esté al final de la lista.
+  useEffect(() => {
+    const list = nav.current; const current = list?.querySelector<HTMLElement>('[aria-current=page]');
+    if (!list || !current) return;
+    const box = list.getBoundingClientRect(); const item = current.getBoundingClientRect(); const margin = 40;
+    if (item.top < box.top + margin) list.scrollTop -= box.top + margin - item.top;
+    else if (item.bottom > box.bottom - margin) list.scrollTop += item.bottom - (box.bottom - margin);
+  }, [me, page]);
+  function navigate(next: Page, targetBranch?: string, warehouse = '') { if (next !== pageState) history.pushState(null, '', pageUrl(next)); setInventoryWarehouse(next === 'inventory' ? warehouse : ''); if (targetBranch) { setBranchId(targetBranch); setOverviewBranch(targetBranch); } setPage(next); setMenuOpen(false); }
   async function refresh() {
-    const value = await api<Me>('/me'); setMe(value); setBranchId(old => value.branches.some(b => b.id === old) ? old : value.branches[0]?.id ?? '');
+    const value = await api<Me>('/me'); setMe(value); setBranchId(old => pickBranch(value, old));
   }
   async function init() {
     setError('');
@@ -96,20 +127,23 @@ function App() {
       const status = await api<{ setupRequired: boolean; setupTokenRequired?: boolean }>('/status'); setSetup(status.setupRequired); setSetupTokenRequired(status.setupTokenRequired === true);
       if (!status.setupRequired) {
         const response = await fetch('/api/me', { cache: 'no-store' });
-        if (response.ok) { const value: Me = await response.json(); setMe(value); setBranchId(value.branches[0]?.id ?? ''); }
+        if (response.ok) { const value: Me = await response.json(); setMe(value); setBranchId(pickBranch(value)); }
         else if (response.status !== 401) throw new Error('No se pudo consultar el servidor.');
       }
     } catch (e) { setError((e as Error).message); } finally { setReady(true); }
   }
-  useEffect(() => { void init(); const expire = () => { setMe(null); setPage('summary'); };
-    window.addEventListener('session-expired', expire); return () => window.removeEventListener('session-expired', expire);
+  useEffect(() => { void init(); const expire = () => setMe(null); const back = () => { setInventoryWarehouse(''); setPage(pageFromUrl()); setMenuOpen(false); };
+    window.addEventListener('session-expired', expire); window.addEventListener('popstate', back);
+    return () => { window.removeEventListener('session-expired', expire); window.removeEventListener('popstate', back); };
   }, []);
+  useEffect(() => { if (branchId) try { sessionStorage.setItem(branchKey, branchId); } catch { /* la sección abre en la primera sucursal */ } }, [branchId]);
+  const signedOut = () => { try { sessionStorage.removeItem(branchKey); } catch { /* sin almacenamiento */ } history.replaceState(null, '', '/'); setMe(null); setPage('summary'); };
   if (!ready) return <div className="loading"><Logo /><p role="status">Preparando tu espacio…</p></div>;
   if (!me) return <div className="auth-shell"><div className="auth-story"><Logo /><div className="story-copy"><span className="eyebrow">NATIVOS · VIDA Y BIENESTAR</span><h1>Todo tu negocio.<br /><span>Un mismo lugar.</span></h1><p>Una vista clara de tus ventas, tu inventario y cada uno de tus locales.</p><div className="story-locations"><span>Milán</span><span>Centro</span></div></div><span className="story-footer">Nativos · Vida y bienestar</span></div>
     <main className="auth-main"><div className="auth-theme"><ThemeToggle /></div><div className="auth-card"><span className="eyebrow">{setup ? 'PRIMER ACCESO' : 'BIENVENIDO DE NUEVO'}</span><h2>{setup ? 'Configura tu acceso' : 'Inicia sesión'}</h2><p>{setup ? 'Crea el usuario del dueño para comenzar a administrar Nativos.' : 'Ingresa con el usuario asignado a tu equipo.'}</p>
       {error ? <><Notice error>{error}</Notice><button className="secondary" onClick={() => void init()}>Volver a conectar</button></> : <SaveForm label={setup ? 'Crear mi acceso' : 'Entrar a Nativos'} onSave={async data => {
         await api(setup ? '/setup' : '/login', 'POST', { ...(setup ? { name: String(data.get('name')), ...(setupTokenRequired ? { setupToken: String(data.get('setupToken')) } : {}) } : {}), login: String(data.get('login')), password: String(data.get('password')) });
-        setSetup(false); await refresh(); setPage(linkedNotification()?'notifications':'summary');
+        setSetup(false); await refresh(); setPage(pageFromUrl());
       }}>{setup && <label>Nombre completo<input name="name" minLength={2} maxLength={100} required autoComplete="name" /></label>}
         {setup && setupTokenRequired && <label>Clave de instalación<input name="setupToken" aria-label="Clave de instalación" type="password" minLength={43} maxLength={128} required autoComplete="off" spellCheck={false} /><small>Usa la clave privada suministrada para esta instalación.</small></label>}
         <label>Usuario<input name="login" minLength={3} maxLength={64} required pattern="[a-zA-Z0-9_.\-]+" autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
@@ -118,16 +152,16 @@ function App() {
   if (!adminAvailable(me.user)) return <div className="auth-shell"><div className="auth-story"><Logo /><div className="story-copy"><span className="eyebrow">NATIVOS · VIDA Y BIENESTAR</span><h1>Tu trabajo está en Caja.</h1><p>Administración es para dueños y administradores.</p></div></div>
     <main className="auth-main"><div className="auth-theme"><ThemeToggle /></div><div className="auth-card"><span className="eyebrow">ACCESO DE CAJERO</span><h2>Hola, {me.user.name.split(' ')[0]}</h2><p>Tu usuario es de cajero: vende, cobra y maneja tu turno desde Caja.</p>{error && <Notice error>{error}</Notice>}
       <div className="cashier-gate"><a className="primary" href="/caja">Abrir Caja</a>
-      <button className="secondary" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}>Cerrar sesión</button></div></div></main></div>;
-  const admin = me.user.role === 'owner' && me.user.actions.includes('settings.manage');
+      <button className="secondary" onClick={async () => { try { await api('/logout', 'POST', {}); signedOut(); } catch (e) { setError((e as Error).message); } }}>Cerrar sesión</button></div></div></main></div>;
+  const admin = isAdmin;
   const allowAll = (page === 'summary') && me.branches.length > 1;
   const activeBranch = allowAll && (overviewBranch === 'all' || me.branches.some(b => b.id === overviewBranch)) ? overviewBranch : branchId;
   return <div className="app-shell"><a className="skip-link" href="#main">Ir al contenido</a><aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}><div className="sidebar-brand"><Logo /><button className="mobile-menu" aria-label="Mostrar navegación" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'}/></button></div>
-    <nav aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span>{pageAllowed(me, 'summary') && <button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button>}<a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a>{pageAllowed(me, 'reports') && <button aria-current={page === 'reports' ? 'page' : undefined} onClick={() => navigate('reports')}><Icon name="reports"/>Informes</button>}
+    <nav ref={nav} aria-label="Navegación principal"><span className="nav-label">TU ESPACIO</span>{pageAllowed(me, 'summary') && <button aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigate('summary')}><Icon name="dashboard"/>Resumen</button>}<a className="nav-link" href="/caja"><Icon name="store"/>Caja y ventas</a>{pageAllowed(me, 'reports') && <button aria-current={page === 'reports' ? 'page' : undefined} onClick={() => navigate('reports')}><Icon name="reports"/>Informes</button>}
       {navGroups.map(g => { const shown = pages.filter(p => g.pages.includes(p.id) && (!p.admin || admin) && pageAllowed(me, p.id)).sort((a, b) => g.pages.indexOf(a.id) - g.pages.indexOf(b.id)); return shown.length > 0 && <Fragment key={g.label}><span className="nav-label nav-group-label">{g.label}</span>{shown.map(p => <button key={p.id} aria-current={page === p.id ? 'page' : undefined} onClick={() => navigate(p.id)}><Icon name={pageIcons[p.id]}/>{p.name}</button>)}</Fragment>; })}
       </nav>
-    <div className="sidebar-account"><span className="avatar">{me.user.name.slice(0, 1).toUpperCase()}</span><div><strong>{me.user.name}</strong><small>{roles[me.user.role]}</small></div><button className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={async () => { try { await api('/logout', 'POST', {}); setMe(null); setPage('summary'); } catch (e) { setError((e as Error).message); } }}><Icon name="logout"/></button></div></aside>
-    <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pages.find(p => p.id === page)?.name}</span><div className="topbar-actions">{branchScoped.has(page) || me.branches.length < 2 ? <label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label> : <span className="topbar-scope" title="Esta sección no cambia según la sucursal.">Todas las sucursales</span>}<ThemeToggle /></div></header>
+    <div className="sidebar-account"><span className="avatar">{me.user.name.slice(0, 1).toUpperCase()}</span><div><strong>{me.user.name}</strong><small>{roles[me.user.role]}</small></div><button className="icon-button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={async () => { try { await api('/logout', 'POST', {}); signedOut(); } catch (e) { setError((e as Error).message); } }}><Icon name="logout"/></button></div></aside>
+    <div className="workspace"><header className="topbar"><span className="page-breadcrumb"><Icon name={pageIcons[page]}/>{pageName}</span><div className="topbar-actions">{branchScoped.has(page) || me.branches.length < 2 ? <label>Sucursal<select aria-label="Sucursal" value={activeBranch} onChange={e => { setOverviewBranch(e.target.value); if (e.target.value !== 'all') setBranchId(e.target.value); }}>{allowAll && <option value="all">Todas las sucursales</option>}{me.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label> : !ownScope.has(page) && <span className="topbar-scope" title="Esta sección no cambia según la sucursal.">Todas las sucursales</span>}<ThemeToggle /></div></header>
       {pageAllowed(me, 'summary') && <nav className="mobile-consultations" aria-label="Consultas rápidas"><button aria-pressed={page === 'summary'} onClick={() => navigate('summary')}><Icon name="reports"/>Ventas</button><button aria-pressed={page === 'inventory'} onClick={() => navigate('inventory')}><Icon name="boxes"/>Inventario</button></nav>}
       <main id="main" ref={main} tabIndex={-1} className="content">{error && <Notice error>{error}</Notice>}
         <PageErrorBoundary key={page}><Suspense fallback={<Notice>Cargando sección…</Notice>}>
@@ -146,7 +180,7 @@ function App() {
         {page === 'notifications' && admin && <Notifications key={branchId} branchId={branchId} />}
         {page === 'notifications' && !admin && <Notice error>Este reporte requiere acceso del dueño. <button className="secondary" onClick={()=>navigate('summary')}>Ir al resumen</button></Notice>}
         {page === 'agents' && admin && <Agents me={me} />}
-        {page === 'projections' && admin && <Projections me={me} />}
+        {page === 'projections' && admin && <Projections me={me} goClassification={() => navigate('classification')} goCounts={id => navigate('counts', id)} />}
         {page === 'classification' && admin && <Classification />}
         {page === 'users' && admin && <Users me={me} onSessionRefresh={refresh} />}
         {page === 'sellers' && admin && <Sellers me={me} />}

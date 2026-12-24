@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Item } from '../src/catalog.ts';
 import { unitLabel } from './format.ts';
+import './item-picker.css';
 
 /** Sin tildes ni mayúsculas: "azucar" encuentra "Azúcar". */
 const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

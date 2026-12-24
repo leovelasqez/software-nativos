@@ -15,6 +15,10 @@ export function ThemeToggle() {
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</div>;
 }
+/** Advertencia: algo por revisar que no es un error ni impide seguir. */
+export function Warning({ children }: { children: ReactNode }) {
+  return <div className="notice warning-notice" role="status"><Icon name="warning"/><span>{children}</span></div>;
+}
 export function Dialog({ title, onClose, children, eyebrow = 'ADMINISTRACIÓN', className = '', focusSelector, canClose = true }: { canClose?: boolean; focusSelector?: string; className?: string; eyebrow?: string; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Un id por diálogo: un diálogo abierto encima de otro (proveedor nuevo dentro de una compra) conserva su propio nombre.
@@ -42,10 +46,12 @@ export function SaveForm({ children, onSave, label = 'Guardar cambios', footer, 
   return <form onSubmit={submit} className="form" aria-busy={busy}><fieldset disabled={busy}>{children}</fieldset>
     {error && <Notice error>{error}</Notice>}<div className="form-footer">{footer}<span>Los cambios quedan registrados.</span><button className="primary" disabled={busy || disabled}>{busy ? 'Guardando…' : label}</button></div></form>;
 }
+/** Al escribir "1,5" en una cantidad queda "1.5": la coma del teclado colombiano también vale como decimal. */
+export const commaToPoint = (event: FormEvent<HTMLInputElement>) => { const input = event.currentTarget; if (input.value.includes(',')) input.value = input.value.replace(',', '.'); };
 // money: importe en pesos. Acepta "50.000" o "50000" y guarda 50000 (el punto separa miles).
 export function DecimalField({ label, name, initial, required = true, money = false }: { label: string; name: string; initial?: string; required?: boolean; money?: boolean }) {
   if (money) return <MoneyField label={label} name={name} initial={initial} required={required} />;
-  return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required={required} title="Número positivo o cero; usa punto para decimales (hasta seis)." /></label>;
+  return <label>{label}<input name={name} defaultValue={initial} inputMode="decimal" pattern="(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?" required={required} onInput={commaToPoint} title="Número positivo o cero, con hasta seis decimales." autoComplete="off" /></label>;
 }
 function MoneyField({ label, name, initial, required }: { label: string; name: string; initial?: string; required: boolean }) {
   const [value, setValue] = useState(() => copFieldValue(initial));

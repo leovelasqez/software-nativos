@@ -5,7 +5,7 @@ export interface Warehouse { id: string; branchId: string; name: string; isDefau
 export interface Device { id: string; branchId: string; name: string; active: boolean; printerModel: string | null }
 export interface Me { user: User; branches: Branch[]; deviceId: string }
 export interface BranchDetail { branch: Branch; warehouses: Warehouse[]; devices: Device[] }
-export interface Audit { id: string; actorId: string; actorKind: string; deviceId: string; branchId: string | null; operationId: string; action: string; occurredAt: string; receivedAt: string; reason: string; changes: object }
+export interface Audit { id: string; actorId: string; actorName?: string | null; actorKind: string; deviceId: string; branchId: string | null; operationId: string; action: string; occurredAt: string; receivedAt: string; reason: string; changes: object }
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, { method, credentials: 'same-origin', cache: 'no-store',
     headers: { ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Nativos-Request': '1' }) },

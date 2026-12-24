@@ -167,6 +167,13 @@ test('Incremento 1 — PostgreSQL real, API y persistencia', { timeout: 180_000 
       const filtered = (await request('GET', '/api/audit', undefined, cookie)).json().items;
       assert.ok(!filtered.some((a: { action: string }) => a.action === 'setup.completed'));
       assert.equal((await request('GET', '/api/audit?branchId=milan', undefined, cookie)).statusCode, 403);
+      // El registro #1000 va antes que el #999: el orden es por número, no por texto.
+      await db.pool.query(`INSERT INTO audit_events(actor_id,actor_kind,device_id,branch_id,scope_branch_ids,operation_id,action,reason,changes)
+        SELECT $1,'human','prueba','centro',ARRAY['centro'],'orden-'||n,'user.updated','Orden numérico','{}'::jsonb FROM generate_series(1,1005) n`, [ownerId]);
+      const newest = (await request('GET', '/api/audit?limit=100')).json().items as { id: string; actorName: string | null }[];
+      assert.equal(newest[0]!.id, (await db.pool.query('SELECT max(id)::text AS id FROM audit_events')).rows[0].id);
+      assert.ok(newest.every((row, i) => i === 0 || BigInt(row.id) < BigInt(newest[i - 1]!.id)));
+      assert.equal(newest[0]!.actorName, (await db.pool.query('SELECT name FROM app_users WHERE id=$1', [ownerId])).rows[0].name);
     });
     await t.test('AC-001-06: error de login genérico y bloqueo persistente por cuenta', async () => {
       const wrong = randomBytes(18).toString('hex');

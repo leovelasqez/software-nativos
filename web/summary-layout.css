@@ -51,7 +51,10 @@
 .sales-bar-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sales-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
 .sales-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.sales-days { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; }
+/* Las sombras de los bordes avisan que la lista sigue; desaparecen al llegar al tope o al final. */
+.sales-days { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; scrollbar-width: thin;
+  background: linear-gradient(var(--surface) 30%, transparent) top / 100% 32px no-repeat local, linear-gradient(transparent, var(--surface) 70%) bottom / 100% 32px no-repeat local,
+    linear-gradient(rgb(0 0 0 / 14%), transparent) top / 100% 8px no-repeat scroll, linear-gradient(transparent, rgb(0 0 0 / 14%)) bottom / 100% 8px no-repeat scroll; }
 .sales-days > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 7px 0; font-size: 13px; }
 .sales-days > li + li { border-top: 1px dashed var(--line); }
 .sales-days small { color: var(--muted); font-size: 11px; }
@@ -289,3 +292,26 @@ dialog code {
 .report-detail li > span:first-child { display: grid; }
 .report-detail li small { color: var(--muted); }
 .report-detail li > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Aviso de filtros sin aplicar y nota de existencias actuales en Informes. */
+.report-pending, .report-now { margin: 0; font-size: 13px; line-height: 1.5; }
+.report-pending { color: var(--warning); font-weight: 500; }
+.report-now { color: var(--muted); }
+/* Historial Alegra: el botón ocupa el hueco que dejan los siete filtros en lugar de abrir otra fila. */
+.alegra-filters .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
+.report-filters.alegra-filters .row-actions { grid-column: auto; justify-content: stretch; }
+.alegra-filters .row-actions > button { width: 100%; min-height: 44px; }
+.alegra-open { min-height: 34px; padding: 5px 14px; }
+@media (max-width: 1000px) { .alegra-filters .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* En celular Desde y Hasta quedan juntos; Sede y la búsqueda ocupan todo el ancho. */
+@media (max-width: 600px) { .alegra-filters .fields > label:is(:first-child, :nth-of-type(6)) { grid-column: 1 / -1; } }
+/* Detalle de una factura de Alegra: cada producto en su renglón, sin tabla que se corte en celular. */
+.alegra-facts { margin: 0; line-height: 1.6; }
+.alegra-lines { list-style: none; margin: 14px 0; padding: 0; border-top: 1px solid var(--line); }
+.alegra-lines > li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.alegra-lines > li > div { min-width: 0; overflow-wrap: anywhere; }
+.alegra-lines small { display: block; margin-top: 2px; color: var(--muted); }
+.alegra-lines > li > span { flex: none; font-variant-numeric: tabular-nums; }
+.alegra-totals { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0 0 16px; }
+.alegra-totals dt { color: var(--muted); font-size: 12px; }
+.alegra-totals dd { margin: 0; font-weight: 600; }

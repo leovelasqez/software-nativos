@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { reportValue } from './report-format.ts';
 import { purchaseUnitWord } from '../src/purchase-units.ts';
 import type { BaseUnit } from '../src/catalog.ts';
+import { inventoryStatus } from '../src/report-summaries.ts';
 
 type Row = Record<string, unknown>;
 type Summary = Record<string, unknown>;
@@ -16,7 +17,7 @@ const unit = (value: unknown) => units[str(value)] ?? str(value);
 const zone = 'America/Bogota';
 const dateTime = (value: unknown) => {
   const date = new Date(typeof value === 'number' ? value : str(value));
-  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('es-CO', { timeZone: zone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(date);
+  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('es-CO', { timeZone: zone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(date).replace(/\s(?=[ap]\.)/g, '\u00a0').replace(/([ap]\.)\s(m\.)/g, '$1\u00a0$2');
 };
 const day = (value: unknown) => {
   const text = str(value); if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return text || '—';
@@ -94,13 +95,7 @@ export function ProductsView({ rows, summary }: { rows: Row[]; summary?: Summary
 }
 
 // ——— Inventario ———
-const statusLabel: Record<string, [string, string]> = { negative: ['Negativo', 'bad'], low: ['Bajo mínimo', 'warn'], ok: ['Bien', 'ok'], 'no-minimum': ['Sin mínimo', 'muted'] };
-function inventoryStatus(row: Row) {
-  const quantity = Number(row.quantity) || 0;
-  if (quantity < 0) return 'negative';
-  if (row.minimum === null || row.minimum === undefined) return 'no-minimum';
-  return quantity < Number(row.minimum) ? 'low' : 'ok';
-}
+const statusLabel: Record<string, [string, string]> = { negative: ['Negativo', 'bad'], low: ['En mínimo o menos', 'warn'], ok: ['Bien', 'ok'], 'no-minimum': ['Sin mínimo', 'muted'] };
 export function InventoryView({ rows, summary }: { rows: Row[]; summary?: Summary }) {
   const warehouses = new Set(rows.map(row => str(row.warehouseId)));
   const s = summary as { items: number; negative: number; low: number; ok: number; noMinimum: number } | undefined;
@@ -108,14 +103,14 @@ export function InventoryView({ rows, summary }: { rows: Row[]; summary?: Summar
     {s && <Figures cards={[
       ['Artículos', String(s.items)],
       ['Negativos', String(s.negative), s.negative ? 'Revisa con un conteo' : 'Ninguno'],
-      ['Bajo mínimo', String(s.low), s.low ? 'Hay que comprar' : 'Ninguno'],
+      ['En mínimo o por debajo', String(s.low), s.low ? 'Hay que comprar' : 'Ninguno'],
       ['Sin mínimo', String(s.noMinimum), 'No avisan cuando se acaban'],
     ]} />}
     <Table rows={rows} columns={[
       { label: 'Artículo', render: row => <><strong>{str(row.name)}</strong>{row.reference ? <Sub>{str(row.reference)}{warehouses.size > 1 ? ` · ${str(row.warehouse)}` : ''}</Sub> : null}</> },
       { label: 'Existencia', numeric: true, render: row => `${qty(row.quantity)} ${unit(row.unit)}` },
       { label: 'Mínimo', numeric: true, render: row => row.minimum === null || row.minimum === undefined ? '—' : `${qty(row.minimum)} ${unit(row.unit)}` },
-      { label: 'Estado', render: row => { const [text, tone] = statusLabel[inventoryStatus(row)]!; return <span className={`report-status is-${tone}`}>{text}</span>; } },
+      { label: 'Estado', render: row => { const [text, tone] = statusLabel[inventoryStatus(row as { quantity?: string; minimum?: string | null })]!; return <span className={`report-status is-${tone}`}>{text}</span>; } },
     ]} />
   </>;
 }
@@ -174,7 +169,7 @@ export function ExpensesView({ rows, totals, branchNames }: { rows: Row[]; total
   return <>
     <Figures cards={[
       ['Total de gastos', money(totals.amount)],
-      ['Pagado', money(totals.paidAmount)],
+      Number(totals.pendingAmount) !== 0 && ['Pagado', money(totals.paidAmount)],
       Number(totals.pendingAmount) !== 0 && ['Por pagar', money(totals.pendingAmount)],
     ]} />
     <Table rows={rows} columns={[

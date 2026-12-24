@@ -41,11 +41,11 @@ export async function exerciseCatalog(page: Page) {
   await page.getByRole('button', { name: 'Mínimo · Leche de prueba', exact: true }).click(); await dialog.getByLabel('Mínimo en unidad base').fill('2500'); await save('Guardar registro');
   await expect(page.getByText('En mínimo o por debajo', { exact: true })).toBeVisible();
   await nav('Recetas'); await findRecipe(); await page.getByRole('button', { name: 'Nueva receta de Batido de prueba · 12 onzas', exact: true }).click();
-  await dialog.getByLabel('Línea 1 · Artículo', { exact: true }).selectOption({ label: 'Leche de prueba (ml)' }); await save('Guardar receta');
+  await dialog.getByRole('combobox', { name: 'Línea 1 · Artículo' }).fill('leche de prueba'); await dialog.getByRole('option', { name: 'Leche de prueba (ml)' }).click(); await save('Guardar receta');
   await expect(page.getByText(/VERSIÓN 1 · BORRADOR/)).toBeVisible(); await page.getByRole('button', { name: 'Crear versión desde v1', exact: true }).click();
   await dialog.getByLabel('Estado', { exact: true }).selectOption('active'); await dialog.getByRole('button', { name: 'Guardar receta' }).click(); await expect(dialog.getByRole('alert')).toContainText('Línea 1');
   await dialog.getByLabel('Línea 1 · Cantidad', { exact: true }).fill('100'); await dialog.getByRole('button', { name: '+ Agregar opción' }).click();
-  await dialog.getByLabel('Opción 1 · Nombre', { exact: true }).fill('Leche adicional'); await dialog.getByLabel('Opción 1 · Artículo', { exact: true }).selectOption({ label: 'Leche de prueba (ml)' }); await dialog.getByLabel('Opción 1 · Cantidad', { exact: true }).fill('50'); await dialog.getByLabel('Opción 1 · Precio adicional (COP)', { exact: true }).fill('1000');
+  await dialog.getByLabel('Opción 1 · Nombre', { exact: true }).fill('Leche adicional'); await dialog.getByRole('combobox', { name: 'Opción 1 · Artículo' }).fill('leche de prueba'); await dialog.getByRole('option', { name: 'Leche de prueba (ml)' }).click(); await dialog.getByLabel('Opción 1 · Cantidad', { exact: true }).fill('50'); await dialog.getByLabel('Opción 1 · Precio adicional (COP)', { exact: true }).fill('1000');
   await save('Guardar receta'); await expect(page.getByText(/VERSIÓN 2 · ACTIVA VIGENTE/)).toBeVisible(); await expect(page.getByRole('status').filter({ hasText: 'Costo de receta v2' })).toContainText('300');
   await fc.assert(fc.asyncProperty(fc.constantFrom('E2E-BATIDO', '12 onzas', 'BATIDO DE PRUEBA'),
     fc.integer({ min: 320, max: 1440 }), async (query, width) => {
@@ -109,7 +109,7 @@ export async function exerciseCatalog(page: Page) {
   const itemDialog = page.getByRole('dialog', { name: 'Crear ingrediente' });
   await itemDialog.getByLabel('Nombre del ingrediente').fill('Crema de avellanas de prueba');
   await itemDialog.getByRole('button', { name: 'Crear ingrediente', exact: true }).click(); await expect(itemDialog).toHaveCount(0);
-  await expect(recipeDialog.getByLabel('Línea 2 · Artículo', { exact: true }).locator('option:checked')).toHaveText('Crema de avellanas de prueba (g)');
+  await expect(recipeDialog.getByRole('combobox', { name: 'Línea 2 · Artículo' })).toHaveValue('Crema de avellanas de prueba (g)');
   await expect(recipeDialog.getByLabel('Línea 2 · Unidad', { exact: true })).toHaveValue('g');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '+ Crear ingrediente', exact: true }).click();

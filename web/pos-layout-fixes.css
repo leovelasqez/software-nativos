@@ -176,3 +176,6 @@
   .remote-shift-sale { padding: 14px 16px; }
 }
 .pos-content:not(.is-sale) > .pos-alerts:not(:empty) { margin-bottom: 16px; }
+
+/* El rótulo del grupo no se pega al enlace a Administración. */
+.pos-shell .sidebar nav > .nav-link + .nav-label { margin-top: 16px; }

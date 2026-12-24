@@ -3,6 +3,7 @@ import { api, roles } from './api.ts';
 import type { Me, User } from './api.ts';
 import { Dialog, SaveForm, Reason, Heading, Notice } from './components.tsx';
 import { defaultActions } from '../src/permissions.ts';
+import { matchesSearch } from './pos-ui.ts';
 import type { Action, Role } from '../src/contracts.ts';
 
 const labels: Record<Action, string> = {
@@ -19,10 +20,10 @@ export function Users({ me, onSessionRefresh }: { me: Me; onSessionRefresh: () =
   const [editing, setEditing] = useState<User | 'new' | null>(null); const [search, setSearch] = useState(''); const [notice, setNotice] = useState('');
   const load = async () => { const result = await api<{ items: User[] }>('/users'); setUsers(result.items); };
   useEffect(() => { void load().catch(e => setError(e.message)); }, []);
-  const filtered = users.filter(u => `${u.name} ${u.login}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = users.filter(u => matchesSearch(`${u.name} ${u.login}`, search));
   return <><Heading eyebrow="ACCESOS" title="Usuarios y roles" action={<button className="primary" onClick={() => setEditing('new')}>+ Nuevo usuario</button>}>Cada persona, con los permisos y locales que necesita.</Heading>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
-    <section className="panel"><div className="panel-toolbar"><label className="search">Buscar usuario<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre o usuario" /></label><span className="muted">{filtered.length} usuarios</span></div>
+    <section className="panel"><div className="panel-toolbar"><label className="search">Buscar usuario<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre o usuario" /></label><span className="muted">{search.trim() ? `${filtered.length} de ${users.length}` : users.length} {users.length === 1 ? 'usuario' : 'usuarios'}</span></div>
       <div className="user-list">{filtered.map(user => <article className="user-row" key={user.id}>
         <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><div className="user-info"><strong>{user.name}{user.id === me.user.id && <small className="self-tag">Tú</small>}</strong><span>{user.login}</span></div>
         <div><span className="badge">{roles[user.role]}</span><p className="small">{me.branches.filter(b => user.branchIds.includes(b.id)).map(b => b.name).join(' · ')}</p></div>
