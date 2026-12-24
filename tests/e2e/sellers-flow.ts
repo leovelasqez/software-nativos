@@ -15,8 +15,8 @@ export async function seedSeller(page: Page) {
   await dialog.getByRole('button', { name: 'Crear vendedor', exact: true }).click(); await expect(dialog).not.toBeVisible();
 }
 
-export async function exerciseSellers(parent: Page, password: string) {
-  const context = await parent.context().browser()!.newContext({ baseURL: 'http://127.0.0.1:4320', viewport: { width: 1440, height: 1000 } });
+export async function exerciseSellers(parent: Page, password: string, origin: string) {
+  const context = await parent.context().browser()!.newContext({ baseURL: origin, viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   try {
   await page.goto('/');

@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function exerciseCajaAccess(parent:Page,password:string){
+export async function exerciseCajaAccess(parent:Page,password:string,origin:string){
   const browser=parent.context().browser()!;
-  const first=await browser.newContext({baseURL:'http://127.0.0.1:4320'});
-  const second=await browser.newContext({baseURL:'http://127.0.0.1:4320'});
+  const first=await browser.newContext({baseURL:origin});
+  const second=await browser.newContext({baseURL:origin});
   async function activate(page:Page){
     await page.goto('/caja');await page.getByLabel('Usuario',{exact:true}).fill('e2e-owner');
     await page.getByLabel('Contraseña',{exact:true}).fill(password);

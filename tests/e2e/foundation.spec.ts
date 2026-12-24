@@ -1,7 +1,5 @@
 import {exerciseBrowser} from './browser-flow.ts';
-import { seedSeller, exerciseSellers } from './sellers-flow.ts';
-import {exerciseCajaAccess} from './caja-access-flow.ts';
-import {exerciseLoginTerminals} from './login-terminals-flow.ts';
+import { seedSeller } from './sellers-flow.ts';
 import { exerciseLoyalty } from './loyalty-flow.ts';
 import { test, expect } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
@@ -142,9 +140,6 @@ test('AC-001-04/05/07/08/10 — configuración, usuarios, organización, auditor
   await exerciseCatalog(page);
   await exerciseInventoryOperations(page);
   await exercisePurchases(page);
-  await exerciseSellers(page, password);
-  await exerciseCajaAccess(page,password);
-  await exerciseLoginTerminals(page,password);
   await exercisePos(page);
   await exerciseClassification(page);
   await exerciseProjections(page);
