@@ -85,8 +85,11 @@ test('Proyecciones: cerrar mes, comparar, exportar y margen por producto', { tim
       assert.equal(compare.total.profitAndLoss.compras, centro!.profitAndLoss.compras + milan!.profitAndLoss.compras);
       assert.equal(compare.total.profitAndLoss.gastosOp, 500000);
       const history = await get('/api/projections/history?branchId=centro');
-      assert.deepEqual(history.items.map((i: { month: string }) => i.month), [month, next]);
-      assert.equal(history.items[0].closed, true); assert.equal(history.items[1].partial, true);
+      // Desde enero de 2027 también trae los meses anteriores a este, hasta 12.
+      assert.ok(history.items.length <= 12);
+      const latest = history.items.slice(-2);
+      assert.deepEqual(latest.map((i: { month: string }) => i.month), [month, next]);
+      assert.equal(latest[0].closed, true); assert.equal(latest[1].partial, true);
     });
 
     await t.test('Proyectar el mes en curso con los meses cerrados', async () => {

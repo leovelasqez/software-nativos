@@ -21,6 +21,10 @@ import { decimal, formatted } from '../../src/catalog.ts';
 const ops = ['initial', 'reverse', 'purchase', 'void', 'transfer', 'receive', 'count', 'consume', 'open', 'close', 'cash', 'correct',
   'order', 'prepare', 'cancel', 'split', 'split', 'refund', 'replay', 'conflict', 'adjust'] as const;
 const action = fc.record({ op: fc.constantFrom(...ops), a: fc.nat(1_000_000), b: fc.nat(1_000_000), c: fc.nat(1_000_000), flag: fc.boolean() });
+// Primera secuencia, siempre igual: usa todas las tablas que se comprueban al final. Con solo secuencias al azar, alguna
+// tabla quedaba a veces sin filas (CI 15 y 16-12-2026: "sin cobertura de corrections") y la prueba fallaba sin haber un error.
+const fullCoverage = (['initial', 'reverse', 'purchase', 'void', 'purchase', 'transfer', 'receive', 'count', 'consume', 'adjust', 'cash', 'correct',
+  'order', 'prepare', 'split', 'refund', 'order', 'cancel', 'replay', 'conflict', 'close'] as const).map(op => ({ op, a: 0, b: 0, c: 1, flag: op !== 'adjust' }));
 
 test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el catálogo de invariantes', { timeout: 600_000 }, async () => {
   const db = await startLocalPostgres(resolve('.local/test-' + randomUUID()), { password: randomBytes(32).toString('hex') });
@@ -201,7 +205,7 @@ test('Invariantes (modelo de estados): ninguna secuencia de operaciones viola el
         }
       }
       assert.deepEqual(await findViolations(db.pool), []);
-    }), propertyOptions(Number(process.env.NATIVOS_INVARIANT_RUNS ?? 20)));
+    }), { ...propertyOptions(Number(process.env.NATIVOS_INVARIANT_RUNS ?? 20)), examples: [[fullCoverage]] });
     // La carga debe haber ejercitado cada tabla que cubre el catálogo.
     const coverage = (await q<Record<string, string>>(`SELECT (SELECT count(*) FROM pos_sales) sales, (SELECT count(*) FROM pos_refunds) refunds,
       (SELECT count(*) FROM pos_shifts WHERE closed_at IS NOT NULL) closed, (SELECT count(*) FROM pos_cash_movements WHERE class='correction') corrections,
