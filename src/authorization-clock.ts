@@ -18,3 +18,13 @@ export const serverClock = (localNowMs: number, offsetMs: number | undefined): n
   const value = localNowMs + (Number.isSafeInteger(offsetMs) ? offsetMs! : 0);
   return Number.isSafeInteger(value) && value >= 0 ? value : localNowMs;
 };
+
+/** Adelanto que se acepta tal cual en la hora de una operación recibida. */
+export const MAX_FUTURE_MS = 300_000;
+/**
+ * El reloj de un PC puede adelantarse después de validar el acceso (Windows lo corrige, o alguien lo cambia). Una hora
+ * futura solo prueba que ese reloj estaba mal: la operación ocurrió antes de llegar. Se registra como máximo cinco minutos
+ * después de recibirla, en lugar de rechazarla, porque el rechazo trababa la fila de la Caja hasta que pasara esa hora.
+ * Es un tope y no un reemplazo por la hora de llegada para conservar el orden: una venta nunca queda antes de su apertura.
+ */
+export const receivedTime = (occurredAtMs: number, nowMs: number): number => Math.min(occurredAtMs, nowMs + MAX_FUTURE_MS);
