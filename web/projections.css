@@ -1,6 +1,6 @@
 /* Proyecciones del mes: filas compactas de una línea, también en celular. */
 .projections .proj-filters{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end;padding:16px 20px;min-height:0}
-.projections .proj-filters>label{display:grid;gap:6px;flex:1 1 180px;min-width:0;margin:0}
+.projections .proj-filters>label{display:grid;gap:6px;flex:1 1 180px;max-width:320px;min-width:0;margin:0}
 .proj-employees{display:grid;gap:6px;flex:1 1 240px;justify-items:start}
 .proj-employees>div{width:100%}
 .projections .proj-employees>label{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-start;text-align:left;margin:0;font-size:13px}
@@ -68,7 +68,7 @@
 @media(max-width:900px){.proj-scenario{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
 @media(max-width:600px){
-  .projections .proj-filters{padding:14px}
+  .projections .proj-filters{padding:14px}.projections .proj-filters>label{max-width:none}
   .proj-kpis{gap:8px}.proj-kpi{padding:12px}.proj-kpi>strong{font-size:17px}
   .proj-head{padding:16px 14px 4px}.proj-head h2{font-size:15px}
   .projections .proj-panel>.proj-group{padding:14px 14px 6px}
@@ -80,7 +80,7 @@
   .proj-results{margin:4px 14px 12px;gap:8px}.proj-results>div{padding:10px 12px}.proj-results dd{font-size:14px}
   .proj-line{padding:8px 14px;font-size:13px}
 }
-.projections{max-width:980px}
+.projections{max-width:none}
 .projections>.panel,.projections>.notice,.projections>.proj-kpis{margin-top:16px}
 .projections>.notice+.notice{margin-top:10px}
 

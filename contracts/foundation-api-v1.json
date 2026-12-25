@@ -1348,6 +1348,12 @@
                             "type": "string",
                             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
                           },
+                          "actorName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "actorKind": {
                             "enum": [
                               "human",

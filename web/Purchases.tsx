@@ -87,8 +87,8 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
   const bounds = purchaseRangeBounds(range, dashboardDates(new Date()).today, { from: customFrom, to: customTo });
   const inRange = (p: Purchase) => inPurchaseRange(p.purchasedOn, bounds);
   const rangeText = purchaseRangeText(range);
-  const needle = search.trim().toLowerCase();
-  const matches = (p: Purchase) => !needle || [p.supplierName, p.invoiceNumber ?? '', p.notes ?? '', ...p.lines.map(l => itemName(l.itemId)), ...(p.expenseLines ?? []).flatMap(e => [e.concept, e.category])].some(text => text.toLowerCase().includes(needle));
+  const needle = foldName(search);
+  const matches = (p: Purchase) => !needle || [p.supplierName, p.invoiceNumber ?? '', p.notes ?? '', ...p.lines.map(l => itemName(l.itemId)), ...(p.expenseLines ?? []).flatMap(e => [e.concept, e.category])].some(text => foldName(text).includes(needle));
   const visible = sorted.filter(p => inRange(p) && (!supplierFilter || p.supplierId === supplierFilter) && matches(p));
   const filtered = range !== 'all' || supplierFilter !== '' || needle !== '';
   const valid = visible.filter(p => !p.voided);
@@ -117,7 +117,7 @@ export function Purchases({ me, branchId }: { me: Me; branchId: string }) {
       <section className="stat-card"><span className="eyebrow">MERCANCÍA AL INVENTARIO</span><strong>{money(String(totals.items), 0)}</strong><p>Artículos que entraron a la bodega.</p></section>
       <section className="stat-card"><span className="eyebrow">GASTOS</span><strong>{money(String(totals.expenses), 0)}</strong><p>No suman inventario; salen por categoría en Informes.</p></section>
     </div>}
-    <section className="panel purchase-list" ref={listRef}><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{filtered && purchases?.length && visible.length !== purchases.length ? `${visible.length} de ${plural(purchases.length, 'compra', 'compras')}` : plural(purchases?.length ?? 0, 'compra', 'compras')}</span></header>
+    <section className="panel purchase-list" ref={listRef}><header className="section-heading"><h2>Compras registradas</h2><span className="muted">{filtered && purchases?.length && visible.length !== purchases.length ? `${visible.length} de ${plural(purchases.length, 'compra', 'compras')}` : plural(purchases?.length ?? 0, 'compra', 'compras')}{voidedCount > 0 && `, con ${plural(voidedCount, 'anulada', 'anuladas')}`}</span></header>
       {purchases && purchases.length > 0 && <div className="purchase-filters">
         <div className="purchase-range"><span id="purchase-range-label">Periodo</span><div className="report-ranges" role="group" aria-labelledby="purchase-range-label">{PURCHASE_RANGES.map(r => <button key={r.id} type="button" className="report-range" aria-pressed={range === r.id} onClick={() => { if (r.id === 'custom' && !customFrom && !customTo) { const day = dashboardDates(new Date()).today; setCustomFrom(day); setCustomTo(day); } setRange(r.id); }}>{r.label}</button>)}</div>
           {range === 'custom' && <div className="purchase-custom-range"><label>Desde<input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} /></label><label>Hasta<input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)} /></label></div>}</div>
@@ -232,13 +232,13 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   const [supplierId, setSupplierId] = useState(copyFrom?.supplierId ?? ''); const [addingSupplier, setAddingSupplier] = useState(false);
   const send = useBranchOperation(branchId); const [lines, setLines] = useState<Line[]>(() => copyFrom?.lines.length ? copyFrom.lines.map(l => ({ id: crypto.randomUUID(), itemId: l.itemId, quantity: decimalText(l.quantity),
     unit: l.unit, packageContent: l.conversion ? decimalText(l.conversion.factor) : '', lineTotal: copFieldValue(l.lineTotal) })) : withItems ? [{ ...newLine(), ...(recordedCash ? { lineTotal: copFieldValue(recordedCash.amount) } : {}) }] : []);
-  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: decimalText(e.lineTotal) })) : kind === 'gasto' ? [{ ...newExpense(), ...(recordedCash ? { concept: recordedCash.reason.slice(0, 120), lineTotal: decimalText(recordedCash.amount) } : {}) }] : []);
+  const [expenses, setExpenses] = useState<ExpenseDraft[]>(() => copyFrom?.expenseLines?.length ? copyFrom.expenseLines.map(e => ({ id: crypto.randomUUID(), concept: e.concept, category: expenseCategoryFor(e.category)?.label ?? '', lineTotal: copFieldValue(e.lineTotal) })) : kind === 'gasto' ? [{ ...newExpense(), ...(recordedCash ? { concept: recordedCash.reason.slice(0, 120), lineTotal: copFieldValue(recordedCash.amount) } : {}) }] : []);
   const lineCount = lines.length + expenses.length;
   const defaultWarehouse = copyFrom?.warehouseId ?? warehouses.find(w => w.isDefault)?.id ?? warehouses[0]?.id ?? '';
   const previous = lastUnits(purchases);
   const lineSubtotal = (l: Line) => Number(normalizeCop(l.lineTotal)) || 0;
   const lastPrices = lastBasePrices(purchases);
-  const itemsTotal = lines.reduce((sum, l) => sum + lineSubtotal(l), 0); const expensesTotal = expenses.reduce((sum, e) => sum + (Number(e.lineTotal) || 0), 0);
+  const itemsTotal = lines.reduce((sum, l) => sum + lineSubtotal(l), 0); const expensesTotal = expenses.reduce((sum, e) => sum + (Number(normalizeCop(e.lineTotal)) || 0), 0);
   const total = itemsTotal + expensesTotal;
   const onlyExpenses = lines.length === 0 && expenses.length > 0;
   const [paymentMethod, setPaymentMethod] = useState(recordedCash ? CASH_RECORDED : (copyFrom?.paymentMethod === CASH_DRAWER && !canPayFromCash) || copyFrom?.paymentMethod === CASH_RECORDED ? 'efectivo' : copyFrom?.paymentMethod ?? 'efectivo');
@@ -248,7 +248,7 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
   const title = recordedCash && !copyFrom ? (kind === 'gasto' ? 'Corregir gasto de la caja' : 'Pasar a compra') : kind === 'gasto' ? (copyFrom ? 'Registrar gasto corregido' : 'Registrar gasto pagado') : copyFrom ? 'Registrar compra corregida' : 'Registrar compra';
   const paidLabel = kind === 'compra' ? 'Importe pagado (debe coincidir con los artículos)' : kind === 'gasto' ? 'Importe pagado (debe coincidir con los gastos)' : 'Importe pagado (debe coincidir con artículos y gastos)';
   return <Dialog className="operation-dialog" title={title} onClose={close}><SaveForm label={onlyExpenses ? 'Registrar gasto' : 'Registrar compra'} onSave={async d => {
-    await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), ...(paymentMethod === CASH_RECORDED && recordedCash ? { cashMovementId: recordedCash.movementId } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
+    await send('/purchases', { supplierId: formText(d, 'supplierId'), ...(lines.length ? { warehouseId: formText(d, 'warehouseId') } : {}), ...(expenses.length ? { expenseLines: expenses.map(({ concept, category, lineTotal }) => ({ concept, category, lineTotal: normalizeCop(lineTotal) })) } : {}), purchasedOn: formText(d, 'purchasedOn'), paymentMethod, ...(paymentMethod === CASH_DRAWER ? { cashShiftId: formText(d, 'cashShiftId') } : {}), ...(paymentMethod === CASH_RECORDED && recordedCash ? { cashMovementId: recordedCash.movementId } : {}), paidAmount: formText(d, 'paidAmount'), reason: formText(d, 'reason'), lines: lines.map(l => {
       const base = items.find(i => i.id === l.itemId)?.baseUnit;
       return { itemId: l.itemId, quantity: l.quantity, unit: l.unit, conversion: base ? purchaseConversion(l.unit, base, l.packageContent) : null, lineTotal: normalizeCop(l.lineTotal) };
     }) }); await saved();
@@ -294,7 +294,7 @@ function PurchaseDetailsForm({ branchId, canPayFromCash, suppliers, items, purch
         <div className="fields">
           <label><span>Concepto<span className="visually-hidden"> del gasto {n}</span></span><input value={expense.concept} minLength={2} maxLength={120} required placeholder="Ej.: pipeta de gas" onChange={e => set({ concept: e.target.value })} /></label>
           <label><span>Categoría<span className="visually-hidden"> {n}</span></span><select value={expense.category} required onChange={e => set({ category: e.target.value })}><option value="">Elige la categoría</option><optgroup label="Gastos operacionales">{EXPENSE_CATEGORIES.filter(c => c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup><optgroup label="Gastos no operacionales">{EXPENSE_CATEGORIES.filter(c => !c.operational).map(c => <option value={c.label} key={c.key}>{c.label}</option>)}</optgroup></select></label>
-          <label><span>Valor<span className="visually-hidden"> {n}</span> (COP)</span><input value={expense.lineTotal} inputMode="decimal" pattern={decimalPattern} required onChange={e => set({ lineTotal: e.target.value })} /></label>
+          <label><span>Valor<span className="visually-hidden"> {n}</span> (COP)</span><input value={expense.lineTotal} inputMode="decimal" pattern="(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(\.[0-9]{3})+)(,[0-9]{1,2})?" required title="Valor total en pesos: escribe 14000 y se mostrará 14.000." autoComplete="off" onChange={e => set({ lineTotal: formatCopInput(e.target.value) })} /></label>
         </div>
         <div className="row-actions">{lineCount > 1 && <button type="button" className="secondary" onClick={() => setExpenses(expenses.filter(e => e.id !== expense.id))}>Quitar</button>}</div>
       </section>;

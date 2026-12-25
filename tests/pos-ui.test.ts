@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesSearch, exactPayment, paymentPreview, cashSuggestions } from '../web/pos-ui.ts';
+import { matchesSearch, exactPayment, paymentPreview, cashSuggestions, sortProducts } from '../web/pos-ui.ts';
+import { goalText, niceTicks, percent } from '../web/format.ts';
 import fc from 'fast-check';
 import { propertyOptions } from './property-options.ts';
 
@@ -40,4 +41,22 @@ test('cashSuggestions: valores redondos, crecientes y siempre mayores que el tot
       if (i) assert.ok(Number(list[i]) > Number(list[i - 1]));
     }
   }), propertyOptions());
+});
+test('Caja: el catálogo se ordena por categoría y nombre, con los tamaños en orden numérico', () => {
+  const product = (category: string, name: string, presentation: string) => ({ category, name, presentation });
+  const products = [product('Café', 'Capuchino', 'Taza'), product('Bowls', 'Emberá', '16 onzas'), product('Bowls', 'Emberá', '9 onzas'), product('Bowls', 'Árbol', '12 onzas'), product('', 'Suelto', 'Unidad')];
+  assert.deepEqual(sortProducts(products).map(p => `${p.name} ${p.presentation}`), ['Árbol 12 onzas', 'Emberá 9 onzas', 'Emberá 16 onzas', 'Capuchino Taza', 'Suelto Unidad']);
+  assert.equal(products[0]!.name, 'Capuchino', 'no cambia la lista original');
+});
+test('Porcentajes y metas en formato colombiano', () => {
+  assert.equal(percent(8.25), '8,3 %'); assert.equal(percent(-17909), '-17.909,0 %');
+  assert.equal(goalText({ comparison: 'lt', target: 35 }), 'Meta: menor a 35 %'); assert.equal(goalText({ comparison: 'gt', target: 12.5 }), 'Meta: mayor a 12,5 %');
+});
+test('Resumen (propiedad): el eje usa marcas redondas, parejas y contiene todas las ventas', () => {
+  assert.deepEqual(niceTicks(0, 355800), [0, 100000, 200000, 300000, 400000]);
+  fc.assert(fc.property(fc.integer({ min: -5_000_000, max: 0 }), fc.integer({ min: 1, max: 50_000_000 }), (low, high) => {
+    const marks = niceTicks(low, high); const step = marks[1]! - marks[0]!;
+    assert.ok(marks[0]! <= low && marks.at(-1)! >= high && marks.length <= 6);
+    assert.ok(marks.includes(0) && marks.every((mark, i) => !i || Math.abs(mark - marks[i - 1]! - step) < 1e-6));
+  }), propertyOptions(200));
 });

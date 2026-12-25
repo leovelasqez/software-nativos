@@ -55,15 +55,8 @@
 /* Avisos de la línea de compra: cantidad con letras o precio fuera de lugar (queja de cajera, 15-12-2026). */
 .recipe-line .field-error { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--errorbg); color: var(--error); font-weight: 600; }
 .recipe-line input[aria-invalid="true"] { border-color: var(--error); }
-/* Buscador de artículo en Registrar compra. */
-.item-picker { position: relative; display: flex; flex-direction: column; gap: 8px; }
-.item-picker-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 260px; overflow-y: auto;
-  background: var(--surface); border: 1px solid var(--field-border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); font-weight: 400; }
-.item-picker-list li { padding: 8px 12px; cursor: pointer; }
-.item-picker-list li[aria-selected="true"] { background: var(--soft); }
 /* 16-12-2026 (Leo: corregir UI/UX de Compras): tarjeta de compra con proveedor y valor en una línea,
    medio de pago como dato y no como título, detalle en lista que no parte palabras en el celular. */
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .purchase-by-payment { display: grid; gap: 3px; margin: 10px 0 0; font-size: 11px; }
 .purchase-by-payment div { display: flex; justify-content: space-between; gap: 12px; }
 .purchase-by-payment dt { color: var(--muted); }

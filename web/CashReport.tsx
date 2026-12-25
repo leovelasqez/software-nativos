@@ -75,13 +75,15 @@ function ShiftHeading({ group, onOpen }: { group: Group; onOpen: () => void }) {
   const opened = shift?.openedAt ?? first;
   const closed = shift?.closedAt;
   const cashier = shift?.actorName ?? group.movements[0]?.actorName;
-  const span = opened ? `${day(opened)} · ${time(opened)} – ${closed ? (dayKey(closed) === dayKey(opened) ? time(closed) : `${day(closed)} ${time(closed)}`) : 'en curso'}` : 'Fecha sin registrar';
+  // Sin la fila del turno (queda en la página siguiente) no se sabe si ya cerró: solo se dice desde cuándo hay movimientos.
+  const span = !opened ? 'Fecha sin registrar' : !shift ? `${day(opened)} · movimientos desde las ${time(opened)}`
+    : `${day(opened)} · ${time(opened)} – ${closed ? (dayKey(closed) === dayKey(opened) ? time(closed) : `${day(closed)} ${time(closed)}`) : 'en curso'}`;
   return <header className="cash-shift-heading">
     <div>
       <h3>{shift ? (closed ? 'Turno cerrado' : 'Turno abierto') : 'Turno'}{shift && !closed && <span className="badge warning">En curso</span>}</h3>
       <p>{span}{cashier ? ` · ${cashier}` : ''}</p>
     </div>
-    <button type="button" className={shift ? 'primary cash-report-open' : 'secondary cash-report-open'} onClick={onOpen}>{!shift ? 'Ver turno' : closed ? 'Ver cierre completo' : 'Ver turno en curso'}</button>
+    <button type="button" className="secondary cash-report-open" onClick={onOpen}>{!shift ? 'Ver turno' : closed ? 'Ver cierre completo' : 'Ver turno en curso'}</button>
   </header>;
 }
 

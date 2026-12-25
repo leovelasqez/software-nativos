@@ -1,0 +1,21 @@
+/* Buscador de artículo (compras, traslados, conteos, consumos y recetas). */
+.item-picker { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.item-picker-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 260px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--field-border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); font-weight: 400; }
+.item-picker-list li { padding: 8px 12px; cursor: pointer; }
+.item-picker-list li[aria-selected="true"] { background: var(--soft); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Líneas de traslado, conteo y consumo: artículo, cantidad y Quitar en una fila; una debajo de otra en el celular. */
+.item-line { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px 16px; align-items: end; }
+.item-line.is-removable { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; }
+.item-line > button { margin: 0; min-height: 44px; }
+.item-line-add { justify-self: start; align-self: flex-start; }
+.count-warehouse { display: grid; gap: 8px; padding: 18px 24px; }
+.panel.count-warehouse > label { max-width: 360px; margin: 0; }
+.panel.count-warehouse > p { margin: 0; }
+@media (max-width: 600px) {
+  .item-line, .item-line.is-removable { grid-template-columns: minmax(0, 1fr); }
+  .item-line.is-removable { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .item-line > button { justify-self: start; }
+  .count-warehouse { padding: 16px; }
+}

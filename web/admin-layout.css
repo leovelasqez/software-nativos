@@ -199,3 +199,12 @@
     flex-direction: column;
   }
 }
+/* Auditoría: los filtros van juntos y la nota de hora queda al final de la fila. */
+.audit-toolbar { justify-content: flex-start; align-items: flex-end; }
+.audit-toolbar > .muted { margin-left: auto; }
+.panel-details { padding: 14px 24px 18px; }
+@media (max-width: 760px) { .panel-details { padding-inline: 16px; } .audit-toolbar > .muted { margin-left: 0; } }
+.topbar-actions > .theme { margin-left: auto; }
+/* Los enlaces dentro de un aviso se tocan con el dedo: área de 40 px en celular. */
+@media (max-width: 760px) { .content .warning-notice .text-button { min-height: 40px; } }
+.whatsapp-report { scroll-margin-top: 84px; }

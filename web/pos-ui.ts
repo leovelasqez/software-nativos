@@ -82,6 +82,12 @@ export function copFieldValue(value: string | undefined) {
   return formatCopInput(decimals ? `${integer},${decimals}` : integer!);
 }
 
+const names = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+/** Orden del catálogo de Caja: por categoría y nombre, con 12 onzas antes de 16. */
+export function sortProducts<P extends { category: string; name: string; presentation: string }>(products: P[]): P[] {
+  return [...products].sort((a, b) => names.compare(a.category || 'Sin categoría', b.category || 'Sin categoría') || names.compare(a.name, b.name) || names.compare(a.presentation, b.presentation));
+}
+
 // Tocar otra vez un producto sin opciones suma una unidad a su línea en lugar de abrir otra,
 // siempre que la línea siga intacta: sin enviar a preparación, sin notas, sin descuento.
 export function addProductLine<L extends { productId: string; snapshotId: string; quantity: string; optionIds: string[]; notes: string; discount: { value: string }; sentQuantity: string }>(lines: L[], next: L): L[] {

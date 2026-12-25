@@ -42,7 +42,7 @@ function recordCount(kind: string, report: Report) {
 const bogotaDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(date);
 const monthStart = () => bogotaDay().slice(0, 8) + '01';
 export function Reports({ branchId }: { branchId: string }) {
-  const [kind, setKind] = useState('sales'); const [from, setFrom] = useState(monthStart); const [to, setTo] = useState('');
+  const [kind, setKind] = useState('sales'); const [from, setFrom] = useState(monthStart); const [to, setTo] = useState(() => bogotaDay());
   const emptyFilters = { productId: '', customerId: '', supplierId: '' };
   const [selection, setSelection] = useState({ branchId, ...emptyFilters });
   const { productId, customerId, supplierId } = selection.branchId === branchId ? selection : emptyFilters;
@@ -53,10 +53,16 @@ export function Reports({ branchId }: { branchId: string }) {
   useEffect(() => { let active=true; setSellerId(''); setSellers([]); void api<{items:Choice[]}>(`/seller-options?branchId=${branchId}`).then(result=>{if(active)setSellers(result.items);}).catch(()=>{}); return()=>{active=false;}; },[branchId]);
   const [products, setProducts] = useState<Choice[]>([]); const [customers, setCustomers] = useState<Choice[]>([]); const [suppliers, setSuppliers] = useState<Choice[]>([]);
   const [report, setReport] = useState<Report | null>(null); const [error, setError] = useState(''); const [loading,setLoading] = useState(false); const generation=useRef(0);
-  const query = () => new URLSearchParams({ branchId, limit: '20', ...((kind === 'sales' || kind === 'sellers') && sellerId ? { sellerId } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...((kind === 'sales' || kind === 'waste' || kind === 'products') && productId ? { productId } : {}), ...(kind === 'products' && status ? { status } : {}), ...((kind === 'sales' || kind === 'loyalty') && customerId ? { customerId } : {}), ...(kind === 'purchases' && supplierId ? { supplierId } : {}), ...((kind === 'sales' || kind === 'purchases') && paymentMethod ? { paymentMethod } : {}) });
+  // El inventario es una foto de este momento: no se filtra por fechas.
+  const dated = kind !== 'inventory';
+  const [rangeId, setRangeId] = useState('month'); const [moreOpen, setMoreOpen] = useState(false);
+  // Lo que se ve en pantalla, "Ver más" y el Excel usan los mismos filtros: los últimos aplicados.
+  const [applied, setApplied] = useState('');
+  const query = () => new URLSearchParams({ branchId, limit: '20', ...((kind === 'sales' || kind === 'sellers') && sellerId ? { sellerId } : {}), ...(dated && from ? { from } : {}), ...(dated && to ? { to } : {}), ...((kind === 'sales' || kind === 'waste' || kind === 'products') && productId ? { productId } : {}), ...(kind === 'products' && status ? { status } : {}), ...((kind === 'sales' || kind === 'loyalty') && customerId ? { customerId } : {}), ...(kind === 'purchases' && supplierId ? { supplierId } : {}), ...((kind === 'sales' || kind === 'purchases') && paymentMethod ? { paymentMethod } : {}) });
   async function load() {
     const current=++generation.current; setError(''); setReport(null); setLoading(true);
-    try { const result=await api<Report>(`/reports/${kind}?${query()}`); if(current===generation.current)setReport(result); }
+    const params = query().toString(); setApplied(params);
+    try { const result=await api<Report>(`/reports/${kind}?${params}`); if(current===generation.current)setReport(result); }
     catch(e) { if(current===generation.current)setError((e as Error).message); }
     finally { if(current===generation.current)setLoading(false); }
   }
@@ -65,14 +71,14 @@ export function Reports({ branchId }: { branchId: string }) {
   async function loadMore() {
     if (!report?.nextCursor) return;
     const current = generation.current; setMore(true); setError('');
-    try { const params = query(); params.set('after', report.nextCursor); const next = await api<Report>(`/reports/${kind}?${params}`);
+    try { const params = new URLSearchParams(applied); params.set('after', report.nextCursor); const next = await api<Report>(`/reports/${kind}?${params}`);
       if (current === generation.current) setReport(previous => previous && { ...previous, items: [...previous.items, ...next.items], nextCursor: next.nextCursor }); }
     catch (e) { if (current === generation.current) setError((e as Error).message); }
     finally { setMore(false); }
   }
   async function exportXlsx() {
     setError('');
-    try { const response = await fetch(`/api/reports/${kind}/export?${query()}`, { credentials: 'same-origin', cache: 'no-store' });
+    try { const response = await fetch(`/api/reports/${kind}/export?${applied}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) { const body = await response.json() as { message?: string }; throw new Error(body.message ?? 'No se pudo exportar el informe.'); }
       const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a'); link.href = url; link.download = `nativos-${kind}.xlsx`; link.click(); URL.revokeObjectURL(url);
     } catch (e) { setError((e as Error).message); }
@@ -85,16 +91,17 @@ export function Reports({ branchId }: { branchId: string }) {
   const ranges = [
     { id: 'today', label: 'Hoy', from: today, to: today },
     { id: 'yesterday', label: 'Ayer', from: yesterday, to: yesterday },
-    { id: 'month', label: 'Este mes', from: monthStart(), to: '' },
+    { id: 'month', label: 'Este mes', from: monthStart(), to: today },
     { id: 'all', label: 'Todo el historial', from: '', to: '' },
   ];
+  const dirty = applied !== '' && applied !== query().toString();
   const extraFilters = Boolean(sellerId || productId || customerId || supplierId || paymentMethod || (kind === 'products' && status));
   return <><Heading eyebrow="CONSULTA ONLINE" title="Informes">Ventas, caja, inventario y compras confirmados. Lo que la Caja registra sin internet aparece cuando se sincroniza.</Heading>
     <section className="panel report-filters"><div className="fields report-main-fields">
-      <label>Informe<select value={kind} onChange={e => { setKind(e.target.value); setPaymentMethod(''); }}>{kinds.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
-      <label>Desde<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-      <label>Hasta<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-    </div>{(kind === 'sales' || kind === 'products' || kind === 'sellers' || kind === 'waste' || kind === 'loyalty' || kind === 'purchases') && <details className="report-more" open={extraFilters || kind === 'products' || undefined}><summary>Más filtros{extraFilters ? ' · con filtros activos' : ''}</summary><div className="fields">
+      <label>Informe<select value={kind} onChange={e => { setKind(e.target.value); setPaymentMethod(''); if (e.target.value === 'products') setMoreOpen(true); }}>{kinds.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+      {dated ? <><label>Desde<input type="date" value={from} max={to || undefined} onChange={e => { setFrom(e.target.value); setRangeId(''); }} /></label>
+      <label>Hasta<input type="date" value={to} min={from || undefined} onChange={e => { setTo(e.target.value); setRangeId(''); }} /></label></> : <p className="report-now">Existencias de este momento. Las fechas no aplican a este informe.</p>}
+    </div>{(kind === 'sales' || kind === 'products' || kind === 'sellers' || kind === 'waste' || kind === 'loyalty' || kind === 'purchases') && <details className="report-more" open={moreOpen} onToggle={e => setMoreOpen(e.currentTarget.open)}><summary>Más filtros{extraFilters ? ' · con filtros activos' : ''}</summary><div className="fields">
       {(kind === 'sales' || kind === 'sellers') && <label>Vendedor<select aria-label="Vendedor del informe" value={sellerId} onChange={e=>setSellerId(e.target.value)}><option value="">Todos</option><option value="unassigned">Sin vendedor registrado</option>{sellers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'waste' || kind === 'products') && <label>Producto<select value={productId} onChange={e => selectFilter('productId', e.target.value)}><option value="">Todos</option>{products.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {kind === 'products' && <label>Ventas<select aria-label="Productos con o sin ventas" value={status} onChange={e => setStatus(e.target.value)}><option value="">Todos</option><option value="sold">Con ventas</option><option value="unsold">Sin ventas</option></select></label>}
@@ -102,9 +109,9 @@ export function Reports({ branchId }: { branchId: string }) {
       {kind === 'purchases' && <label>Proveedor<select value={supplierId} onChange={e => selectFilter('supplierId', e.target.value)}><option value="">Todos</option>{suppliers.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
       {(kind === 'sales' || kind === 'purchases') && <label>Medio<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="">Todos</option>{(kind === 'purchases' ? [...methods, { id: 'other', name: 'Otro' }] : methods).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
     </div></details>}<div className="report-toolbar">
-      <div className="report-ranges" role="group" aria-label="Rango rápido">{ranges.map(range => <button key={range.id} type="button" className="report-range" aria-pressed={from === range.from && to === range.to} onClick={() => { setFrom(range.from); setTo(range.to); setRangeTick(t => t + 1); }}>{range.label}</button>)}</div>
-      <div className="row-actions"><button className="secondary" disabled={loading} onClick={() => void load()}>Aplicar filtros</button><button className="primary" onClick={() => void exportXlsx()}>Exportar Excel</button></div>
-    </div></section>
+      {dated && <div className="report-ranges" role="group" aria-label="Rango rápido">{ranges.map(range => <button key={range.id} type="button" className="report-range" aria-pressed={rangeId === range.id} onClick={() => { setFrom(range.from); setTo(range.to); setRangeId(range.id); setRangeTick(t => t + 1); }}>{range.label}</button>)}</div>}
+      <div className="row-actions"><button className={dirty ? 'primary' : 'secondary'} disabled={loading} onClick={() => void load()}>Aplicar filtros</button><button className="secondary" disabled={loading || !report} onClick={() => void exportXlsx()}>Exportar Excel</button></div>
+    </div>{dirty && !loading && <p className="report-pending" role="status">Cambiaste los filtros. Lo que ves abajo y el Excel siguen con los anteriores hasta que toques «Aplicar filtros».</p>}</section>
     {error && <Notice error>{error}</Notice>}{loading && <p className="empty" role="status">Consultando informe…</p>}
     {report && <section className="panel report-results"><header className="section-heading"><div><h2>{kinds.find(k=>k.id===kind)?.name}</h2><p className="small">Última sincronización: {Object.values(report.context.lastSynchronizedAt).some(Boolean) ? Object.values(report.context.lastSynchronizedAt).filter((value):value is string=>Boolean(value)).map(date).join(' · ') : 'Sin confirmar'}</p></div><span className="badge">{recordCount(kind, report)}</span></header>
       {kind === 'sales' ? <>

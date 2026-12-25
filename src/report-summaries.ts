@@ -37,7 +37,8 @@ export function inventoryStatus(item: { quantity?: string; minimum?: string | nu
   const quantity = amount(item.quantity);
   if (quantity < 0n) return 'negative';
   if (item.minimum === null || item.minimum === undefined) return 'no-minimum';
-  return quantity < amount(item.minimum) ? 'low' : 'ok';
+  // Igual que Resumen, Inventario y el aviso de WhatsApp: llegar al mínimo ya es una alerta.
+  return quantity <= amount(item.minimum) ? 'low' : 'ok';
 }
 const statusRank: Record<string, number> = { negative: 0, low: 1, ok: 2, 'no-minimum': 3 };
 export function sortInventory<T extends { warehouse?: string; name?: string; id: string; quantity?: string; minimum?: string | null }>(items: T[]) {

@@ -75,7 +75,7 @@ export function Agents({ me }: { me: Me }) {
         </div> },
       ]}/>
     </section>
-    <section className="panel agent-connection-guide"><h2>Conectar tu asistente</h2><p>Crea una conexión por asistente. Guarda su credencial en la variable de entorno <code>NATIVOS_AGENT_TOKEN</code> del equipo desde el que abrirás el asistente. La credencial sólo se muestra al crearla o renovarla.</p>
+    <section className="panel agent-connection-guide"><h2>Conectar tu asistente</h2><p>Crea una conexión por asistente. Guarda su credencial en la variable de entorno <code>NATIVOS_AGENT_TOKEN</code> del equipo desde el que abrirás el asistente. La credencial solo se muestra al crearla o renovarla.</p>
       <label>Dirección de conexión<input readOnly value={endpoint} onFocus={e => e.currentTarget.select()} /></label>
       <p>Si el asistente usa la dirección con <code>/read-only</code>, actualízala a la dirección de arriba para usar los permisos de escritura. Abre una sesión nueva para cargar las herramientas.</p>
       <details><summary>Configuración para Codex</summary><p>Añade este bloque a la configuración MCP de Codex. Define la variable privada y vuelve a abrir Codex para cargarla.</p><pre>{codex}</pre></details>

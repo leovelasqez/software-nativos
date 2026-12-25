@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatCopInput } from './pos-ui.ts';
-import { Notice } from './components.tsx';
+import { Notice, Warning } from './components.tsx';
+import { goalText, percent } from './format.ts';
 import { forecastMonth } from '../src/projections.ts';
 import type { Forecast, ForecastInput, Metric } from '../src/projections.ts';
 
@@ -8,7 +9,6 @@ import type { Forecast, ForecastInput, Metric } from '../src/projections.ts';
 export type ForecastBase = ForecastInput & { costRateSource: 'closed' | 'month'; referenceMonths: string[] };
 
 const pesos = (value: number) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Math.round(value));
-const percent = (value: number) => `${value.toFixed(1)} %`;
 const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${pesos(Math.abs(value))}`;
 const shortMonth = (month: string) => new Intl.DateTimeFormat('es-CO', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 const digits = (text: string) => text.replace(/\D/g, '');
@@ -16,7 +16,7 @@ const SCENARIO_EXPENSES = [['arriendo', 'Arriendo más administración'], ['nomi
 
 function Metrics({ items }: { items: Metric[] }) {
   return <ul className="proj-metrics">{items.map(m => <li key={m.key} className={m.ok ? 'ok' : 'bad'}>
-    <span className="proj-label">{m.label}<small>Meta {m.comparison === 'lt' ? 'menor a' : 'mayor a'} {m.target} %</small></span>
+    <span className="proj-label">{m.label}<small>{goalText(m)}</small></span>
     <span className="proj-meter" aria-hidden="true"><span className={`fill ${m.ok ? 'ok' : 'bad'}`} style={{ width: `${Math.max(0, Math.min(100, m.value))}%` }} /><span className="goal" style={{ left: `${m.target}%` }} /></span>
     <strong className="proj-value">{percent(m.value)}</strong>
     <span className={`proj-pill ${m.ok ? 'ok' : 'bad'}`}>{m.ok ? 'Cumple' : 'No cumple'}</span>
@@ -44,7 +44,7 @@ export function ProjectionForecast({ base, partial, monthLabel, branchName }: { 
           ? `Ventas al ritmo de los ${base.completedDays} días terminados (${pesos(base.completedDays > 0 ? base.salesCompleted / base.completedDays : 0)} por día) por los ${base.days} días del mes. Gastos fijos completos y los demás al ritmo de los ${base.elapsedDays} días que van.`
           : 'Este mes ya terminó: la proyección es lo que pasó. Úsalo para ver qué habría cambiado con otro escenario.'}</p></div>
       {partial && (base.costRateSource === 'month' || !base.fixedReference) && <Notice>{base.costRateSource === 'month' ? `Aún no hay meses cerrados con ventas: el costo usa el ${percent(base.costRate)} de lo que va del mes. ` : ''}{!base.fixedReference ? 'Sin meses cerrados, los gastos fijos (arriendo, nómina, servicios, contador, plataformas y crédito) son solo lo registrado hasta hoy. ' : ''}Cuando cierres meses, se usa su promedio.</Notice>}
-      {partial && missing.length > 0 && <Notice error>Aún no hay registro este mes de: {missing.map(e => e.label).join(', ')}.{base.fixedReference ? ' Se proyectan con el promedio de los meses cerrados.' : ' Escríbelos en el escenario para verlos en la utilidad.'}</Notice>}
+      {partial && missing.length > 0 && <Warning>Aún no hay registro este mes de: {missing.map(e => e.label).join(', ')}.{base.fixedReference ? ' Se proyectan con el promedio de los meses cerrados.' : ' Escríbelos en el escenario para verlos en la utilidad.'}</Warning>}
       <div className="proj-kpis" aria-label="Proyección del mes">
         <section className="proj-kpi"><span className="eyebrow">VENTAS</span><strong>{pesos(projection.ventas)}</strong><small>{partial ? `Van ${pesos(base.sales)}` : `${pesos(projection.promedioVentaDia)} por día`}</small></section>
         <section className="proj-kpi"><span className="eyebrow">COSTO DE LO VENDIDO</span><strong>{pesos(projection.costoVendido)}</strong><small>{percent(base.costRate)} {base.costRateSource === 'closed' ? `(promedio ${reference})` : partial ? '(lo que va del mes)' : 'de las ventas'}</small></section>
@@ -78,7 +78,7 @@ export function ProjectionForecast({ base, partial, monthLabel, branchName }: { 
         <thead><tr><th>Concepto</th><th className="numeric proj-base-col">Proyección</th><th className="numeric">Escenario</th><th className="numeric">Diferencia</th></tr></thead>
         <tbody>{rows.map(([label, get, kind]) => { const a = get(projection), b = get(scenario), d = b - a; return <tr key={label} className={label === 'Utilidad neta' ? 'strong' : ''}><td>{label}</td>
           <td className="numeric proj-base-col">{kind === 'money' ? pesos(a) : percent(a)}</td><td className={`numeric${label === 'Utilidad neta' && b < 0 ? ' negative' : ''}`}>{kind === 'money' ? pesos(b) : percent(b)}</td>
-          <td className={`numeric${Math.round(d) === 0 ? '' : d > 0 === (label !== 'Costo de lo vendido' && !label.startsWith('Gastos')) ? ' positive' : ' negative'}`}>{kind === 'money' ? signed(d) : `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(1)} pts`}</td></tr>; })}</tbody>
+          <td className={`numeric${Math.round(d) === 0 ? '' : d > 0 === (label !== 'Costo de lo vendido' && !label.startsWith('Gastos')) ? ' positive' : ' negative'}`}>{kind === 'money' ? signed(d) : `${d > 0 ? '+' : d < 0 ? '−' : ''}${percent(Math.abs(d)).replace(' %', '')} pts`}</td></tr>; })}</tbody>
       </table></div>
       {changed && <><h3 className="proj-group">Metas con el escenario</h3><Metrics items={scenario.metrics} /></>}
     </section>
