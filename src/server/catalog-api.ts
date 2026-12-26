@@ -40,6 +40,25 @@ function validateNames(value: unknown) {
     if (typeof v === 'object') validateNames(v);
   }
 }
+/** Siguiente referencia libre con la misma forma: "MP-213" → "MP-214"; sin número al final, "PAN" → "PAN-2". */
+export function nextReference(reference: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map(r => r.toLowerCase()));
+  const [, prefix, digits] = /^(.*?)(\d{1,9})$/.exec(reference) ?? [undefined, reference + '-', '1'];
+  for (let n = Number(digits) + 1; ; n++) {
+    const candidate = prefix + String(n).padStart(digits!.length, '0');
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+/** Rechaza una referencia repetida diciendo qué registro la usa. Va dentro de la transacción serializada (7301). */
+async function requireFreeReference(c: PoolClient, table: 'inventory_items' | 'catalog_products', reference: string, exceptId = '') {
+  const owner = (await c.query<{ name: string; archived: boolean }>(table === 'inventory_items'
+    ? 'SELECT name,archived_at IS NOT NULL AS archived FROM inventory_items WHERE lower(reference)=lower($1) AND id<>$2'
+    : `SELECT v.data->>'name' AS name,p.archived_at IS NOT NULL AS archived FROM catalog_products p
+        JOIN product_versions v ON v.product_id=p.id AND v.version=p.current_version WHERE lower(p.reference)=lower($1) AND p.id<>$2`, [reference, exceptId])).rows[0];
+  if (!owner) return;
+  const taken = (await c.query<{ reference: string }>('SELECT reference FROM inventory_items UNION SELECT reference FROM catalog_products')).rows.map(r => r.reference);
+  throw new ApiError(409, 'reference_exists', `La referencia ${reference} ya la usa «${owner.name}»${owner.archived ? ' (archivado)' : ''}. Usa otra; por ejemplo, ${nextReference(reference, taken)} está libre.`);
+}
 function publicProduct(row: { data: Product; active_recipe_version: number | null }): Product {
   return { ...row.data, activeRecipeVersion: row.active_recipe_version, sellable: row.data.type === 'finished' || row.active_recipe_version !== null };
 }
@@ -118,6 +137,8 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
         type: old?.kind ?? body.type, presentation: body.presentation.trim(), price: body.price, tax: body.tax,
         description: body.description, version: old ? old.current_version + 1 : 1, activeRecipeVersion: old?.active_recipe_version ?? null,
         sellable: (old?.kind ?? body.type) === 'finished' || old?.active_recipe_version != null };
+      await requireFreeReference(c, 'catalog_products', value.reference, id);
+      if (value.type === 'finished') await requireFreeReference(c, 'inventory_items', value.reference, id);
       if (edit) await updateProductVersion(c, value, value.reference);
       else {
         await c.query('INSERT INTO catalog_products(id,reference,kind,current_version) VALUES($1,$2,$3,1)', [id, value.reference, value.type]);
@@ -157,6 +178,7 @@ export function registerCatalog(app: FastifyInstance, pool: Pool) {
   });
   app.post('/api/items', { schema: routeSchema('/api/items', 'post') }, req => mutate(req, 'inventory.manage', async c => {
     const b = req.body as Common & Item; const id = randomUUID();
+    await requireFreeReference(c, 'inventory_items', b.reference.trim());
     await c.query('INSERT INTO inventory_items(id,name,reference,kind,base_unit) VALUES($1,$2,$3,$4,$5)', [id, b.name.trim(), b.reference.trim(), b.kind, b.baseUnit]);
     return (await c.query(itemSelect + ' WHERE id=$1', [id])).rows[0];
   }));

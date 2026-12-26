@@ -76,12 +76,12 @@ export async function createApp({ pool, origin, setupToken, staticRoot, backupDi
       throw new ApiError(403, 'csrf_required', 'Solicitud no permitida. Recarga la aplicación.');
   });
   app.setErrorHandler((error, _req, reply) => {
-    const e = error as { validation?: unknown; code?: string; statusCode?: number; message?: string };
+    const e = error as { validation?: unknown; code?: string; constraint?: string; statusCode?: number; message?: string };
     if (_req.url === '/api/pos/sync' && error instanceof ApiError)
       console.warn(JSON.stringify({ event: 'pos.sync.rejected', code: error.code, status: error.statusCode }));
     if (e.validation) return reply.code(400).send({ code: 'invalid_input', message: 'Revisa los campos y sus formatos.' });
     if (error instanceof ApiError) return reply.code(error.statusCode).send({ code: error.code, message: error.message });
-    if (e.code === '23505') return reply.code(409).send({ code: 'conflict', message: 'El registro ya existe o el local ya tiene una caja activa.' });
+    if (e.code === '23505') return reply.code(409).send({ code: 'conflict', message: e.constraint === 'one_active_register' ? 'El local ya tiene una caja activa.' : 'Ya existe un registro con esos datos. Revisa el nombre o la referencia.' });
     if (e.code === '23503' || e.code === '23514') return reply.code(400).send({ code: 'invalid_reference', message: 'Revisa las referencias y los permisos.' });
     if (e.statusCode === 429) return reply.code(429).send({ code: 'rate_limited', message: 'Demasiados intentos. Espera un minuto.' });
     if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ code: 'invalid_request', message: 'Solicitud inválida.' });
