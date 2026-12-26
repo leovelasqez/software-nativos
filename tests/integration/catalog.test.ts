@@ -81,6 +81,13 @@ test('Incremento 2 — catálogo, recetas y existencias en PostgreSQL real', { t
       assert.equal((await req('POST', '/api/items', body, cashier)).statusCode, 403);
       const r = await req('POST', '/api/items', body, manager); assert.equal(r.statusCode, 200); rawId = r.json().id;
       const milk = await req('POST', '/api/items', { ...common(), name: 'Leche sintética', reference: 'MILK-TEST', kind: 'raw', baseUnit: 'ml' }, manager); milkId = milk.json().id;
+      const create = (reference: string) => req('POST', '/api/items', { ...common(), name: 'Syrup sintético', reference, kind: 'raw', baseUnit: 'ml' }, manager);
+      assert.equal((await create('MP-213')).statusCode, 200); assert.equal((await create('MP-214')).statusCode, 200);
+      const repeated = await create('mp-213'); assert.equal(repeated.statusCode, 409);
+      assert.deepEqual(repeated.json(), { code: 'reference_exists', message: 'La referencia mp-213 ya la usa «Syrup sintético». Usa otra; por ejemplo, mp-215 está libre.' });
+      assert.equal((await create('mp-215')).statusCode, 200);
+      const repeatedProduct = await req('POST', '/api/products', product(), cashier); assert.equal(repeatedProduct.statusCode, 409);
+      assert.match(repeatedProduct.json().message, /^La referencia PREP-TEST ya la usa «Batido sintético».*PREP-TEST-2 está libre/);
       assert.equal((await req('GET', `/api/warehouses/${warehouse}/stock?branchId=milan`, undefined, manager)).statusCode, 403);
       assert.equal((await req('GET', `/api/warehouses/${warehouse}/stock?branchId=milan`)).statusCode, 404);
     });

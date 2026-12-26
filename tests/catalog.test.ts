@@ -1,3 +1,4 @@
+import { nextReference } from '../src/server/catalog-api.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimal, formatted, multiply, toBase, freezeRecipe, consumption, recipeCost } from '../src/catalog.ts';
@@ -45,4 +46,10 @@ test('AC-003-07: desconocido no es cero y costo exacto requiere todos los ingred
   const active = freezeRecipe(recipe, items);
   assert.equal(recipeCost(active, new Map([['milk', '2.5']])), null);
   assert.equal(recipeCost(active, new Map([['milk', '2.5'], ['cup', '0']])), '250');
+});
+
+test('nextReference: conserva la forma, salta las ocupadas y siempre queda libre', () => {
+  assert.equal(nextReference('MP-213', ['MP-213', 'mp-214']), 'MP-215');
+  assert.equal(nextReference('MP-009', ['MP-009']), 'MP-010');
+  assert.equal(nextReference('PAN', ['PAN', 'PAN-2']), 'PAN-3');
 });
